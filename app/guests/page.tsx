@@ -23,7 +23,7 @@ export default async function GuestsPage() {
           <Link
             href="/"
             className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-slate-200 text-slate-600 text-sm font-medium shadow-sm hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200 transition-colors"
-            aria-label="Späť na hlavnú stránku"
+            aria-label="Späť na hlavnú stránku "
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
