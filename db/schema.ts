@@ -7,6 +7,7 @@ import {
   boolean,
   jsonb,
   timestamp,
+  integer,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -27,6 +28,17 @@ export const accommodationStatusEnum = pgEnum("accommodation_status", [
 ]);
 
 /**
+ * Kategórie hostí — na admin organizáciu a farebné odlíšenie v tabuľke.
+ */
+export const guestCategoryEnum = pgEnum("guest_category", [
+  "bride_family",
+  "groom_family",
+  "bridesmaids",
+  "groomsmen",
+  "friends",
+]);
+
+/**
  * Hostia (jeden riadok = jeden človek na pozvánke).
  */
 export const guests = pgTable("guests", {
@@ -42,6 +54,21 @@ export const guests = pgTable("guests", {
   submitted: boolean("submitted").notNull().default(false),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   editedAt: timestamp("edited_at", { withTimezone: true }),
+  /**
+   * Interný admin flag: či sme pozvánku fyzicky doručili hosťovi
+   * (nesúvisí so `submitted`, ktoré nastaví sám hosť pri vyplnení RSVP).
+   */
+  invitationSent: boolean("invitation_sent").notNull().default(false),
+  /**
+   * Kategória hosťa (rodina nevesty / ženícha, priatelia, kolegovia…).
+   * Slúži na organizáciu + farebné odlíšenie v admin tabuľke.
+   */
+  category: guestCategoryEnum("category"),
+  /**
+   * Poradie hosťa v admin tabuľke (drag & drop reordering).
+   * Menšie číslo = vyššie v zozname.
+   */
+  orderIndex: integer("order_index").notNull().default(0),
 });
 
 /**
@@ -62,6 +89,7 @@ export const invitations = pgTable("invitations", {
 export type AttendanceStatus = (typeof attendanceStatusEnum.enumValues)[number];
 export type AccommodationStatus =
   (typeof accommodationStatusEnum.enumValues)[number];
+export type GuestCategory = (typeof guestCategoryEnum.enumValues)[number];
 
 // Row / insert typy pre tabuľky
 export type Guest = typeof guests.$inferSelect;

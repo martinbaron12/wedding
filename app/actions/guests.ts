@@ -1,6 +1,6 @@
 "use server";
 
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db";
@@ -9,13 +9,18 @@ import {
   type AccommodationStatus,
   type AttendanceStatus,
   type Guest,
+  type GuestCategory,
 } from "@/db/schema";
 
 /**
- * Načíta všetkých hostí zoradených podľa id.
+ * Načíta všetkých hostí zoradených podľa `orderIndex`
+ * (drag & drop v admin tabuľke), pri rovnakom orderIndex podľa `id`.
  */
 export async function getGuests(): Promise<Guest[]> {
-  return db.select().from(guests).orderBy(asc(guests.id));
+  return db
+    .select()
+    .from(guests)
+    .orderBy(asc(guests.orderIndex), asc(guests.id));
 }
 
 /**
@@ -33,6 +38,8 @@ export type UpdateGuestInput = {
   message: string;
   submitted: boolean;
   submittedAt: string | null; // ISO 8601 alebo null
+  invitationSent: boolean; // admin flag – doručenie pozvánky
+  category: GuestCategory | null;
 };
 
 /**
@@ -53,13 +60,120 @@ export async function updateGuest(id: number, input: UpdateGuestInput) {
       message: input.message,
       submitted: input.submitted,
       submittedAt: input.submittedAt ? new Date(input.submittedAt) : null,
+      invitationSent: input.invitationSent,
+      category: input.category,
       editedAt: new Date(),
     })
     .where(eq(guests.id, id))
     .returning();
 
-  // Prinúť /guests aby sa znovu vyrenderoval s čerstvými dátami
   revalidatePath("/guests");
-
   return updated;
+}
+
+/**
+ * Bulk reorder — dostane pole ID hostí v novom poradí a nastaví
+ * im `orderIndex` (0..N-1) v jednom SQL UPDATE cez CASE.
+ *
+ * Prečo cez raw SQL: sme na Neon HTTP driveri, ktorý nepodporuje
+ * transakcie (`db.transaction(...)`), takže sériové N updateov
+ * by nebolo atomické. Jeden `UPDATE ... CASE ... END` je atomický
+ * a zároveň rýchly.
+ */
+export async function reorderGuests(orderedIds: number[]) {
+  if (orderedIds.length === 0) return;
+
+  const cases = sql.join(
+    orderedIds.map(
+      (id, idx) => sql`WHEN ${guests.id} = ${id} THEN ${idx}`,
+    ),
+    sql` `,
+  );
+
+  await db
+    .update(guests)
+    .set({
+      orderIndex: sql`CASE ${cases} ELSE ${guests.orderIndex} END`,
+    })
+    .where(inArray(guests.id, orderedIds));
+
+  revalidatePath("/guests");
+}
+
+/**
+ * Rýchly single-field update kategórie — používaný z dropdownu v riadku.
+ */
+export async function updateGuestCategory(
+  id: number,
+  category: GuestCategory | null,
+) {
+  await db
+    .update(guests)
+    .set({ category, editedAt: new Date() })
+    .where(eq(guests.id, id));
+
+  revalidatePath("/guests");
+}
+
+/**
+ * Rýchly single-field update mena — inline edit v riadku.
+ */
+export async function updateGuestName(id: number, name: string) {
+  await db
+    .update(guests)
+    .set({ name, editedAt: new Date() })
+    .where(eq(guests.id, id));
+
+  revalidatePath("/guests");
+}
+
+/**
+ * Rýchly single-field update invitationId — inline edit v riadku.
+ */
+export async function updateGuestInvitationId(id: number, invitationId: string) {
+  await db
+    .update(guests)
+    .set({ invitationId, editedAt: new Date() })
+    .where(eq(guests.id, id));
+
+  revalidatePath("/guests");
+}
+
+/**
+ * Vymaže hosťa z DB (permanentne — nie soft delete).
+ */
+export async function deleteGuest(id: number) {
+  await db.delete(guests).where(eq(guests.id, id));
+  revalidatePath("/guests");
+}
+
+export type CreateGuestInput = {
+  name: string;
+  invitationId: string;
+  category: GuestCategory | null;
+};
+
+/**
+ * Vytvorí nového hosťa. `orderIndex` sa nastaví na max+1 (nový hosť
+ * pristane na koniec zoznamu). Ostatné polia dostanú DB defaulty.
+ */
+export async function createGuest(input: CreateGuestInput) {
+  const [{ maxOrder }] = await db
+    .select({
+      maxOrder: sql<number>`COALESCE(MAX(${guests.orderIndex}), -1)`,
+    })
+    .from(guests);
+
+  const [inserted] = await db
+    .insert(guests)
+    .values({
+      name: input.name,
+      invitationId: input.invitationId,
+      category: input.category,
+      orderIndex: Number(maxOrder) + 1,
+    })
+    .returning();
+
+  revalidatePath("/guests");
+  return inserted;
 }

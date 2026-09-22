@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Home() {
   const sections = [
     { id: "info", label: "Info" },
@@ -44,7 +46,7 @@ export default function Home() {
           <a href="#top" className="font-serif text-xl tracking-wide text-sky-900">
             M &amp; P
           </a>
-          <ul className="hidden md:flex gap-8 text-sm uppercase tracking-widest text-sky-800">
+          <ul className="hidden md:flex items-center gap-8 text-sm uppercase tracking-widest text-sky-800">
             {sections.map((s) => (
               <li key={s.id}>
                 <a href={`#${s.id}`} className="hover:text-sky-500 transition-colors">
@@ -52,6 +54,14 @@ export default function Home() {
                 </a>
               </li>
             ))}
+            <li>
+              <Link
+                href="/guests"
+                className="px-3 py-1.5 rounded-full border border-sky-300 text-sky-700 hover:bg-sky-100 transition-colors"
+              >
+                Hostia
+              </Link>
+            </li>
           </ul>
         </div>
       </nav>
@@ -252,6 +262,11 @@ export default function Home() {
             <a href="mailto:svadba@example.sk" className="underline">
               svadba@example.sk
             </a>
+          </p>
+          <p className="text-[11px] text-slate-400 mt-4">
+            <Link href="/guests" className="hover:text-sky-600 underline">
+              Zoznam hostí (admin)
+            </Link>
           </p>
         </div>
       </footer>

@@ -1,0 +1,114 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+
+type Variant = "danger" | "primary";
+
+type Props = {
+  open: boolean;
+  title: string;
+  message: React.ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: Variant;
+  isBusy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+};
+
+/**
+ * Univerzálny potvrdzovací dialóg. Rendered cez portal do document.body,
+ * aby modal nebol vnorený v žiadnom obmedzujúcom parent-e (napr. <tbody>).
+ */
+export default function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = "Potvrdiť",
+  cancelLabel = "Zrušiť",
+  variant = "primary",
+  isBusy = false,
+  onConfirm,
+  onCancel,
+}: Props) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Zatvorenie klávesou Escape
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isBusy) onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, isBusy, onCancel]);
+
+  // Zamedzí scrollovaniu pozadia
+  useEffect(() => {
+    if (!open) return;
+    const original = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = original;
+    };
+  }, [open]);
+
+  if (!open || !mounted) return null;
+
+  const confirmCls =
+    variant === "danger"
+      ? "bg-red-600 hover:bg-red-700 text-white"
+      : "bg-sky-600 hover:bg-sky-700 text-white";
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="confirm-title"
+    >
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+        onClick={() => !isBusy && onCancel()}
+      />
+
+      {/* Panel */}
+      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200">
+        <div className="px-6 pt-6 pb-4">
+          <h2
+            id="confirm-title"
+            className="font-serif text-xl text-slate-900 mb-2"
+          >
+            {title}
+          </h2>
+          <div className="text-sm text-slate-600 leading-relaxed">{message}</div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-2xl">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isBusy}
+            className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isBusy}
+            className={`px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed ${confirmCls}`}
+          >
+            {isBusy ? "Ukladám…" : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
