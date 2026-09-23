@@ -193,12 +193,14 @@ export default function GuestRow({
     });
   }
 
+
+
   return (
     <>
       <tr
         ref={setNodeRef}
         style={style}
-        className={`border-t border-slate-100 align-middle border-l-4 ${meta.rowBar} ${meta.rowBg} ${
+        className={`border-t border-slate-100 align-middle border-l-4 ${meta.rowBar} ${meta.rowBg} cursor-pointer md:cursor-default active:bg-slate-100/60 md:active:bg-transparent transition-colors ${
           isDragging ? "opacity-60 shadow-lg z-10 relative" : ""
         }`}
       >
@@ -206,6 +208,7 @@ export default function GuestRow({
         <td className="pl-3 pr-1 py-2 w-8">
           <button
             type="button"
+            data-row-action
             {...(dragDisabled ? {} : attributes)}
             {...(dragDisabled ? {} : listeners)}
             disabled={dragDisabled}
@@ -253,7 +256,12 @@ export default function GuestRow({
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              className="flex-1 min-w-36 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent"
+              /*
+               * `pointer-events-none md:pointer-events-auto`:
+               * na mobile tap prejde cez input priamo na <tr>
+               * (klik otvorí detail), na desktop input funguje normálne.
+               */
+              className="flex-1 min-w-36 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent pointer-events-none md:pointer-events-auto"
             />
             {isChild && (
               <span
@@ -264,6 +272,16 @@ export default function GuestRow({
                 dieťa
               </span>
             )}
+            {/* Detail button — iba na mobile, vedľa mena.
+                Na desktope je ukrytý; tam ostáva pôvodné tlačidlo v stĺpci Akcie. */}
+            <button
+              type="button"
+              data-row-action
+              onClick={() => setDetailOpen(true)}
+              className="md:hidden shrink-0 px-3 py-1.5 rounded-lg border border-sky-300 text-sky-700 text-xs font-medium hover:bg-sky-50 bg-white"
+            >
+              Detail
+            </button>
           </div>
           {error && (
             <div className="text-[10px] text-red-600 mt-1 px-2">{error}</div>
@@ -284,14 +302,14 @@ export default function GuestRow({
                 (e.target as HTMLInputElement).blur();
               }
             }}
-            className="w-28 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-xs text-slate-600 font-mono bg-transparent"
+            className="w-28 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-xs text-slate-600 font-mono bg-transparent pointer-events-none md:pointer-events-auto"
           />
         </td>
 
         {/* Kategória (dropdown) */}
         <td className="px-2 py-2">
           <div
-            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border ${meta.chipBg} ${meta.chipBorder}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border ${meta.chipBg} ${meta.chipBorder} pointer-events-none md:pointer-events-auto`}
           >
             <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
             <select
@@ -315,7 +333,7 @@ export default function GuestRow({
 
         {/* Pozvánka doručená */}
         <td className="px-2 py-2 text-center">
-          <label className="inline-flex items-center justify-center gap-2 cursor-pointer">
+          <label className="inline-flex items-center justify-center gap-2 cursor-pointer pointer-events-none md:pointer-events-auto">
             <input
               type="checkbox"
               checked={invitationSent}
@@ -344,6 +362,7 @@ export default function GuestRow({
           <div className="inline-flex items-center gap-1.5">
             <button
               type="button"
+              data-row-action
               onClick={() => saveIsChild(!isChild)}
               aria-pressed={isChild}
               aria-label={
@@ -362,13 +381,15 @@ export default function GuestRow({
             </button>
             <button
               type="button"
+              data-row-action
               onClick={() => setDetailOpen(true)}
-              className="px-3 py-1.5 rounded-lg border border-sky-300 text-sky-700 text-xs font-medium hover:bg-sky-50 bg-white"
+              className="hidden md:inline-flex px-3 py-1.5 rounded-lg border border-sky-300 text-sky-700 text-xs font-medium hover:bg-sky-50 bg-white"
             >
               Detail
             </button>
             <button
               type="button"
+              data-row-action
               onClick={() => setDeleteOpen(true)}
               aria-label={`Vymazať hosťa ${guest.name}`}
               title="Vymazať"

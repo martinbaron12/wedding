@@ -14,7 +14,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Martin & Nevesta — Naša svadba",
+  title: "Maťko & Peťka — Naša svadba",
   description: "Svadobná stránka — všetky informácie na jednom mieste.",
 };
 

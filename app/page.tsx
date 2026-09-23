@@ -40,29 +40,84 @@ export default function Home() {
 
   return (
     <main className="flex-1">
+      {/*
+        Mobile-only admin CTA — najvrchnejší prvok stránky (nad nav-om),
+        `md:hidden` na desktop kde stačí button v nav-e.
+        Nie je sticky (aby nezhromažďoval dva zafixované prvky nad sebou).
+        Keď používateľ začne scrollovať, tento banner odíde z viewport-u
+        a sticky nav (ktorá tiež obsahuje „Hostia" button) prevezme jeho úlohu.
+        Solid sky-600 + veľký hit target = jasne viditeľný CTA hneď po
+        načítaní mobilnej stránky.
+      */}
+      <Link
+        href="/guests"
+        className="md:hidden flex items-center justify-center gap-2 bg-sky-600 text-white text-sm font-semibold px-4 py-3 shadow-sm hover:bg-sky-700 active:bg-sky-800 transition-colors"
+        aria-label="Zoznam hostí (admin)"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="w-4 h-4"
+          aria-hidden="true"
+        >
+          <path d="M10 9a3 3 0 100-6 3 3 0 000 6zM6 8a2 2 0 11-4 0 2 2 0 014 0zM1.49 15.326a.78.78 0 01-.358-.442 3 3 0 014.308-3.517 6.484 6.484 0 00-1.905 3.959c-.023.222-.014.442.025.654a4.97 4.97 0 01-2.07-.654zM16.44 15.98a4.97 4.97 0 002.07-.654.78.78 0 00.357-.442 3 3 0 00-4.308-3.517 6.484 6.484 0 011.907 3.96 2.32 2.32 0 01-.026.654zM18 8a2 2 0 11-4 0 2 2 0 014 0zM5.304 16.19a.844.844 0 01-.277-.71 5 5 0 019.947 0 .843.843 0 01-.277.71A6.975 6.975 0 0110 18a6.974 6.974 0 01-4.696-1.81z" />
+        </svg>
+        <span>Zoznam hostí</span>
+        <span aria-hidden="true" className="text-white/70">
+          ›
+        </span>
+      </Link>
+
       {/* NAV */}
       <nav className="sticky top-0 z-30 backdrop-blur-md bg-sky-50/70 border-b border-sky-100">
-        <div className="max-w-5xl mx-auto flex items-center justify-between px-6 py-4">
-          <a href="#top" className="font-serif text-xl tracking-wide text-sky-900">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4">
+          <a
+            href="#top"
+            className="font-serif text-xl tracking-wide text-sky-900 shrink-0"
+          >
             M &amp; P
           </a>
-          <ul className="hidden md:flex items-center gap-8 text-sm uppercase tracking-widest text-sky-800">
-            {sections.map((s) => (
-              <li key={s.id}>
-                <a href={`#${s.id}`} className="hover:text-sky-500 transition-colors">
-                  {s.label}
-                </a>
-              </li>
-            ))}
-            <li>
-              <Link
-                href="/guests"
-                className="px-3 py-1.5 rounded-full border border-sky-300 text-sky-700 hover:bg-sky-100 transition-colors"
+
+          {/* Pravá strana: desktop menu + vždy viditeľný „Hostia" button */}
+          <div className="flex items-center gap-3 sm:gap-6">
+            <ul className="hidden md:flex items-center gap-6 lg:gap-8 text-sm uppercase tracking-widest text-sky-800">
+              {sections.map((s) => (
+                <li key={s.id}>
+                  <a
+                    href={`#${s.id}`}
+                    className="hover:text-sky-500 transition-colors"
+                  >
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+
+            {/*
+              Hostia (admin) — viditeľné na všetkých šírkach.
+              Predtým bolo skryté v `hidden md:flex` <ul>, takže na mobile
+              sa dalo dostať iba cez drobný underline link v päte.
+              Solid sky button + user ikona pre jasný CTA aj na malých
+              obrazovkách; `min-h-11` (44px) spĺňa Apple/Google hit target.
+            */}
+            <Link
+              href="/guests"
+              aria-label="Zoznam hostí (admin)"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-full bg-sky-600 text-white text-sm font-medium shadow-sm shadow-sky-500/20 hover:bg-sky-700 hover:shadow-md active:scale-95 transition-all"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
               >
-                Hostia
-              </Link>
-            </li>
-          </ul>
+                <path d="M10 9a3 3 0 100-6 3 3 0 000 6zM6 8a2 2 0 11-4 0 2 2 0 014 0zM1.49 15.326a.78.78 0 01-.358-.442 3 3 0 014.308-3.517 6.484 6.484 0 00-1.905 3.959c-.023.222-.014.442.025.654a4.97 4.97 0 01-2.07-.654zM16.44 15.98a4.97 4.97 0 002.07-.654.78.78 0 00.357-.442 3 3 0 00-4.308-3.517 6.484 6.484 0 011.907 3.96 2.32 2.32 0 01-.026.654zM18 8a2 2 0 11-4 0 2 2 0 014 0zM5.304 16.19a.844.844 0 01-.277-.71 5 5 0 019.947 0 .843.843 0 01-.277.71A6.975 6.975 0 0110 18a6.974 6.974 0 01-4.696-1.81z" />
+              </svg>
+              <span>Hostia</span>
+            </Link>
+          </div>
         </div>
       </nav>
 
@@ -256,7 +311,7 @@ export default function Home() {
       <footer className="bg-sky-100 py-12 px-6 border-t border-sky-200">
         <div className="max-w-4xl mx-auto text-center">
           <p className="font-serif text-3xl text-sky-800 mb-2">Tešíme sa na Vás ❀</p>
-          <p className="text-slate-600">Martin &amp; Nevesta · 12. 9. 2026</p>
+          <p className="text-slate-600">Maťko &amp; Peťka · 12. 9. 2026</p>
           <p className="text-xs text-slate-500 mt-6">
             V prípade otázok:{" "}
             <a href="mailto:svadba@example.sk" className="underline">
