@@ -40,6 +40,7 @@ export type UpdateGuestInput = {
   submittedAt: string | null; // ISO 8601 alebo null
   invitationSent: boolean; // admin flag – doručenie pozvánky
   category: GuestCategory | null;
+  isChild: boolean; // admin flag – hosť je dieťa
 };
 
 /**
@@ -62,6 +63,7 @@ export async function updateGuest(id: number, input: UpdateGuestInput) {
       submittedAt: input.submittedAt ? new Date(input.submittedAt) : null,
       invitationSent: input.invitationSent,
       category: input.category,
+      isChild: input.isChild,
       editedAt: new Date(),
     })
     .where(eq(guests.id, id))
@@ -134,6 +136,18 @@ export async function updateGuestInvitationId(id: number, invitationId: string) 
   await db
     .update(guests)
     .set({ invitationId, editedAt: new Date() })
+    .where(eq(guests.id, id));
+
+  revalidatePath("/guests");
+}
+
+/**
+ * Rýchly single-field toggle admin flagu „dieťa" — používaný priamo z riadku.
+ */
+export async function updateGuestIsChild(id: number, isChild: boolean) {
+  await db
+    .update(guests)
+    .set({ isChild, editedAt: new Date() })
     .where(eq(guests.id, id));
 
   revalidatePath("/guests");

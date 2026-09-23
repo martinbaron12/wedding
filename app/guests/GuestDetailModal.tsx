@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { updateGuest, type UpdateGuestInput } from "@/app/actions/guests";
 import type { Guest } from "@/db/schema";
 
+import { useIsClient } from "./useIsClient";
+
 type Props = {
   guest: Guest;
   open: boolean;
@@ -27,27 +29,40 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
   const [name, setName] = useState(guest.name);
   const [invitationId, setInvitationId] = useState(guest.invitationId);
   const [invitationSent, setInvitationSent] = useState(guest.invitationSent);
-
-  // Portal potrebuje `document.body`, ktorý nie je dostupný pri SSR.
-  // Renderujeme modal až po client mount-e.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const [isChild, setIsChild] = useState(guest.isChild);
 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
+  // Portal potrebuje `document.body`, ktorý pri SSR neexistuje.
+  // `useIsClient` (nad useSyncExternalStore) vráti false na serveri /
+  // pri prvom rendri po hydratácii, true po klient-render kole.
+  // Nahrádza starý pattern `useState(false) + useEffect(setMounted(true))`,
+  // ktorý ESLint pravidlo `react-hooks/set-state-in-effect` odmieta.
+  const isClient = useIsClient();
+
   // Reset formulára pri každom otvorení (alebo zmene referencie hosťa)
-  useEffect(() => {
-    if (open) {
-      setName(guest.name);
-      setInvitationId(guest.invitationId);
-      setInvitationSent(guest.invitationSent);
+  // — používame React „prev" pattern namiesto useEffect + setState,
+  // aby sme sa vyhli `react-hooks/set-state-in-effect` warningu a
+  // synchrónne kaskádovali stav v jedinom rendri (rovnaký prístup
+  // ako v GuestRow.tsx / SortableGuestsTable.tsx).
+  //
+  // Identity kľúč = open ? guest : null → resetneme pri prechode do
+  // otvoreného stavu, aj keď sa referencia `guest` zmení počas otvoreného
+  // modalu (napr. router.refresh() nahradí guest object).
+  const openGuest = open ? guest : null;
+  const [prevOpenGuest, setPrevOpenGuest] = useState<Guest | null>(openGuest);
+  if (prevOpenGuest !== openGuest) {
+    setPrevOpenGuest(openGuest);
+    if (openGuest) {
+      setName(openGuest.name);
+      setInvitationId(openGuest.invitationId);
+      setInvitationSent(openGuest.invitationSent);
+      setIsChild(openGuest.isChild);
       setError(null);
     }
-  }, [open, guest]);
+  }
 
   // Zatvorenie klávesou Escape
   useEffect(() => {
@@ -69,12 +84,13 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
     };
   }, [open]);
 
-  if (!open || !mounted) return null;
+  if (!open || !isClient) return null;
 
   const dirty =
     name !== guest.name ||
     invitationId !== guest.invitationId ||
-    invitationSent !== guest.invitationSent;
+    invitationSent !== guest.invitationSent ||
+    isChild !== guest.isChild;
 
   function handleSave() {
     setError(null);
@@ -93,6 +109,7 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
       submittedAt: guest.submittedAt ? guest.submittedAt.toISOString() : null,
       invitationSent,
       category: guest.category,
+      isChild,
     };
 
     startTransition(async () => {
@@ -188,7 +205,17 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
               />
               <span className="text-sm text-slate-700">
                 Pozvánka doručená{" "}
-                <span className="text-xs text-slate-400">(admin)</span>
+              </span>
+            </label>
+
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isChild}
+                onChange={(e) => setIsChild(e.target.checked)}
+                className="w-4 h-4 accent-amber-500"
+              />
+              <span className="text-sm text-slate-700">
               </span>
             </label>
           </section>
@@ -196,7 +223,7 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
           {/* ── Read-only polia (RSVP od hosťa) ───────────────────── */}
           <section className="space-y-4 pt-4 border-t border-slate-200">
             <h3 className="text-xs uppercase tracking-widest text-slate-500 font-semibold">
-              RSVP od hosťa · iba na čítanie
+              Odpoveď od hosťa · iba na čítanie
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -232,7 +259,7 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <ReadOnlyField
-                label="Odoslané (RSVP)"
+                label="Potvrdené"
                 value={guest.submitted ? "áno" : "nie"}
               />
               <ReadOnlyField

@@ -9,6 +9,7 @@ import {
   deleteGuest,
   updateGuestCategory,
   updateGuestInvitationId,
+  updateGuestIsChild,
   updateGuestName,
   updateGuest,
   type UpdateGuestInput,
@@ -34,7 +35,13 @@ import GuestDetailModal from "./GuestDetailModal";
  *
  * Zvyšné polia + hlbšia úprava sú v detail modale.
  */
-export default function GuestRow({ guest }: { guest: Guest }) {
+export default function GuestRow({
+  guest,
+  dragDisabled = false,
+}: {
+  guest: Guest;
+  dragDisabled?: boolean;
+}) {
   const {
     attributes,
     listeners,
@@ -42,7 +49,7 @@ export default function GuestRow({ guest }: { guest: Guest }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: guest.id });
+  } = useSortable({ id: guest.id, disabled: dragDisabled });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -54,6 +61,7 @@ export default function GuestRow({ guest }: { guest: Guest }) {
   const [invitationId, setInvitationId] = useState(guest.invitationId);
   const [invitationSent, setInvitationSent] = useState(guest.invitationSent);
   const [category, setCategory] = useState<GuestCategory | null>(guest.category);
+  const [isChild, setIsChild] = useState(guest.isChild);
 
   // Sync z `guest` prop, keď sa zmení (napr. po router.refresh() z modalu
   // alebo po revalidatePath v inej server action). Použitý React "prev"
@@ -67,6 +75,7 @@ export default function GuestRow({ guest }: { guest: Guest }) {
     setInvitationId(guest.invitationId);
     setInvitationSent(guest.invitationSent);
     setCategory(guest.category);
+    setIsChild(guest.isChild);
   }
 
   // Farby počítame z lokálneho `category` (nie z prop `guest.category`),
@@ -156,6 +165,7 @@ export default function GuestRow({ guest }: { guest: Guest }) {
       submittedAt: guest.submittedAt ? guest.submittedAt.toISOString() : null,
       invitationSent: next,
       category: guest.category,
+      isChild: guest.isChild,
     };
 
     startTransition(async () => {
@@ -165,6 +175,20 @@ export default function GuestRow({ guest }: { guest: Guest }) {
         console.error(e);
         setError(e instanceof Error ? e.message : "Chyba pri ukladaní");
         setInvitationSent(!next);
+      }
+    });
+  }
+
+  function saveIsChild(next: boolean) {
+    setIsChild(next);
+    setError(null);
+    startTransition(async () => {
+      try {
+        await updateGuestIsChild(guest.id, next);
+      } catch (e) {
+        console.error(e);
+        setError(e instanceof Error ? e.message : "Chyba pri ukladaní");
+        setIsChild(!next);
       }
     });
   }
@@ -182,32 +206,65 @@ export default function GuestRow({ guest }: { guest: Guest }) {
         <td className="pl-3 pr-1 py-2 w-8">
           <button
             type="button"
-            {...attributes}
-            {...listeners}
-            aria-label="Presunúť riadok"
-            className="w-6 h-8 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing select-none"
-            title="Presunúť"
+            {...(dragDisabled ? {} : attributes)}
+            {...(dragDisabled ? {} : listeners)}
+            disabled={dragDisabled}
+            aria-label={
+              dragDisabled
+                ? "Zmena poradia je vypnutá počas filtrovania"
+                : "Presunúť riadok"
+            }
+            /*
+             * touchAction: 'none' je kľúčové pre mobile — bez toho by
+             * prehliadač zachytil touch gesto ako natívny scroll a
+             * TouchSensor by sa nikdy nedostal k slovu. Aplikujeme len
+             * na handle (nie na celý riadok), aby sa dala tabuľka
+             * v okolí voľne scrollovať. Pri vypnutom dragu sa vraciame
+             * k defaultu `auto` (na disabled handle beztak nič nerobí).
+             */
+            style={{ touchAction: dragDisabled ? "auto" : "none" }}
+            className={`w-8 h-10 md:w-6 md:h-8 flex items-center justify-center select-none text-lg ${
+              dragDisabled
+                ? "text-slate-300 cursor-not-allowed"
+                : "text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing"
+            }`}
+            title={
+              dragDisabled
+                ? "Vyčisti filter na zmenu poradia"
+                : "Presunúť"
+            }
           >
             ⠿
           </button>
         </td>
 
-        {/* Meno (inline edit) */}
+        {/* Meno (inline edit) + prípadný „dieťa" badge */}
         <td className="px-2 py-2">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={(e) => saveName(e.target.value.trim())}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              if (e.key === "Escape") {
-                setName(guest.name);
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            className="w-full min-w-36 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent"
-          />
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={(e) => saveName(e.target.value.trim())}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                if (e.key === "Escape") {
+                  setName(guest.name);
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              className="flex-1 min-w-36 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent"
+            />
+            {isChild && (
+              <span
+                title="Dieťa"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-800 text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap"
+              >
+                <span aria-hidden="true">🧒</span>
+                dieťa
+              </span>
+            )}
+          </div>
           {error && (
             <div className="text-[10px] text-red-600 mt-1 px-2">{error}</div>
           )}
@@ -285,6 +342,24 @@ export default function GuestRow({ guest }: { guest: Guest }) {
         {/* Akcie */}
         <td className="px-3 py-2 text-right">
           <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => saveIsChild(!isChild)}
+              aria-pressed={isChild}
+              aria-label={
+                isChild
+                  ? `Zrušiť označenie dieťaťa pre ${guest.name}`
+                  : `Označiť ${guest.name} ako dieťa`
+              }
+              title={isChild ? "Označené ako dieťa – klikni na zrušenie" : "Označiť ako dieťa"}
+              className={`w-8 h-8 flex items-center justify-center rounded-lg border text-base leading-none transition-colors ${
+                isChild
+                  ? "bg-amber-100 border-amber-300 text-amber-700 hover:bg-amber-200"
+                  : "bg-white border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+              }`}
+            >
+              <span aria-hidden="true">🧒</span>
+            </button>
             <button
               type="button"
               onClick={() => setDetailOpen(true)}

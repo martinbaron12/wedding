@@ -3,7 +3,6 @@ import Link from "next/link";
 import { getGuests } from "@/app/actions/guests";
 
 import AddGuestButton from "./AddGuestButton";
-import { CATEGORY_META, CATEGORY_ORDER } from "./categories";
 import GuestsTableClient from "./GuestsTableClient";
 
 export const metadata = {
@@ -15,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function GuestsPage() {
   const guests = await getGuests();
+  const childrenCount = guests.filter((g) => g.isChild).length;
 
   return (
     <main className="min-h-screen bg-slate-50 py-16 px-6">
@@ -46,29 +46,20 @@ export default async function GuestsPage() {
             <span className="text-slate-400 text-2xl align-middle">
               · {guests.length}
             </span>
+            {childrenCount > 0 && (
+              <span
+                className="ml-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold uppercase tracking-wider align-middle"
+                title={`${childrenCount} detí označených adminom`}
+              >
+                <span aria-hidden="true">🧒</span>
+                {childrenCount} {childrenCount === 1 ? "dieťa" : childrenCount < 5 ? "deti" : "detí"}
+              </span>
+            )}
           </h1>
         </header>
 
-        {/* Toolbar: legenda + akcie */}
-        <div className="mb-6 flex items-end justify-between gap-4 flex-wrap">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <span className="text-slate-500 uppercase tracking-wider">
-              Kategórie:
-            </span>
-            {CATEGORY_ORDER.map((c) => {
-              const m = CATEGORY_META[c];
-              return (
-                <span
-                  key={c}
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border ${m.chipBg} ${m.chipBorder} ${m.chipText}`}
-                >
-                  <span className={`w-2 h-2 rounded-full ${m.dot}`} />
-                  {m.label}
-                </span>
-              );
-            })}
-          </div>
-
+        {/* Toolbar: akcie */}
+        <div className="mb-4 flex items-center justify-end">
           <AddGuestButton />
         </div>
 
@@ -82,7 +73,11 @@ export default async function GuestsPage() {
 
         <p className="text-xs text-slate-400 mt-4">
           💡 Tip: chyť ikonu <span className="font-mono">⠿</span> vľavo a
-          ťahaním presuň riadok. Nové poradie sa uloží automaticky.
+          ťahaním presuň riadok. Nové poradie sa uloží automaticky. Na mobile
+          ikonu na chvíľu podrž a potom ťahaj.
+        </p>
+        <p className="text-xs text-slate-400 mt-1">
+          🧒 Ikonou dieťaťa v stĺpci „Akcie“ označíš hosťa ako dieťa .
         </p>
       </div>
     </main>

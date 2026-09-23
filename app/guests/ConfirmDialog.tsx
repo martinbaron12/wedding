@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
+
+import { useIsClient } from "./useIsClient";
 
 type Variant = "danger" | "primary";
 
@@ -32,10 +34,10 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }: Props) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // Client-only marker (createPortal potrebuje document.body).
+  // useSyncExternalStore-based hook namiesto useState + useEffect
+  // (ESLint anti-pattern react-hooks/set-state-in-effect).
+  const isClient = useIsClient();
 
   // Zatvorenie klávesou Escape
   useEffect(() => {
@@ -57,7 +59,7 @@ export default function ConfirmDialog({
     };
   }, [open]);
 
-  if (!open || !mounted) return null;
+  if (!open || !isClient) return null;
 
   const confirmCls =
     variant === "danger"

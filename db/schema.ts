@@ -69,6 +69,11 @@ export const guests = pgTable("guests", {
    * Menšie číslo = vyššie v zozname.
    */
   orderIndex: integer("order_index").notNull().default(0),
+  /**
+   * Admin flag: či ide o dieťa (napr. iné menu / catering, bez alkoholu…).
+   * Nastavuje iba admin, hosťovi sa toto pole na RSVP nezobrazuje.
+   */
+  isChild: boolean("is_child").notNull().default(false),
 });
 
 /**

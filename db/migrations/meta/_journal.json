@@ -43,6 +43,13 @@
       "when": 1790095957818,
       "tag": "0005_mute_shinko_yamashiro",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1790168286636,
+      "tag": "0006_minor_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

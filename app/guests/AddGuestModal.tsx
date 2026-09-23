@@ -8,6 +8,7 @@ import { createGuest } from "@/app/actions/guests";
 import type { GuestCategory } from "@/db/schema";
 
 import { CATEGORY_META, CATEGORY_ORDER } from "./categories";
+import { useIsClient } from "./useIsClient";
 
 type Props = {
   open: boolean;
@@ -25,23 +26,26 @@ export default function AddGuestModal({ open, onClose }: Props) {
   const [category, setCategory] = useState<GuestCategory | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // Client-only marker cez useSyncExternalStore — nahrádza pôvodný
+  // useState + useEffect(setMounted) pattern (ESLint anti-pattern).
+  const isClient = useIsClient();
 
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
-  // Reset formulára pri každom otvorení
-  useEffect(() => {
+  // Reset formulára pri každom otvorení. Používame „prev" pattern
+  // namiesto useEffect + setState (react-hooks/set-state-in-effect).
+  // Resetujeme len pri prechode zatvorené → otvorené.
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) {
       setName("");
       setInvitationId("");
       setCategory(null);
       setError(null);
     }
-  }, [open]);
+  }
 
   // Escape
   useEffect(() => {
@@ -63,7 +67,7 @@ export default function AddGuestModal({ open, onClose }: Props) {
     };
   }, [open]);
 
-  if (!open || !mounted) return null;
+  if (!open || !isClient) return null;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

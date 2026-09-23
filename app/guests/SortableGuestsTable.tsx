@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import {
   DndContext,
   PointerSensor,
+  TouchSensor,
+  MouseSensor,
   KeyboardSensor,
   closestCenter,
   useSensor,
@@ -33,8 +35,16 @@ import GuestRow from "./GuestRow";
  */
 export default function SortableGuestsTable({
   initialGuests,
+  dragDisabled = false,
 }: {
   initialGuests: Guest[];
+  /**
+   * Ak je true, drag & drop je vypnutý. Používa sa keď je aktívny filter —
+   * pretože `reorderGuests` prepočítava `orderIndex` z 0..N-1 iba pre
+   * viditeľných hostí, čo by pri filtrovaní pomiešalo poradie tých
+   * skrytých. Namiesto zložitej logiky zákaz drag počas filtra.
+   */
+  dragDisabled?: boolean;
 }) {
   const [items, setItems] = useState<Guest[]>(initialGuests);
   const [, startTransition] = useTransition();
@@ -50,8 +60,18 @@ export default function SortableGuestsTable({
   }
 
   const sensors = useSensors(
-    // 6px activation distance — aby sa dal riadok scrollovať / kliknúť
-    // bez toho aby sa hneď začal ťahať
+    // Desktop / mouse — 6px activation distance, aby sa dal riadok kliknúť
+    // bez toho aby sa hneď začal ťahať.
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // Mobile / touch — používame `delay` namiesto `distance`, aby prehliadač
+    // najprv umožnil scroll (touch bez pohybu do 200ms nespustí drag),
+    // ale po krátkom podržaní sa drag aktivuje. Bez tohto TouchSensora
+    // (alebo bez `touch-action: none` na handle) mobilný Safari/Chrome
+    // interpretuje ťahanie ako scroll a drag nikdy nezačne.
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 8 },
+    }),
+    // Fallback pre pen / hybrid zariadenia
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
@@ -59,6 +79,7 @@ export default function SortableGuestsTable({
   );
 
   function handleDragEnd(event: DragEndEvent) {
+    if (dragDisabled) return; // safety net – malo by byť aj tak neaktívne
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
@@ -98,7 +119,7 @@ export default function SortableGuestsTable({
                 Pozvánka doručená
               </th>
               <th className="px-2 py-2 text-xs text-center">
-                Odoslané (RSVP)
+                Potvrdené
               </th>
               <th className="px-3 py-2 text-xs text-right">Akcie</th>
             </tr>
@@ -109,7 +130,7 @@ export default function SortableGuestsTable({
           >
             <tbody>
               {items.map((g) => (
-                <GuestRow key={g.id} guest={g} />
+                <GuestRow key={g.id} guest={g} dragDisabled={dragDisabled} />
               ))}
             </tbody>
           </SortableContext>

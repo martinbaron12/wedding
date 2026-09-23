@@ -265,7 +265,7 @@ export default function Home() {
           </p>
           <p className="text-[11px] text-slate-400 mt-4">
             <Link href="/guests" className="hover:text-sky-600 underline">
-              Zoznam hostí (admin)
+              Zoznam hostí
             </Link>
           </p>
         </div>

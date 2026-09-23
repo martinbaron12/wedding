@@ -1,0 +1,1 @@
+ALTER TABLE "guests" ADD COLUMN "is_child" boolean DEFAULT false NOT NULL;
