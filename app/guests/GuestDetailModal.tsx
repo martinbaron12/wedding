@@ -216,6 +216,8 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
                 className="w-4 h-4 accent-amber-500"
               />
               <span className="text-sm text-slate-700">
+              Dieťa 🧒{" "}
+
               </span>
             </label>
           </section>
