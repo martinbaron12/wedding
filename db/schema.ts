@@ -8,6 +8,7 @@ import {
   jsonb,
   timestamp,
   integer,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -101,3 +102,63 @@ export type Guest = typeof guests.$inferSelect;
 export type NewGuest = typeof guests.$inferInsert;
 export type Invitation = typeof invitations.$inferSelect;
 export type NewInvitation = typeof invitations.$inferInsert;
+
+/**
+ * Stav pesničky vo verejnom playliste (/music).
+ *  - queued   – čaká vo fronte, hlasovaním sa jej zvyšuje priorita
+ *  - played   – DJ ju už zahral, presunutá do sekcie „Už hrané"
+ *  - rejected – DJ ju označil, že ju nezahrá (napr. nevhodná / nedá sa)
+ */
+export const songStatusEnum = pgEnum("song_status", [
+  "queued",
+  "played",
+  "rejected",
+]);
+
+/**
+ * Verejný wedding playlist. Ktokoľvek s odkazom môže pridať pesničku,
+ * ostatní môžu hlasovať (jeden hlas na `voterId` = anonymné UUID
+ * uložené v localStorage prehliadača).
+ */
+export const songs = pgTable("songs", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),
+  artist: varchar("artist", { length: 255 }).notNull().default(""),
+  /** Kto pesničku pridal — voľné meno / prezývka, len na zobrazenie. */
+  addedBy: varchar("added_by", { length: 100 }).notNull().default(""),
+  /** Voliteľná poznámka (napr. odkaz pre DJ-a, prečo je to dôležité…). */
+  note: text("note").notNull().default(""),
+  status: songStatusEnum("status").notNull().default("queued"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  /** Kedy DJ naposledy zmenil status (played / rejected / späť do queue). */
+  statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
+});
+
+/**
+ * Jeden hlas = jeden riadok. Unikátny index (song_id, voter_id) zabezpečí,
+ * že jeden anonymný „voter" (browser) nemôže hlasovať za tú istú pesničku
+ * dvakrát. Toggle = INSERT / DELETE.
+ */
+export const songVotes = pgTable(
+  "song_votes",
+  {
+    id: serial("id").primaryKey(),
+    songId: integer("song_id")
+      .notNull()
+      .references(() => songs.id, { onDelete: "cascade" }),
+    /** Anonymné UUID z localStorage klienta (žiadne PII). */
+    voterId: varchar("voter_id", { length: 64 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("song_votes_song_voter_uniq").on(t.songId, t.voterId)],
+);
+
+export type SongStatus = (typeof songStatusEnum.enumValues)[number];
+export type Song = typeof songs.$inferSelect;
+export type NewSong = typeof songs.$inferInsert;
+export type SongVote = typeof songVotes.$inferSelect;
+export type NewSongVote = typeof songVotes.$inferInsert;

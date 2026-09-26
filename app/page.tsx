@@ -7,6 +7,7 @@ export default function Home() {
     { id: "dresscode", label: "Dress code" },
     { id: "ubytovanie", label: "Ubytovanie" },
     { id: "doprava", label: "Doprava" },
+    { id: "playlist", label: "Playlist" },
   ];
 
   const schedule = [
@@ -307,6 +308,24 @@ export default function Home() {
         </div>
       </section>
 
+      {/* PLAYLIST CTA */}
+      <section id="playlist" className="py-20 px-6 bg-white">
+        <div className="max-w-3xl mx-auto text-center">
+          <SectionTitle eyebrow="Zábava" title="Náš playlist" />
+          <p className="text-slate-700 leading-relaxed max-w-2xl mx-auto">
+            Chceš na svadbe počuť svoju obľúbenú pesničku? Pridaj ju do nášho
+            spoločného playlistu a zalajkuj tie od ostatných. DJ hrá podľa
+            rebríčka — čím viac lajkov, tým skôr sa dostane na rad.
+          </p>
+          <Link
+            href="/music"
+            className="inline-flex items-center gap-2 mt-8 px-6 py-3 rounded-full bg-sky-600 text-white text-sm font-semibold shadow-sm shadow-sky-500/20 hover:bg-sky-700 hover:shadow-md active:scale-95 transition-all"
+          >
+            🎶 Otvoriť playlist
+          </Link>
+        </div>
+      </section>
+
       {/* FOOTER */}
       <footer className="bg-sky-100 py-12 px-6 border-t border-sky-200">
         <div className="max-w-4xl mx-auto text-center">
@@ -318,7 +337,11 @@ export default function Home() {
               svadba@example.sk
             </a>
           </p>
-          <p className="text-[11px] text-slate-400 mt-4">
+          <p className="text-[11px] text-slate-400 mt-4 flex items-center justify-center gap-3">
+            <Link href="/music" className="hover:text-sky-600 underline">
+              Playlist
+            </Link>
+            <span aria-hidden="true">·</span>
             <Link href="/guests" className="hover:text-sky-600 underline">
               Zoznam hostí
             </Link>
