@@ -1,17 +1,17 @@
 import type { Invitation } from "@/db/schema";
 
 /**
- * Zjednotený formát labelu pozvánky pre všetky admin UI:
- *   • ak má pozvánka meno → „Novákovci (novakovci)"
- *   • ak nemá meno       → „(novakovci)"
+ * Krátky label pozvánky pre `/guests` UI:
+ *   • ak má pozvánka meno → „Novákovci"
+ *   • ak nemá meno       → samotný kód, napr. „novakovci"
  *
- * Vždy obsahuje kód v zátvorke — aby admin videl technický identifikátor,
- * ktorý sa používa v URL RSVP potvrdenia (napr. /confirmation?code=novakovci).
+ * Kód sa zámerne NEZOBRAZUJE v zátvorke — admin na /guests pracuje
+ * primárne s ľudskými menami. Ak potrebuje vidieť aj kód, otvorí
+ * dedikovanú /invitations stránku, kde je kód zobrazený ako mono chip.
  */
 export function formatInvitationLabel(inv: Invitation): string {
   const name = inv.name.trim();
-  if (name) return `${name} (${inv.inviteCode})`;
-  return `(${inv.inviteCode})`;
+  return name || inv.inviteCode;
 }
 
 /**
@@ -27,8 +27,7 @@ export function formatInvitationLabelByCode(
   const found = invitations.find((i) => i.inviteCode === code);
   if (found) {
     const name = found.name.trim();
-    if (name) return `${name} (${found.inviteCode})`;
-    return `(${found.inviteCode})`;
+    return name || found.inviteCode;
   }
   return `⚠ ${code || "(bez pozvánky)"}`;
 }

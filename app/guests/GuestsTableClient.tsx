@@ -54,7 +54,7 @@ export default function GuestsTableClient({
 
   // Aplikuj filter: kategórie sú „whitelist" (ak nie je vybraná žiadna,
   // ani „bez kategórie", zobraz všetkých). Ostatné filtre (deti, ID query,
-  // pozvánka doručená, RSVP odoslané) sú AND ďalej zužujúce podmienky.
+  // meno, RSVP odoslané) sú AND ďalej zužujúce podmienky.
   const filteredGuests = useMemo(() => {
     if (!active) return initialGuests;
 
@@ -85,8 +85,6 @@ export default function GuestsTableClient({
       if (idQuery && g.invitationId.toLowerCase() !== idQuery) {
         return false;
       }
-      if (filter.invitationSent === "yes" && !g.invitationSent) return false;
-      if (filter.invitationSent === "no" && g.invitationSent) return false;
       // RSVP odoslané hosťom
       if (filter.submitted === "yes" && !g.submitted) return false;
       if (filter.submitted === "no" && g.submitted) return false;

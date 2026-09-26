@@ -119,9 +119,6 @@ export default function SortableGuestsTable({
               <th className="px-2 py-2 text-xs">Pozvánka</th>
               <th className="px-2 py-2 text-xs">Kategória</th>
               <th className="px-2 py-2 text-xs text-center">
-                Pozvánka doručená
-              </th>
-              <th className="px-2 py-2 text-xs text-center">
                 Potvrdené
               </th>
               <th className="px-3 py-2 text-xs text-right">Akcie</th>

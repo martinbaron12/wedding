@@ -38,7 +38,6 @@ export type UpdateGuestInput = {
   message: string;
   submitted: boolean;
   submittedAt: string | null; // ISO 8601 alebo null
-  invitationSent: boolean; // admin flag – doručenie pozvánky
   category: GuestCategory | null;
   isChild: boolean; // admin flag – hosť je dieťa
 };
@@ -46,6 +45,10 @@ export type UpdateGuestInput = {
 /**
  * Server Action na update jedného hosťa.
  * Automaticky nastaví `editedAt` na aktuálny čas.
+ *
+ * POZN: „pozvánka doručená" je od migrácie 0008 vlastnosťou `invitations`
+ * (jedna pozvánka = jedno doručenie), nie hosťa. Toggling robíš cez
+ * `setInvitationSent()` v app/actions/invitations.ts.
  */
 export async function updateGuest(id: number, input: UpdateGuestInput) {
   const [updated] = await db
@@ -61,7 +64,6 @@ export async function updateGuest(id: number, input: UpdateGuestInput) {
       message: input.message,
       submitted: input.submitted,
       submittedAt: input.submittedAt ? new Date(input.submittedAt) : null,
-      invitationSent: input.invitationSent,
       category: input.category,
       isChild: input.isChild,
       editedAt: new Date(),
@@ -70,6 +72,7 @@ export async function updateGuest(id: number, input: UpdateGuestInput) {
     .returning();
 
   revalidatePath("/guests");
+  revalidatePath("/invitations");
   return updated;
 }
 

@@ -22,10 +22,13 @@ type Props = {
  *
  * Editovateľné polia:
  *   • Meno (name)
- *   • Pozvánka (invitationId — cez dropdown „Meno rodiny (kód)")
- *   • Pozvánka doručená (invitationSent)
+ *   • Pozvánka (invitationId — cez dropdown „Meno rodiny")
+ *   • Dieťa (isChild)
  *
  * Všetky ostatné polia sú iba na čítanie (nastavuje ich hosť pri RSVP).
+ *
+ * POZN: „pozvánka doručená" už NIE JE per-guest (od migrácie 0008) —
+ * je vlastnosťou pozvánky. Toggling nájdeš v /invitations na karte.
  */
 export default function GuestDetailModal({
   guest,
@@ -35,7 +38,6 @@ export default function GuestDetailModal({
 }: Props) {
   const [name, setName] = useState(guest.name);
   const [invitationId, setInvitationId] = useState(guest.invitationId);
-  const [invitationSent, setInvitationSent] = useState(guest.invitationSent);
   const [isChild, setIsChild] = useState(guest.isChild);
 
   const [isPending, startTransition] = useTransition();
@@ -65,7 +67,6 @@ export default function GuestDetailModal({
     if (openGuest) {
       setName(openGuest.name);
       setInvitationId(openGuest.invitationId);
-      setInvitationSent(openGuest.invitationSent);
       setIsChild(openGuest.isChild);
       setError(null);
     }
@@ -96,7 +97,6 @@ export default function GuestDetailModal({
   const dirty =
     name !== guest.name ||
     invitationId !== guest.invitationId ||
-    invitationSent !== guest.invitationSent ||
     isChild !== guest.isChild;
 
   function handleSave() {
@@ -114,7 +114,6 @@ export default function GuestDetailModal({
       message: guest.message,
       submitted: guest.submitted,
       submittedAt: guest.submittedAt ? guest.submittedAt.toISOString() : null,
-      invitationSent,
       category: guest.category,
       isChild,
     };
@@ -206,27 +205,24 @@ export default function GuestDetailModal({
             <label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={invitationSent}
-                onChange={(e) => setInvitationSent(e.target.checked)}
-                className="w-4 h-4 accent-emerald-600"
-              />
-              <span className="text-sm text-slate-700">
-                Pozvánka doručená{" "}
-              </span>
-            </label>
-
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
                 checked={isChild}
                 onChange={(e) => setIsChild(e.target.checked)}
                 className="w-4 h-4 accent-amber-500"
               />
-              <span className="text-sm text-slate-700">
-              Dieťa 🧒{" "}
-
-              </span>
+              <span className="text-sm text-slate-700">Dieťa 🧒</span>
             </label>
+
+            <p className="text-xs text-slate-500 leading-relaxed">
+              💡 Príznak <strong>&bdquo;pozvánka doručená&ldquo;</strong>{" "}
+              nájdeš pri{" "}
+              <a
+                href={`/invitations?highlight=${encodeURIComponent(guest.invitationId)}`}
+                className="underline underline-offset-2 text-sky-700 hover:text-sky-900"
+              >
+                detaile pozvánky
+              </a>{" "}
+              — patrí k pozvánke ako celku, nie k jednotlivému hosťovi.
+            </p>
           </section>
 
           {/* ── Read-only polia (RSVP od hosťa) ───────────────────── */}

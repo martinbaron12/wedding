@@ -194,6 +194,23 @@ export async function updateInvitation(
 }
 
 /**
+ * Rýchly single-field toggle admin flagu „pozvánka doručená".
+ * Používame ho z /invitations, kde DJ klikne na chip na karte.
+ */
+export async function setInvitationSent(
+  id: number,
+  sent: boolean,
+): Promise<void> {
+  await db
+    .update(invitations)
+    .set({ invitationSent: sent })
+    .where(eq(invitations.id, id));
+
+  revalidatePath("/invitations");
+  revalidatePath("/guests");
+}
+
+/**
  * Zmaže pozvánku. Ak `reassignTo` je zadané a existuje, presunieme
  * všetkých hostí zo starej pozvánky na `reassignTo`. Ak nie je zadané,
  * odmietneme delete, pokiaľ má pozvánka pripojených hostí — nechceme

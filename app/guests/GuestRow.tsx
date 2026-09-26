@@ -3,16 +3,14 @@
 import { useState, useTransition } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
   deleteGuest,
   updateGuestCategory,
-  updateGuestInvitationId,
   updateGuestIsChild,
   updateGuestName,
-  updateGuest,
-  type UpdateGuestInput,
 } from "@/app/actions/guests";
 import { formatInvitationLabelByCode } from "@/app/invitations/formatInvitation";
 import type { Guest, GuestCategory, Invitation } from "@/db/schema";
@@ -20,7 +18,6 @@ import type { Guest, GuestCategory, Invitation } from "@/db/schema";
 import { CATEGORY_META, CATEGORY_ORDER, UNCATEGORIZED_META } from "./categories";
 import ConfirmDialog from "./ConfirmDialog";
 import GuestDetailModal from "./GuestDetailModal";
-import InvitationSelect from "./InvitationSelect";
 
 /**
  * Kompaktný sortable riadok tabuľky hostí.
@@ -28,11 +25,14 @@ import InvitationSelect from "./InvitationSelect";
  * Inline editovateľné:
  *   • drag handle (poradie)
  *   • meno
- *   • pozvánka (dropdown „Meno rodiny (kód)" — viď InvitationSelect)
  *   • kategória (dropdown, farebne odlíšená)
  *   • „pozvánka doručená" (checkbox – admin flag)
  *
- * Read-only:
+ * Read-only + navigácia:
+ *   • pozvánka — chip s menom rodiny, klik naviguje na
+ *     /invitations?highlight=<kód>, kde sa daná karta rozbalí,
+ *     zvýrazní a v-scrolne do viditeľnosti. Zmenu pozvánky robí admin
+ *     v detail modale alebo priamo v /invitations.
  *   • „odoslané (RSVP)"
  *
  * Zvyšné polia + hlbšia úprava sú v detail modale.
@@ -62,8 +62,6 @@ export default function GuestRow({
 
   // Lokálny stav pre inline editovateľné polia. Inicializuje sa z `guest`.
   const [name, setName] = useState(guest.name);
-  const [invitationId, setInvitationId] = useState(guest.invitationId);
-  const [invitationSent, setInvitationSent] = useState(guest.invitationSent);
   const [category, setCategory] = useState<GuestCategory | null>(guest.category);
   const [isChild, setIsChild] = useState(guest.isChild);
 
@@ -76,8 +74,6 @@ export default function GuestRow({
   if (prevGuest !== guest) {
     setPrevGuest(guest);
     setName(guest.name);
-    setInvitationId(guest.invitationId);
-    setInvitationSent(guest.invitationSent);
     setCategory(guest.category);
     setIsChild(guest.isChild);
   }
@@ -123,20 +119,6 @@ export default function GuestRow({
     });
   }
 
-  function saveInvitationId(next: string) {
-    if (next === guest.invitationId) return;
-    setError(null);
-    startTransition(async () => {
-      try {
-        await updateGuestInvitationId(guest.id, next);
-      } catch (e) {
-        console.error(e);
-        setError(e instanceof Error ? e.message : "Chyba pri ukladaní");
-        setInvitationId(guest.invitationId);
-      }
-    });
-  }
-
   function saveCategory(next: GuestCategory | null) {
     setCategory(next);
     setError(null);
@@ -147,38 +129,6 @@ export default function GuestRow({
         console.error(e);
         setError(e instanceof Error ? e.message : "Chyba pri ukladaní");
         setCategory(guest.category);
-      }
-    });
-  }
-
-  function saveInvitationSent(next: boolean) {
-    setInvitationSent(next);
-    setError(null);
-
-    // pošleme kompletný payload (aby sa ostatné polia nezmenili)
-    const payload: UpdateGuestInput = {
-      invitationId: guest.invitationId,
-      name: guest.name,
-      attendance: guest.attendance,
-      accommodation: guest.accommodation,
-      intolerances: guest.intolerances,
-      dietNote: guest.dietNote,
-      song: guest.song,
-      message: guest.message,
-      submitted: guest.submitted,
-      submittedAt: guest.submittedAt ? guest.submittedAt.toISOString() : null,
-      invitationSent: next,
-      category: guest.category,
-      isChild: guest.isChild,
-    };
-
-    startTransition(async () => {
-      try {
-        await updateGuest(guest.id, payload);
-      } catch (e) {
-        console.error(e);
-        setError(e instanceof Error ? e.message : "Chyba pri ukladaní");
-        setInvitationSent(!next);
       }
     });
   }
@@ -292,18 +242,57 @@ export default function GuestRow({
           )}
         </td>
 
-        {/* Pozvánka (inline dropdown „Meno (kód)") */}
+        {/* Pozvánka — klikací chip, ktorý naviguje na detail v /invitations.
+            Ak je pozvánka daného hosťa doručená, chip má jemne svetlozelené
+            pozadie + malú ikonku 📬 pred menom (rovnako ako na /invitations
+            je celá karta doručenej pozvánky zelená). Pre orphan hostí
+            (neznáma pozvánka) chip zostáva neutrálny. */}
         <td className="px-2 py-2">
-          <InvitationSelect
-            value={invitationId}
-            onChange={(next) => {
-              setInvitationId(next);
-              saveInvitationId(next);
-            }}
-            invitations={invitations}
-            ariaLabel={`Pozvánka pre ${guest.name}`}
-            className="max-w-[16rem] w-full px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-xs text-slate-700 bg-transparent pointer-events-none md:pointer-events-auto"
-          />
+          {(() => {
+            const currentInvitation = invitations.find(
+              (i) => i.inviteCode === guest.invitationId,
+            );
+            const invSent = currentInvitation?.invitationSent ?? false;
+            return (
+              <Link
+                href={`/invitations?highlight=${encodeURIComponent(guest.invitationId)}`}
+                data-row-action
+                className={`group inline-flex items-center gap-1.5 max-w-[16rem] px-2 py-1 rounded-lg border transition-colors pointer-events-none md:pointer-events-auto focus:outline-none focus:ring-2 focus:ring-sky-300 hover:border-sky-200 hover:bg-sky-50 ${
+                  invSent
+                    ? "border-emerald-200 bg-emerald-50/70"
+                    : "border-transparent"
+                }`}
+                title={
+                  invSent
+                    ? "Pozvánka doručená — otvoriť detail"
+                    : "Pozvánka zatiaľ nedoručená — otvoriť detail"
+                }
+              >
+                {invSent && (
+                  <span
+                    aria-label="Pozvánka doručená"
+                    className="shrink-0 text-emerald-600 text-[13px] leading-none"
+                    title="Pozvánka doručená"
+                  >
+                    📬
+                  </span>
+                )}
+                <span
+                  className={`truncate text-xs font-medium group-hover:text-sky-800 ${
+                    invSent ? "text-emerald-900" : "text-slate-700"
+                  }`}
+                >
+                  {formatInvitationLabelByCode(guest.invitationId, invitations)}
+                </span>
+                <span
+                  className="shrink-0 text-slate-300 group-hover:text-sky-500 transition-colors"
+                  aria-hidden="true"
+                >
+                  ↗
+                </span>
+              </Link>
+            );
+          })()}
         </td>
 
         {/* Kategória (dropdown) */}
@@ -329,21 +318,6 @@ export default function GuestRow({
               ))}
             </select>
           </div>
-        </td>
-
-        {/* Pozvánka doručená */}
-        <td className="px-2 py-2 text-center">
-          <label className="inline-flex items-center justify-center gap-2 cursor-pointer pointer-events-none md:pointer-events-auto">
-            <input
-              type="checkbox"
-              checked={invitationSent}
-              onChange={(e) => saveInvitationSent(e.target.checked)}
-              className="w-4 h-4 accent-emerald-600"
-            />
-            <span className="text-xs text-slate-500">
-              {invitationSent ? "áno" : "nie"}
-            </span>
-          </label>
         </td>
 
         {/* Odoslané (RSVP) — iba read-only */}

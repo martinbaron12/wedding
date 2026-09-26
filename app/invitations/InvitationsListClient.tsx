@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 import type { InvitationWithGuests } from "@/app/actions/invitations";
 import type { Guest } from "@/db/schema";
@@ -29,6 +30,11 @@ export default function InvitationsListClient({
 
   const normalizedQuery = normalizeForSearch(query.trim());
   const isSearching = normalizedQuery.length > 0;
+
+  // Deep link zo stránky /guests: `/invitations?highlight=<inviteCode>`.
+  // Nájdenú kartu rozbalíme, doscrollujeme + krátko zvýrazníme.
+  const searchParams = useSearchParams();
+  const focusedCode = searchParams.get("highlight");
 
   const filteredInvitations = useMemo(() => {
     if (!isSearching) return initialInvitations;
@@ -96,6 +102,7 @@ export default function InvitationsListClient({
                   .filter((i) => i.id !== inv.id)
                   .map((i) => i.inviteCode)}
                 highlight={normalizedQuery}
+                focused={focusedCode === inv.inviteCode}
               />
             ))}
           </ul>

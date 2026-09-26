@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import {
   deleteInvitation,
+  setInvitationSent,
   updateInvitation,
   type InvitationWithGuests,
 } from "@/app/actions/invitations";
@@ -18,24 +19,47 @@ import InlineText from "./InlineText";
  * Zobrazuje agregované RSVP štatistiky (koľko potvrdilo / odmietlo / nejasné)
  * na prvý pohľad, bez nutnosti rozklikávať detail. Ak má pozvánka meno
  * (napr. „Novákovci"), zobrazí ho ako hlavný nadpis; ak nie, ukáže len kód.
+ *
+ * Ak je `focused=true` (deep-link `?highlight=<code>` z /guests), karta:
+ *  1) sa auto-rozbalí (aby bol vidno zoznam hostí)
+ *  2) scrolluje sa do stredu viewportu
+ *  3) na ~2.5s zvýrazní ring okolo seba (potom sa efekt jemne stratí)
  */
 export default function InvitationCard({
   invitation,
   allInvitationCodes,
   highlight,
+  focused = false,
 }: {
   invitation: InvitationWithGuests;
   /** Kódy ostatných pozvánok (na dropdown pri delete → reassign). */
   allInvitationCodes: string[];
   /** Aktuálne query — na jemné zvýraznenie v mene. */
   highlight?: string;
+  /** Deep-link zvýraznenie — auto-expand + scroll + ring. */
+  focused?: boolean;
 }) {
   const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(focused);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reassignTarget, setReassignTarget] = useState<string>("");
   const [isPending, startTransition] = useTransition();
+
+  // Ref na koreň karty — používame na scrollIntoView pri deep-link zvýraznení.
+  const cardRef = useRef<HTMLLIElement>(null);
+  // Ring highlight sa po pár sekundách vypne, aby nezostal permanentne
+  // vizuálny šum na stránke.
+  const [highlightRing, setHighlightRing] = useState(focused);
+
+  useEffect(() => {
+    if (!focused) return;
+    // scrollIntoView s block: 'center' je najlepšia UX pri hlbokom linku —
+    // karta pristane v strede obrazovky, nie na okraji za sticky navom.
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const t = setTimeout(() => setHighlightRing(false), 2500);
+    return () => clearTimeout(t);
+  }, [focused]);
 
   const guestsCount = invitation.guests.length;
   const submittedCount = invitation.guests.filter((g) => g.submitted).length;
@@ -45,12 +69,34 @@ export default function InvitationCard({
   const declined = invitation.guests.filter(
     (g) => g.attendance === "no",
   ).length;
-  const pending = invitation.guests.filter(
-    (g) => g.attendance === "pending",
-  ).length;
   const unsure = invitation.guests.filter(
     (g) => g.attendance === "unsure",
   ).length;
+
+  // Optimistický lokálny stav pre „pozvánka doručená" — aby toggle zareagoval
+  // okamžite bez čakania na server round-trip. Pri chybe robíme rollback.
+  const [sent, setSent] = useState(invitation.invitationSent);
+  const [prevSentSource, setPrevSentSource] = useState(invitation.invitationSent);
+  if (prevSentSource !== invitation.invitationSent) {
+    setPrevSentSource(invitation.invitationSent);
+    setSent(invitation.invitationSent);
+  }
+
+  function toggleSent() {
+    const next = !sent;
+    setSent(next);
+    setError(null);
+    startTransition(async () => {
+      try {
+        await setInvitationSent(invitation.id, next);
+      } catch (err) {
+        console.error(err);
+        setSent(!next);
+        setError(err instanceof Error ? err.message : "Chyba pri ukladaní.");
+        setTimeout(() => setError(null), 4000);
+      }
+    });
+  }
 
   function commitUpdate(patch: { inviteCode?: string; name?: string }) {
     setError(null);
@@ -85,7 +131,20 @@ export default function InvitationCard({
   const hasGuests = guestsCount > 0;
 
   return (
-    <li className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <li
+      ref={cardRef}
+      className={`rounded-2xl border shadow-sm overflow-hidden transition-all duration-500 ${
+        highlightRing
+          ? // Deep-link fokus preváži cez farbu — chceme jasné vizuálne
+            // označenie „toto je karta, ktorú si hľadal".
+            "bg-white border-sky-400 ring-4 ring-sky-200 shadow-md"
+          : sent
+            ? // Doručená = jemne svetlozelený tint na celej karte, aby admin
+              // pri scrollovaní ihneď rozoznal, ktoré pozvánky sú vybavené.
+              "bg-emerald-50/60 border-emerald-200"
+            : "bg-white border-slate-200"
+      }`}
+    >
       {/* Hlavička karty */}
       <div className="p-4 sm:p-5 flex flex-wrap items-start gap-4">
         {/* Ľavý blok: kód + meno (oba inline editovateľné) */}
@@ -125,6 +184,31 @@ export default function InvitationCard({
 
         {/* Pravý blok: štatistiky */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Pozvánka doručená — klikací toggle (per-invitation admin flag).
+              Jasne odlíšený od read-only badge-ov: cursor-pointer, hover.
+              Vyzerá „aktívne" zeleno keď je true, „vypnuté" prerušovane keď false. */}
+          <button
+            type="button"
+            onClick={toggleSent}
+            aria-pressed={sent}
+            aria-label={
+              sent
+                ? "Zrušiť príznak: pozvánka doručená"
+                : "Označiť: pozvánka doručená"
+            }
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium transition-colors ${
+              sent
+                ? "bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                : "bg-white border-slate-300 border-dashed text-slate-500 hover:bg-slate-50 hover:border-slate-400"
+            }`}
+            title={
+              sent ? "Doručené — klikni na zrušenie" : "Klikni na označenie ako doručené"
+            }
+          >
+            <span aria-hidden="true">📬</span>
+            <span>{sent ? "doručené" : "nedoručené"}</span>
+          </button>
+
           <StatBadge
             emoji="👥"
             value={guestsCount}
@@ -157,18 +241,12 @@ export default function InvitationCard({
                   tone="rose"
                 />
               )}
-              {pending > 0 && (
-                <StatBadge
-                  emoji="⏳"
-                  value={pending}
-                  label="čaká"
-                  tone="slate"
-                />
-              )}
+              {/* Potvrdené = koľko hostí z pozvánky odoslalo RSVP formulár.
+                  Per-guest údaj (`guests.submitted`) agregovaný ako n/x. */}
               <StatBadge
                 emoji="📝"
                 value={`${submittedCount}/${guestsCount}`}
-                label="RSVP odoslané"
+                label="potvrdené"
                 tone={
                   submittedCount === guestsCount ? "emerald" : "slate"
                 }
@@ -178,8 +256,15 @@ export default function InvitationCard({
         </div>
       </div>
 
-      {/* Panel akcií (expand + delete) */}
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-t border-slate-100 bg-slate-50/60">
+      {/* Panel akcií (expand + delete). Podfarbenie zladíme s hlavnou
+          kartou — na doručených pozvánkach ostane jemne zelené, inak sivé. */}
+      <div
+        className={`flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-t ${
+          sent && !highlightRing
+            ? "border-emerald-100 bg-emerald-100/40"
+            : "border-slate-100 bg-slate-50/60"
+        }`}
+      >
         <button
           type="button"
           onClick={() => setExpanded((x) => !x)}

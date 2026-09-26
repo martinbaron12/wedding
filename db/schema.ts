@@ -56,11 +56,6 @@ export const guests = pgTable("guests", {
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   editedAt: timestamp("edited_at", { withTimezone: true }),
   /**
-   * Interný admin flag: či sme pozvánku fyzicky doručili hosťovi
-   * (nesúvisí so `submitted`, ktoré nastaví sám hosť pri vyplnení RSVP).
-   */
-  invitationSent: boolean("invitation_sent").notNull().default(false),
-  /**
    * Kategória hosťa (rodina nevesty / ženícha, priatelia, kolegovia…).
    * Slúži na organizáciu + farebné odlíšenie v admin tabuľke.
    */
@@ -84,6 +79,13 @@ export const invitations = pgTable("invitations", {
   id: serial("id").primaryKey(),
   inviteCode: varchar("invite_code", { length: 32 }).notNull().unique(),
   name: varchar("name", { length: 255 }).notNull(),
+  /**
+   * Admin flag: či sme fyzicky doručili pozvánku rodine / skupine.
+   * Prirodzene patrí sem (nie na hosťa) — jedna pozvánka = jedno doručenie,
+   * bez ohľadu na to, koľko ľudí je na nej podpísaných.
+   * Nesúvisí s `guests.submitted`, ktoré nastavuje sám hosť pri RSVP.
+   */
+  invitationSent: boolean("invitation_sent").notNull().default(false),
 });
 
 /**

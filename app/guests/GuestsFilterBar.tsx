@@ -26,8 +26,6 @@ export type GuestsFilterState = {
    * zhoda voči `guests.invitationId` je case-insensitive.
    */
   invitationIdQuery: string;
-  /** Filter: doručenie pozvánky (admin flag). */
-  invitationSent: TriState;
   /** Filter: odoslanie RSVP hosťom. */
   submitted: TriState;
 };
@@ -39,7 +37,6 @@ export function makeEmptyFilter(): GuestsFilterState {
     onlyChildren: false,
     nameQuery: "",
     invitationIdQuery: "",
-    invitationSent: "any",
     submitted: "any",
   };
 }
@@ -51,7 +48,6 @@ export function isFilterActive(f: GuestsFilterState): boolean {
     f.onlyChildren ||
     f.nameQuery.trim() !== "" ||
     f.invitationIdQuery.trim() !== "" ||
-    f.invitationSent !== "any" ||
     f.submitted !== "any"
   );
 }
@@ -139,12 +135,6 @@ export default function GuestsFilterBar({
 
       {/* ── Riadok 2: stavové tri-state toggly ──────────────────── */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        <TriStateToggle
-          label="Pozvánka doručená"
-          value={filter.invitationSent}
-          onChange={(v) => onChange({ ...filter, invitationSent: v })}
-        />
-
         <TriStateToggle
           label="Potvrdené"
           value={filter.submitted}
