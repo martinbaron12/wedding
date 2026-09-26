@@ -14,11 +14,13 @@ import {
   updateGuest,
   type UpdateGuestInput,
 } from "@/app/actions/guests";
-import type { Guest, GuestCategory } from "@/db/schema";
+import { formatInvitationLabelByCode } from "@/app/invitations/formatInvitation";
+import type { Guest, GuestCategory, Invitation } from "@/db/schema";
 
 import { CATEGORY_META, CATEGORY_ORDER, UNCATEGORIZED_META } from "./categories";
 import ConfirmDialog from "./ConfirmDialog";
 import GuestDetailModal from "./GuestDetailModal";
+import InvitationSelect from "./InvitationSelect";
 
 /**
  * Kompaktný sortable riadok tabuľky hostí.
@@ -26,7 +28,7 @@ import GuestDetailModal from "./GuestDetailModal";
  * Inline editovateľné:
  *   • drag handle (poradie)
  *   • meno
- *   • ID pozvánky
+ *   • pozvánka (dropdown „Meno rodiny (kód)" — viď InvitationSelect)
  *   • kategória (dropdown, farebne odlíšená)
  *   • „pozvánka doručená" (checkbox – admin flag)
  *
@@ -37,9 +39,11 @@ import GuestDetailModal from "./GuestDetailModal";
  */
 export default function GuestRow({
   guest,
+  invitations,
   dragDisabled = false,
 }: {
   guest: Guest;
+  invitations: Invitation[];
   dragDisabled?: boolean;
 }) {
   const {
@@ -288,21 +292,17 @@ export default function GuestRow({
           )}
         </td>
 
-        {/* ID pozvánky (inline edit) */}
+        {/* Pozvánka (inline dropdown „Meno (kód)") */}
         <td className="px-2 py-2">
-          <input
-            type="text"
+          <InvitationSelect
             value={invitationId}
-            onChange={(e) => setInvitationId(e.target.value)}
-            onBlur={(e) => saveInvitationId(e.target.value.trim())}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              if (e.key === "Escape") {
-                setInvitationId(guest.invitationId);
-                (e.target as HTMLInputElement).blur();
-              }
+            onChange={(next) => {
+              setInvitationId(next);
+              saveInvitationId(next);
             }}
-            className="w-28 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-xs text-slate-600 font-mono bg-transparent pointer-events-none md:pointer-events-auto"
+            invitations={invitations}
+            ariaLabel={`Pozvánka pre ${guest.name}`}
+            className="max-w-[16rem] w-full px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-xs text-slate-700 bg-transparent pointer-events-none md:pointer-events-auto"
           />
         </td>
 
@@ -415,6 +415,7 @@ export default function GuestRow({
 
       <GuestDetailModal
         guest={guest}
+        invitations={invitations}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
       />
@@ -436,8 +437,8 @@ export default function GuestRow({
               <>
                 {" "}
                 (pozvánka{" "}
-                <span className="font-mono text-slate-700">
-                  {guest.invitationId}
+                <span className="text-slate-700">
+                  {formatInvitationLabelByCode(guest.invitationId, invitations)}
                 </span>
                 )
               </>

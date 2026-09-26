@@ -1,8 +1,9 @@
 "use client";
 
-import type { GuestCategory } from "@/db/schema";
+import type { GuestCategory, Invitation } from "@/db/schema";
 
 import { CATEGORY_META, CATEGORY_ORDER, UNCATEGORIZED_META } from "./categories";
+import InvitationSelect from "./InvitationSelect";
 
 /** Tri-stav (áno / nie / bez filtra) pre boolean stĺpce. */
 export type TriState = "any" | "yes" | "no";
@@ -20,8 +21,9 @@ export type GuestsFilterState = {
    */
   nameQuery: string;
   /**
-   * Presná zhoda ID pozvánky (case-insensitive). Zámerne nie substring —
-   * pri číselných ID by „2" chytilo aj „20", „21", …
+   * Presná zhoda inviteCode pozvánky. UI ju vyberá dropdownom (label
+   * „Meno rodiny (kód)"), do state ale ukladáme iba samotný kód —
+   * zhoda voči `guests.invitationId` je case-insensitive.
    */
   invitationIdQuery: string;
   /** Filter: doručenie pozvánky (admin flag). */
@@ -74,6 +76,8 @@ type Props = {
   onChange: (next: GuestsFilterState) => void;
   totalCount: number;
   visibleCount: number;
+  /** Zoznam všetkých pozvánok pre dropdown filter. */
+  invitations: Invitation[];
 };
 
 /**
@@ -88,6 +92,7 @@ export default function GuestsFilterBar({
   onChange,
   totalCount,
   visibleCount,
+  invitations,
 }: Props) {
   const active = isFilterActive(filter);
 
@@ -114,19 +119,20 @@ export default function GuestsFilterBar({
           />
         </label>
 
-        {/* ID pozvánky – presná zhoda */}
+        {/* Pozvánka – presná zhoda cez dropdown */}
         <label className="inline-flex items-center gap-2">
           <span className="text-slate-500 uppercase tracking-wider">
-            ID pozvánky
+            Pozvánka
           </span>
-          <SearchInput
+          <InvitationSelect
             value={filter.invitationIdQuery}
             onChange={(v) =>
               onChange({ ...filter, invitationIdQuery: v })
             }
-            placeholder="presné ID"
-            mono
-            minWidthClass="min-w-32"
+            invitations={invitations}
+            allowEmpty
+            emptyLabel="— všetky —"
+            className="min-w-40 max-w-[16rem] pl-3 pr-2 py-1.5 rounded-full border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-300 focus:border-sky-300"
           />
         </label>
       </div>
@@ -286,7 +292,7 @@ function TriStateToggle({
 
 /**
  * Kompaktný search input s ikonou 🔍 a ✕ na reset.
- * `mono` prepne font-family na monospace (pre ID pozvánky).
+ * `mono` prepne font-family na monospace (napr. pre technické identifikátory).
  */
 function SearchInput({
   value,

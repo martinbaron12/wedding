@@ -20,7 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 
 import { reorderGuests } from "@/app/actions/guests";
-import type { Guest } from "@/db/schema";
+import type { Guest, Invitation } from "@/db/schema";
 
 import GuestRow from "./GuestRow";
 
@@ -35,9 +35,12 @@ import GuestRow from "./GuestRow";
  */
 export default function SortableGuestsTable({
   initialGuests,
+  invitations,
   dragDisabled = false,
 }: {
   initialGuests: Guest[];
+  /** Zoznam všetkých pozvánok — na dropdown v `GuestRow`. */
+  invitations: Invitation[];
   /**
    * Ak je true, drag & drop je vypnutý. Používa sa keď je aktívny filter —
    * pretože `reorderGuests` prepočítava `orderIndex` z 0..N-1 iba pre
@@ -113,7 +116,7 @@ export default function SortableGuestsTable({
             <tr>
               <th className="pl-3 pr-1 py-2 w-8"></th>
               <th className="px-2 py-2 text-xs">Meno</th>
-              <th className="px-2 py-2 text-xs">ID pozvánky</th>
+              <th className="px-2 py-2 text-xs">Pozvánka</th>
               <th className="px-2 py-2 text-xs">Kategória</th>
               <th className="px-2 py-2 text-xs text-center">
                 Pozvánka doručená
@@ -130,7 +133,12 @@ export default function SortableGuestsTable({
           >
             <tbody>
               {items.map((g) => (
-                <GuestRow key={g.id} guest={g} dragDisabled={dragDisabled} />
+                <GuestRow
+                  key={g.id}
+                  guest={g}
+                  invitations={invitations}
+                  dragDisabled={dragDisabled}
+                />
               ))}
             </tbody>
           </SortableContext>

@@ -5,12 +5,14 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import { updateGuest, type UpdateGuestInput } from "@/app/actions/guests";
-import type { Guest } from "@/db/schema";
+import type { Guest, Invitation } from "@/db/schema";
 
+import InvitationSelect from "./InvitationSelect";
 import { useIsClient } from "./useIsClient";
 
 type Props = {
   guest: Guest;
+  invitations: Invitation[];
   open: boolean;
   onClose: () => void;
 };
@@ -20,12 +22,17 @@ type Props = {
  *
  * Editovateľné polia:
  *   • Meno (name)
- *   • ID pozvánky (invitationId)
+ *   • Pozvánka (invitationId — cez dropdown „Meno rodiny (kód)")
  *   • Pozvánka doručená (invitationSent)
  *
  * Všetky ostatné polia sú iba na čítanie (nastavuje ich hosť pri RSVP).
  */
-export default function GuestDetailModal({ guest, open, onClose }: Props) {
+export default function GuestDetailModal({
+  guest,
+  invitations,
+  open,
+  onClose,
+}: Props) {
   const [name, setName] = useState(guest.name);
   const [invitationId, setInvitationId] = useState(guest.invitationId);
   const [invitationSent, setInvitationSent] = useState(guest.invitationSent);
@@ -186,11 +193,11 @@ export default function GuestDetailModal({ guest, open, onClose }: Props) {
                 />
               </Field>
 
-              <Field label="ID pozvánky">
-                <input
-                  type="text"
+              <Field label="Pozvánka">
+                <InvitationSelect
                   value={invitationId}
-                  onChange={(e) => setInvitationId(e.target.value)}
+                  onChange={setInvitationId}
+                  invitations={invitations}
                   className={inputCls}
                 />
               </Field>

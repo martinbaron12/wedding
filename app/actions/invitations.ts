@@ -24,6 +24,16 @@ export type InvitationWithGuests = Invitation & {
 };
 
 /**
+ * Lightweight varianta — vráti iba samotné pozvánky, bez join-u na hostí.
+ * Určená pre miesta, ktoré potrebujú dropdown/select zoznam (napr.
+ * `AddGuestModal`, `GuestRow` inline select) — tam by načítanie všetkých
+ * hostí bolo zbytočná záťaž.
+ */
+export async function getInvitations(): Promise<Invitation[]> {
+  return db.select().from(invitations).orderBy(asc(invitations.id));
+}
+
+/**
  * Vráti všetky pozvánky (v poradí podľa `id` — teda ako sa pridávali)
  * spolu s ich hostmi, plus samostatný zoznam „orphan" hostí, ktorých
  * `invitationId` neexistuje v tabuľke `invitations`.

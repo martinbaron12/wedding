@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { getGuests } from "@/app/actions/guests";
+import { getInvitations } from "@/app/actions/invitations";
 
 import AddGuestButton from "./AddGuestButton";
 import GuestsTableClient from "./GuestsTableClient";
@@ -13,7 +14,11 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function GuestsPage() {
-  const guests = await getGuests();
+  // Paralelne — nezávislé queries.
+  const [guests, invitations] = await Promise.all([
+    getGuests(),
+    getInvitations(),
+  ]);
   const childrenCount = guests.filter((g) => g.isChild).length;
 
   return (
@@ -66,10 +71,13 @@ export default async function GuestsPage() {
           >
             → prepnúť na zoznam pozvánok
           </Link>
-          <AddGuestButton />
+          <AddGuestButton invitations={invitations} />
         </div>
 
-        <GuestsTableClient initialGuests={guests} />
+        <GuestsTableClient
+          initialGuests={guests}
+          invitations={invitations}
+        />
 
         {guests.length === 0 && (
           <p className="text-center text-slate-500 mt-8 text-sm">

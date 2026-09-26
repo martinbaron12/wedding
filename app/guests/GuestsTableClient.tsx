@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 
-import type { Guest } from "@/db/schema";
+import type { Guest, Invitation } from "@/db/schema";
 
 import GuestsFilterBar, {
   isFilterActive,
@@ -43,8 +43,10 @@ const SortableGuestsTable = dynamic(() => import("./SortableGuestsTable"), {
 
 export default function GuestsTableClient({
   initialGuests,
+  invitations,
 }: {
   initialGuests: Guest[];
+  invitations: Invitation[];
 }) {
   const [filter, setFilter] = useState<GuestsFilterState>(makeEmptyFilter());
 
@@ -100,11 +102,13 @@ export default function GuestsTableClient({
           onChange={setFilter}
           totalCount={initialGuests.length}
           visibleCount={filteredGuests.length}
+          invitations={invitations}
         />
       </div>
 
       <SortableGuestsTable
         initialGuests={filteredGuests}
+        invitations={invitations}
         dragDisabled={active}
       />
 

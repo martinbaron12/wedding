@@ -2,13 +2,22 @@
 
 import { useState } from "react";
 
+import type { Invitation } from "@/db/schema";
+
 import AddGuestModal from "./AddGuestModal";
 
 /**
  * Tlačidlo „+ Pridať hosťa" + modálne okno v jednom komponente.
  * Klient je potrebný lebo modal drží open/close state.
+ *
+ * `invitations` prichádzajú zo servera (page.tsx) — modal ich potrebuje
+ * na dropdown výber pozvánky pre nového hosťa.
  */
-export default function AddGuestButton() {
+export default function AddGuestButton({
+  invitations,
+}: {
+  invitations: Invitation[];
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -30,7 +39,11 @@ export default function AddGuestButton() {
         <span>Pridať hosťa</span>
       </button>
 
-      <AddGuestModal open={open} onClose={() => setOpen(false)} />
+      <AddGuestModal
+        open={open}
+        onClose={() => setOpen(false)}
+        invitations={invitations}
+      />
     </>
   );
 }

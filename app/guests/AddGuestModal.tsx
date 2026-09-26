@@ -5,22 +5,24 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import { createGuest } from "@/app/actions/guests";
-import type { GuestCategory } from "@/db/schema";
+import type { GuestCategory, Invitation } from "@/db/schema";
 
 import { CATEGORY_META, CATEGORY_ORDER } from "./categories";
+import InvitationSelect from "./InvitationSelect";
 import { useIsClient } from "./useIsClient";
 
 type Props = {
   open: boolean;
   onClose: () => void;
+  invitations: Invitation[];
 };
 
 /**
  * Modálne okno na pridanie nového hosťa.
- * Povinné polia: Meno + ID pozvánky. Kategória je voliteľná.
+ * Povinné polia: Meno + Pozvánka. Kategória je voliteľná.
  * Po úspešnom uložení: zavrie sa modal + router.refresh().
  */
-export default function AddGuestModal({ open, onClose }: Props) {
+export default function AddGuestModal({ open, onClose, invitations }: Props) {
   const [name, setName] = useState("");
   const [invitationId, setInvitationId] = useState("");
   const [category, setCategory] = useState<GuestCategory | null>(null);
@@ -81,7 +83,7 @@ export default function AddGuestModal({ open, onClose }: Props) {
       return;
     }
     if (!trimmedInvitationId) {
-      setError("ID pozvánky je povinné.");
+      setError("Vyber pozvánku.");
       return;
     }
 
@@ -161,17 +163,30 @@ export default function AddGuestModal({ open, onClose }: Props) {
 
           <label className="block">
             <span className="block text-xs uppercase tracking-wider text-slate-500 mb-1">
-              ID pozvánky <span className="text-red-500">*</span>
+              Pozvánka <span className="text-red-500">*</span>
             </span>
-            <input
-              type="text"
-              value={invitationId}
-              onChange={(e) => setInvitationId(e.target.value)}
-              placeholder="napr. novakovci"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-sky-300"
-            />
+            {invitations.length === 0 ? (
+              <div className="w-full px-3 py-2 rounded-lg border border-dashed border-amber-300 bg-amber-50 text-sm text-amber-800">
+                Zatiaľ nie sú žiadne pozvánky.{" "}
+                <a
+                  href="/invitations"
+                  className="underline underline-offset-2 hover:text-amber-900"
+                >
+                  Vytvor prvú →
+                </a>
+              </div>
+            ) : (
+              <InvitationSelect
+                value={invitationId}
+                onChange={setInvitationId}
+                invitations={invitations}
+                allowEmpty
+                emptyLabel="— vyber pozvánku —"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+              />
+            )}
             <span className="mt-1 block text-[11px] text-slate-500">
-              Používa sa v URL potvrdenia (napr. rodinný kód pre viac osôb).
+              Skupinuje hostí pod jeden rodinný / spoločný RSVP kód.
             </span>
           </label>
 
