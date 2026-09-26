@@ -337,13 +337,17 @@ export default function Home() {
               svadba@example.sk
             </a>
           </p>
-          <p className="text-[11px] text-slate-400 mt-4 flex items-center justify-center gap-3">
+          <p className="text-[11px] text-slate-400 mt-4 flex items-center justify-center gap-3 flex-wrap">
             <Link href="/music" className="hover:text-sky-600 underline">
               Playlist
             </Link>
             <span aria-hidden="true">·</span>
             <Link href="/guests" className="hover:text-sky-600 underline">
               Zoznam hostí
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/invitations" className="hover:text-sky-600 underline">
+              Pozvánky
             </Link>
           </p>
         </div>

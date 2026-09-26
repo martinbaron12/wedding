@@ -59,7 +59,13 @@ export default async function GuestsPage() {
         </header>
 
         {/* Toolbar: akcie */}
-        <div className="mb-4 flex items-center justify-end">
+        <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
+          <Link
+            href="/invitations"
+            className="text-xs text-sky-700 hover:text-sky-900 underline underline-offset-2"
+          >
+            → prepnúť na zoznam pozvánok
+          </Link>
           <AddGuestButton />
         </div>
 
