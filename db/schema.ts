@@ -9,6 +9,7 @@ import {
   timestamp,
   integer,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -70,6 +71,15 @@ export const guests = pgTable("guests", {
    * Nastavuje iba admin, hosťovi sa toto pole na RSVP nezobrazuje.
    */
   isChild: boolean("is_child").notNull().default(false),
+  /**
+   * Priradenie hosťa k stolu na svadobnej hostine (zasadací poriadok).
+   * Nullable — nepriradený hosť = pool „Nezasadení" v /seating.
+   * ON DELETE SET NULL — keď admin zmaže stôl, hostia sa vrátia do poolu.
+   */
+  seatingTableId: integer("seating_table_id").references(
+    (): AnyPgColumn => seatingTables.id,
+    { onDelete: "set null" },
+  ),
 });
 
 /**
@@ -164,3 +174,21 @@ export type Song = typeof songs.$inferSelect;
 export type NewSong = typeof songs.$inferInsert;
 export type SongVote = typeof songVotes.$inferSelect;
 export type NewSongVote = typeof songVotes.$inferInsert;
+
+/**
+ * Stoly na svadobnej hostine — jeden riadok = jeden fyzický stôl v sále.
+ * Používame ich v admin /seating stránke (drag & drop zasadací poriadok).
+ *
+ * `capacity` = odporúčaný max. počet stoličiek (soft-limit, iba varovanie
+ * v UI — nikdy neblokujeme priradenie, admin vie najlepšie).
+ * `orderIndex` = poradie zobrazenia v mriežke (drag & drop reordering).
+ */
+export const seatingTables = pgTable("seating_tables", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  capacity: integer("capacity").notNull().default(8),
+  orderIndex: integer("order_index").notNull().default(0),
+});
+
+export type SeatingTable = typeof seatingTables.$inferSelect;
+export type NewSeatingTable = typeof seatingTables.$inferInsert;

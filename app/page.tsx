@@ -349,6 +349,10 @@ export default function Home() {
             <Link href="/invitations" className="hover:text-sky-600 underline">
               Pozvánky
             </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/seating" className="hover:text-sky-600 underline">
+              Zasadací poriadok
+            </Link>
           </p>
         </div>
       </footer>

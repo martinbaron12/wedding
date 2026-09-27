@@ -64,6 +64,13 @@
       "when": 1790454285440,
       "tag": "0008_cooing_gorilla_man",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1790514621695,
+      "tag": "0009_seating_tables",
+      "breakpoints": true
     }
   ]
 }
