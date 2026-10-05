@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { getSeatingData } from "@/app/actions/seating";
+import LogoutButton from "@/app/components/LogoutButton";
 
 import SeatingBoard from "./SeatingBoard";
 
@@ -20,26 +21,29 @@ export default async function SeatingPage() {
     <main className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto">
         <header className="mb-6 flex items-center justify-between gap-4 flex-wrap">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-slate-200 text-slate-600 text-sm font-medium shadow-sm hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200 transition-colors"
-            aria-label="Späť na hlavnú stránku"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="w-4 h-4"
-              aria-hidden="true"
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-slate-200 text-slate-600 text-sm font-medium shadow-sm hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200 transition-colors"
+              aria-label="Späť na hlavnú stránku"
             >
-              <path
-                fillRule="evenodd"
-                d="M17 10a.75.75 0 0 1-.75.75H5.612l3.7 3.7a.75.75 0 1 1-1.06 1.06l-5-5a.75.75 0 0 1 0-1.06l5-5a.75.75 0 1 1 1.06 1.06l-3.7 3.7H16.25A.75.75 0 0 1 17 10Z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <span>Späť na hlavnú</span>
-          </Link>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M17 10a.75.75 0 0 1-.75.75H5.612l3.7 3.7a.75.75 0 1 1-1.06 1.06l-5-5a.75.75 0 0 1 0-1.06l5-5a.75.75 0 1 1 1.06 1.06l-3.7 3.7H16.25A.75.75 0 0 1 17 10Z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <span>Späť na hlavnú</span>
+            </Link>
+            <LogoutButton />
+          </div>
 
           <h1 className="font-serif text-4xl md:text-5xl text-sky-900">
             Zasadací poriadok{" "}

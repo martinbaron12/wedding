@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
+import { requireAdminOrDj } from "@/app/lib/auth";
 import { db } from "@/db";
 import {
   songs,
@@ -177,44 +178,17 @@ export async function toggleVote(
 }
 
 /**
- * Overí DJ heslo voči env `DJ_PASSWORD`. Ide o "shared secret" model —
- * je to úplne dostatočné pre svadobný playlist (žiadne PII, žiadne
- * platby), ale vyhýbame sa `NEXT_PUBLIC_` premennej: heslo je len
- * v runtime na serveri, nikdy v bundle klienta.
+ * Admin: presunutie pesničky do zvoleného stavu (played / rejected / queued).
  *
- * Vyhadzuje ak heslo nesedí — server actions volajúce tento helper
- * teda proste padnú s Error, ktorý klient chytí a zobrazí.
+ * Autentikácia cez cookie (`requireAdminOrDj` prečíta `wedding_auth`
+ * cookie a overí voči env premenným). Prihlasuje sa cez `/login`,
+ * cookie je httpOnly → žiadne heslo v localStorage ani v parametroch.
  */
-function assertDjPassword(password: string): void {
-  const expected = process.env.DJ_PASSWORD;
-  if (!expected) {
-    throw new Error(
-      "DJ režim nie je nastavený (chýba DJ_PASSWORD v env).",
-    );
-  }
-  if (password !== expected) {
-    throw new Error("Nesprávne DJ heslo.");
-  }
-}
-
-/**
- * Overí, či zadané heslo je platné DJ heslo.
- * Používa sa pri „prihlásení" DJ-a v prehliadači — na základe toho
- * si klient uloží heslo do localStorage a pri každej admin akcii ho pošle.
- */
-export async function verifyDjPassword(password: string): Promise<boolean> {
-  const expected = process.env.DJ_PASSWORD;
-  if (!expected) return false;
-  return password === expected;
-}
-
-/** Admin: presunutie pesničky do zvoleného stavu (played / rejected / queued). */
 export async function setSongStatus(
   songId: number,
   status: SongStatus,
-  password: string,
 ): Promise<void> {
-  assertDjPassword(password);
+  await requireAdminOrDj();
 
   await db
     .update(songs)
@@ -228,11 +202,8 @@ export async function setSongStatus(
 }
 
 /** Admin: úplné odstránenie pesničky (aj s lajkami — cascade). */
-export async function deleteSong(
-  songId: number,
-  password: string,
-): Promise<void> {
-  assertDjPassword(password);
+export async function deleteSong(songId: number): Promise<void> {
+  await requireAdminOrDj();
   await db.delete(songs).where(eq(songs.id, songId));
   revalidatePath("/music");
 }

@@ -1,28 +1,31 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { loginAction, logoutAction } from "@/app/actions/auth";
+
 /**
- * Diskrétny DJ login panel v pravom dolnom rohu obrazovky.
+ * Diskrétny DJ login panel v pravom dolnom rohu /music stránky.
  *
- * Prečo je diskrétny (malý button, nie viditeľný veľký CTA):
- * bežní hostia (kamaráti, rodina) nemajú dôvod vidieť „DJ admin".
- * DJ si otvorí stránku, klikne na ikonu 🎛, zadá heslo → zobrazia sa
- * admin tlačidlá pri každej pesničke.
+ * Bežní hostia (kamaráti, rodina) nemajú dôvod vidieť „DJ admin",
+ * takže UI je skromné: malý 🎛 FAB → po kliknutí sa rozbalí inline
+ * password form. Žiadny redirect na /login — DJ zadá heslo priamo
+ * na /music a hneď vidí admin tlačidlá pri pesničkách.
  *
- * Heslo sa NEUKLADÁ nikam okrem localStorage prehliadača (client-only)
- * a posiela sa ako parameter každej admin server action, kde ho server
- * validuje voči env `DJ_PASSWORD`.
+ * Autentikácia:
+ *  - `loginAction(password)` validuje heslo voči env (DJ_PASSWORD
+ *    alebo ADMIN_PASSWORD) a nastaví httpOnly cookie `wedding_auth`
+ *  - po úspechu `router.refresh()` → server component `/music/page.tsx`
+ *    znova prečíta cookie a predá `isDj=true` do MusicClient
+ *  - admin tlačidlá pri pesničkách sa objavia bez full-page navigácie
+ *
+ * Rovnaká cookie sa dá použiť aj na admin stránky (ak heslo = admin),
+ * takže ten istý panel vlastne slúži aj ako „admin quick-login", keby
+ * organizátor zabudol otvoriť /login.
  */
-export default function DjPanel({
-  isDj,
-  onLogin,
-  onLogout,
-}: {
-  isDj: boolean;
-  onLogin: (password: string) => Promise<boolean>;
-  onLogout: () => void;
-}) {
+export default function DjPanel({ isDj }: { isDj: boolean }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,13 +36,28 @@ export default function DjPanel({
     setError(null);
 
     startTransition(async () => {
-      const ok = await onLogin(password.trim());
-      if (ok) {
-        setPassword("");
-        setOpen(false);
-      } else {
-        setError("Nesprávne heslo.");
+      try {
+        const result = await loginAction(password.trim());
+        if (result.ok) {
+          setPassword("");
+          setOpen(false);
+          // Server component /music znova prečíta rolu z cookie a predá
+          // isDj=true → admin tlačidlá sa zobrazia bez page reloadu.
+          router.refresh();
+        } else {
+          setError(result.error);
+        }
+      } catch (err) {
+        console.error(err);
+        setError(err instanceof Error ? err.message : "Prihlásenie zlyhalo.");
       }
+    });
+  }
+
+  function handleLogout() {
+    startTransition(async () => {
+      await logoutAction();
+      // logoutAction robí redirect na "/" → netreba refresh.
     });
   }
 
@@ -96,13 +114,11 @@ export default function DjPanel({
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  onLogout();
-                  setOpen(false);
-                }}
-                className="w-full px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-medium hover:bg-slate-200 transition-colors"
+                onClick={handleLogout}
+                disabled={isPending}
+                className="w-full px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-medium hover:bg-slate-200 transition-colors disabled:opacity-60"
               >
-                Odhlásiť
+                {isPending ? "Odhlasujem…" : "Odhlásiť"}
               </button>
             </div>
           ) : (
@@ -116,12 +132,20 @@ export default function DjPanel({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoFocus
+                  autoComplete="current-password"
                   placeholder="••••••••"
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
                 />
               </label>
 
-              {error && <p className="text-xs text-red-600">{error}</p>}
+              {error && (
+                <p
+                  role="alert"
+                  className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+                >
+                  {error}
+                </p>
+              )}
 
               <button
                 type="submit"

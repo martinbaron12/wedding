@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { getSongs } from "@/app/actions/music";
+import { getCurrentRole } from "@/app/lib/auth";
 
 import MusicClient from "./MusicClient";
 
@@ -23,7 +24,13 @@ export const dynamic = "force-dynamic";
  * `likedByMe`. Rebríček (počty lajkov) je správny hneď od SSR.
  */
 export default async function MusicPage() {
-  const initialSongs = await getSongs(null);
+  // Súbežne: pesničky + rola prihláseného. Rola rozhodne, či klient
+  // ukáže DJ admin tlačidlá (admin aj dj má povolené).
+  const [initialSongs, role] = await Promise.all([
+    getSongs(null),
+    getCurrentRole(),
+  ]);
+  const isDj = role === "admin" || role === "dj";
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-sky-100 via-sky-50 to-white">
@@ -66,7 +73,7 @@ export default async function MusicPage() {
           </div>
         </header>
 
-        <MusicClient initialSongs={initialSongs} />
+        <MusicClient initialSongs={initialSongs} isDj={isDj} />
 
         <p className="text-center text-xs text-slate-400 mt-10">
           💡 Tip: jeden prehliadač = jeden hlas na pesničku. Klikni na ❤ znova

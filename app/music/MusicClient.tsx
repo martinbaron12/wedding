@@ -8,7 +8,6 @@ import {
   getSongs,
   setSongStatus,
   toggleVote,
-  verifyDjPassword,
   type SongWithVotes,
 } from "@/app/actions/music";
 import { useIsClient } from "@/app/guests/useIsClient";
@@ -22,10 +21,14 @@ import SongList from "./SongList";
  * Localstorage klúče. Prefix „wedding-music-" aby sa jasne odlíšili
  * od prípadných iných modulov aplikácie (napr. keby sa v budúcnosti
  * pridala fotogaléria s vlastným local statom).
+ *
+ * DJ heslo tu už NIE JE — autentikácia pre DJ sa deje cez /login
+ * stránku (nastaví httpOnly cookie `wedding_auth`). SSR z `/music/page.tsx`
+ * zistí rolu z cookie a cez `isDj` prop povie klientovi, či ukázať
+ * admin UI.
  */
 const LS_VOTER_ID = "wedding-music-voter-id";
 const LS_ADDED_BY = "wedding-music-added-by";
-const LS_DJ_PASSWORD = "wedding-music-dj-password";
 
 /**
  * Vygeneruje kryptograficky-slušné anonymné ID.
@@ -69,8 +72,11 @@ const SECTIONS: Section[] = [
 
 export default function MusicClient({
   initialSongs,
+  isDj,
 }: {
   initialSongs: SongWithVotes[];
+  /** Či je prihlásený ako admin alebo DJ — zistené na serveri z cookie. */
+  isDj: boolean;
 }) {
   // Držíme kompletný zoznam v state, aby optimistické UI (like/unlike)
   // fungovalo bez čakania na round-trip a bez blikania celej stránky.
@@ -78,9 +84,6 @@ export default function MusicClient({
 
   const [voterId, setVoterId] = useState<string | null>(null);
   const [addedBy, setAddedBy] = useState<string>("");
-
-  // DJ režim — heslo v localStorage. `null` = nevie sa (SSR) alebo neprihlásený.
-  const [djPassword, setDjPassword] = useState<string | null>(null);
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -105,9 +108,6 @@ export default function MusicClient({
 
     const savedName = window.localStorage.getItem(LS_ADDED_BY);
     if (savedName) setAddedBy(savedName);
-
-    const savedDj = window.localStorage.getItem(LS_DJ_PASSWORD);
-    if (savedDj) setDjPassword(savedDj);
   }
 
   // 2) Keď zistíme voterId, dofetchni znovu, aby sa doplnili „likedByMe" flagy.
@@ -237,7 +237,7 @@ export default function MusicClient({
 
   const handleAdminSetStatus = useCallback(
     async (songId: number, status: SongStatus) => {
-      if (!djPassword) return;
+      if (!isDj) return;
       // Optimisticky prepneme status; ak by server odmietol, rollback
       // spravíme cez refetch nižšie.
       const prevSnapshot = songs;
@@ -249,7 +249,7 @@ export default function MusicClient({
         ),
       );
       try {
-        await setSongStatus(songId, status, djPassword);
+        await setSongStatus(songId, status);
       } catch (err) {
         console.error(err);
         setSongs(prevSnapshot);
@@ -257,16 +257,16 @@ export default function MusicClient({
         setTimeout(() => setStatusMessage(null), 4000);
       }
     },
-    [djPassword, songs],
+    [isDj, songs],
   );
 
   const handleAdminDelete = useCallback(
     async (songId: number) => {
-      if (!djPassword) return;
+      if (!isDj) return;
       const prevSnapshot = songs;
       setSongs((prev) => prev.filter((s) => s.id !== songId));
       try {
-        await deleteSong(songId, djPassword);
+        await deleteSong(songId);
       } catch (err) {
         console.error(err);
         setSongs(prevSnapshot);
@@ -274,24 +274,8 @@ export default function MusicClient({
         setTimeout(() => setStatusMessage(null), 4000);
       }
     },
-    [djPassword, songs],
+    [isDj, songs],
   );
-
-  const handleDjLogin = useCallback(async (password: string): Promise<boolean> => {
-    const ok = await verifyDjPassword(password);
-    if (ok) {
-      window.localStorage.setItem(LS_DJ_PASSWORD, password);
-      setDjPassword(password);
-    }
-    return ok;
-  }, []);
-
-  const handleDjLogout = useCallback(() => {
-    window.localStorage.removeItem(LS_DJ_PASSWORD);
-    setDjPassword(null);
-  }, []);
-
-  const isDj = djPassword !== null;
 
   return (
     <div className="space-y-8">
@@ -349,12 +333,11 @@ export default function MusicClient({
         );
       })}
 
-      {/* DJ panel – fixný spodok obrazovky */}
-      <DjPanel
-        isDj={isDj}
-        onLogin={handleDjLogin}
-        onLogout={handleDjLogout}
-      />
+      {/* DJ panel – fixný spodok obrazovky. Teraz je to iba vstup do
+          /login (resp. logout tlačidlo pre prihlásených). Samotný
+          password form už nerobíme inline — používa sa centrálna
+          /login stránka s cookie-based auth. */}
+      <DjPanel isDj={isDj} />
     </div>
   );
 }

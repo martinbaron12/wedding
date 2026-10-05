@@ -1,12 +1,20 @@
 "use client";
 
+import { useState, useTransition } from "react";
+
 import type { SongWithVotes } from "@/app/actions/music";
+import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import type { SongStatus } from "@/db/schema";
 
 /**
  * Zoznam pesničiek v jednej sekcii (queued / played / rejected).
  * Karty sú prispôsobené na palce — celý riadok je jasne oddelený,
  * like button je dostatočne veľký (min-h-11 = 44px = Apple/Google target).
+ *
+ * Delete UX: namiesto natívneho `window.confirm` používame zdieľaný
+ * `ConfirmDialog` (ten istý ako v /seating). Jedna inštancia na celý
+ * zoznam — stav `deletingSong` drží práve kliknutý song, dialog je
+ * otvorený práve keď je != null.
  */
 export default function SongList({
   songs,
@@ -23,23 +31,75 @@ export default function SongList({
   onToggleVote: (songId: number) => void;
   isDj: boolean;
   onAdminSetStatus: (songId: number, status: SongStatus) => void;
-  onAdminDelete: (songId: number) => void;
+  onAdminDelete: (songId: number) => void | Promise<void>;
 }) {
+  const [deletingSong, setDeletingSong] = useState<SongWithVotes | null>(null);
+  const [isDeleting, startDelete] = useTransition();
+
+  function handleConfirmDelete() {
+    const target = deletingSong;
+    if (!target) return;
+    startDelete(async () => {
+      try {
+        await onAdminDelete(target.id);
+      } finally {
+        setDeletingSong(null);
+      }
+    });
+  }
+
   return (
-    <ul className="space-y-2">
-      {songs.map((song, idx) => (
-        <SongRow
-          key={song.id}
-          song={song}
-          rank={showRankNumbers ? idx + 1 : null}
-          canVote={canVote}
-          onToggleVote={onToggleVote}
-          isDj={isDj}
-          onAdminSetStatus={onAdminSetStatus}
-          onAdminDelete={onAdminDelete}
-        />
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-2">
+        {songs.map((song, idx) => (
+          <SongRow
+            key={song.id}
+            song={song}
+            rank={showRankNumbers ? idx + 1 : null}
+            canVote={canVote}
+            onToggleVote={onToggleVote}
+            isDj={isDj}
+            onAdminSetStatus={onAdminSetStatus}
+            onRequestDelete={(s) => setDeletingSong(s)}
+          />
+        ))}
+      </ul>
+
+      <ConfirmDialog
+        open={deletingSong !== null}
+        variant="danger"
+        title="Zmazať pesničku?"
+        message={
+          deletingSong ? (
+            <>
+              Naozaj chceš zmazať pesničku{" "}
+              <span className="font-semibold text-slate-800">
+                „{deletingSong.title}&ldquo;
+              </span>
+              {deletingSong.artist && (
+                <>
+                  {" "}
+                  od{" "}
+                  <span className="text-slate-700">{deletingSong.artist}</span>
+                </>
+              )}
+              ?
+              <span className="block mt-2 text-slate-500 text-xs">
+                Zmažú sa aj všetky lajky k tejto pesničke. Akcia sa nedá
+                vrátiť.
+              </span>
+            </>
+          ) : null
+        }
+        confirmLabel="Zmazať"
+        cancelLabel="Zrušiť"
+        isBusy={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!isDeleting) setDeletingSong(null);
+        }}
+      />
+    </>
   );
 }
 
@@ -50,7 +110,7 @@ function SongRow({
   onToggleVote,
   isDj,
   onAdminSetStatus,
-  onAdminDelete,
+  onRequestDelete,
 }: {
   song: SongWithVotes;
   rank: number | null;
@@ -58,7 +118,8 @@ function SongRow({
   onToggleVote: (songId: number) => void;
   isDj: boolean;
   onAdminSetStatus: (songId: number, status: SongStatus) => void;
-  onAdminDelete: (songId: number) => void;
+  /** Otvorí shared ConfirmDialog pre túto pesničku (bez priameho mazania). */
+  onRequestDelete: (song: SongWithVotes) => void;
 }) {
   const isPlayed = song.status === "played";
   const isRejected = song.status === "rejected";
@@ -166,15 +227,7 @@ function SongRow({
           )}
           <button
             type="button"
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Naozaj zmazať pesničku „${song.title}"? Táto akcia sa nedá vrátiť.`,
-                )
-              ) {
-                onAdminDelete(song.id);
-              }
-            }}
+            onClick={() => onRequestDelete(song)}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-300 text-slate-500 text-xs font-medium hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors ml-auto"
           >
             🗑 Zmazať
