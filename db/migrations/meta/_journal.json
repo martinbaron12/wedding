@@ -71,6 +71,13 @@
       "when": 1790514621695,
       "tag": "0009_seating_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1790515393791,
+      "tag": "0010_seating_order",
+      "breakpoints": true
     }
   ]
 }

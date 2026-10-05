@@ -80,6 +80,18 @@ export const guests = pgTable("guests", {
     (): AnyPgColumn => seatingTables.id,
     { onDelete: "set null" },
   ),
+  /**
+   * Poradie hosťa v rámci jeho aktuálneho seating kontajneru
+   * (buď konkrétneho stola, alebo poolu „Nezasadení"). Menšie číslo =
+   * skôr v poradí. Používa sa na drag & drop reordering chip-ov
+   * v /seating stránke.
+   *
+   * Prečo nie je unique na (seatingTableId, seatingOrderIndex)?
+   *  - počas optimistických updateov by uniqueness dočasne kolidovala
+   *  - reorder robíme atomicky cez CASE update, kolízie nevznikajú
+   *  - "poradie v skupine" je čisto UI shape, nie identita
+   */
+  seatingOrderIndex: integer("seating_order_index").notNull().default(0),
 });
 
 /**

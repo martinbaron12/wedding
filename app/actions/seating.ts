@@ -14,8 +14,9 @@ import {
 /**
  * Zjednotený payload pre /seating stránku:
  *  - všetky stoly zoradené podľa `orderIndex`
- *  - všetci hostia zoradení podľa `orderIndex` (rovnaké poradie ako
- *    v /guests, aby chip-y v „Nezasadení" pool-e vyzerali konzistentne)
+ *  - všetci hostia zoradení podľa `seatingOrderIndex` (poradie
+ *    v rámci ich kontajneru — stola alebo poolu), pri rovnakom
+ *    poradí fallback na `id`. Grupovanie do stolov robí UI.
  *
  * Jedno paralelné fetchnutie, filtrovanie / grupovanie robíme až v UI
  * (dátové objemy sú malé — desiatky hostí, jednotky stolov).
@@ -32,7 +33,7 @@ export async function getSeatingData(): Promise<{
     db
       .select()
       .from(guests)
-      .orderBy(asc(guests.orderIndex), asc(guests.id)),
+      .orderBy(asc(guests.seatingOrderIndex), asc(guests.id)),
   ]);
   return { tables, guests: guestRows };
 }
@@ -116,6 +117,11 @@ export async function deleteSeatingTable(id: number): Promise<void> {
 /**
  * Priradenie / odobratie hosťa zo stola. `tableId = null` znamená
  * presun späť do poolu „Nezasadení".
+ *
+ * Poznámka: nový drag & drop používa `reorderSeating`, ktorý
+ * jednou atomickou akciou vyrieši aj poradie v rámci kontajneru.
+ * Túto funkciu ponechávame pre spätnú kompatibilitu / prípadné
+ * jednorazové priradenia z inej UI (napr. z /guests riadku).
  */
 export async function assignGuestToTable(
   guestId: number,
@@ -129,6 +135,55 @@ export async function assignGuestToTable(
   revalidatePath("/seating");
   // Zmena zasadania sa dotýka aj /guests (v riadku môžeme neskôr zobraziť
   // stôl) — pre istotu revaliduj aj tam, je to lacné.
+  revalidatePath("/guests");
+}
+
+/**
+ * Atomický „bulk" update zasadania — nastaví hosťom naraz `seatingTableId`
+ * aj `seatingOrderIndex` podľa dodaného payloadu. Používa sa po každom
+ * úspešnom drag & drop-e v /seating.
+ *
+ * Klient posiela iba tých hostí, ktorých kontajner alebo poradie sa
+ * zmenilo (typicky 2 celé kontajnery = zdrojový + cieľový). Server ich
+ * prehodí do dvoch atomických `UPDATE ... CASE ... END` (neon-http
+ * nemá transakcie, ale CASE update je atomický na úrovni jednej
+ * query).
+ */
+export async function reorderSeating(
+  updates: Array<{
+    guestId: number;
+    seatingTableId: number | null;
+    seatingOrderIndex: number;
+  }>,
+): Promise<void> {
+  if (updates.length === 0) return;
+
+  const ids = updates.map((u) => u.guestId);
+
+  const tableCases = sql.join(
+    updates.map(
+      (u) =>
+        sql`WHEN ${guests.id} = ${u.guestId} THEN ${u.seatingTableId}::int`,
+    ),
+    sql` `,
+  );
+  const orderCases = sql.join(
+    updates.map(
+      (u) => sql`WHEN ${guests.id} = ${u.guestId} THEN ${u.seatingOrderIndex}`,
+    ),
+    sql` `,
+  );
+
+  await db
+    .update(guests)
+    .set({
+      seatingTableId: sql`CASE ${tableCases} ELSE ${guests.seatingTableId} END`,
+      seatingOrderIndex: sql`CASE ${orderCases} ELSE ${guests.seatingOrderIndex} END`,
+      editedAt: new Date(),
+    })
+    .where(inArray(guests.id, ids));
+
+  revalidatePath("/seating");
   revalidatePath("/guests");
 }
 
