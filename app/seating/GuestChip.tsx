@@ -22,10 +22,13 @@ import type { Guest } from "@/db/schema";
 export default function GuestChip({
   guest,
   dragging = false,
+  compact = false,
 }: {
   guest: Guest;
   /** Ak true, vykreslíme statickú overlay verziu bez draggable hooku. */
   dragging?: boolean;
+  /** Kompaktná verzia — menší padding/text, pre miesta pri stole. */
+  compact?: boolean;
 }) {
   const meta = guest.category
     ? CATEGORY_META[guest.category]
@@ -47,18 +50,24 @@ export default function GuestChip({
     );
   }
 
-  return <DraggableChip guest={guest} meta={meta} />;
+  return <DraggableChip guest={guest} meta={meta} compact={compact} />;
 }
 
 function DraggableChip({
   guest,
   meta,
+  compact,
 }: {
   guest: Guest;
   meta: typeof UNCATEGORIZED_META | (typeof CATEGORY_META)[keyof typeof CATEGORY_META];
+  compact: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: guest.id });
+
+  const sizing = compact
+    ? "px-2 py-0.5 text-[11px] gap-1 max-w-[5rem]"
+    : "px-2.5 py-1 text-xs gap-1.5 max-w-[10rem]";
 
   return (
     <button
@@ -70,13 +79,13 @@ function DraggableChip({
         transform: CSS.Translate.toString(transform),
         touchAction: "none",
       }}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border cursor-grab active:cursor-grabbing select-none transition-shadow ${meta.chipBg} ${meta.chipText} ${meta.chipBorder} ${isDragging ? "opacity-30" : "hover:shadow-sm"}`}
+      className={`inline-flex items-center rounded-full font-medium border cursor-grab active:cursor-grabbing select-none transition-shadow ${sizing} ${meta.chipBg} ${meta.chipText} ${meta.chipBorder} ${isDragging ? "opacity-30" : "hover:shadow-sm"}`}
       title={guest.name}
       {...listeners}
       {...attributes}
     >
       {guest.isChild && <span aria-hidden="true">🧒</span>}
-      <span className="max-w-[10rem] truncate">{guest.name}</span>
+      <span className="truncate">{guest.name}</span>
     </button>
   );
 }

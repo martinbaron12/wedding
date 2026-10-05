@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -11,21 +11,23 @@ import {
   useSensor,
   useSensors,
   pointerWithin,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
 
 import {
-  assignGuestToTable,
   deleteSeatingTable,
+  reorderSeating,
   updateSeatingTable,
 } from "@/app/actions/seating";
+import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import type { Guest, SeatingTable } from "@/db/schema";
 
-import AddTableModal from "./AddTableModal";
 import GuestChip from "./GuestChip";
-import UnassignedPool from "./UnassignedPool";
 import TableCard from "./TableCard";
+import TableFormModal from "./TableFormModal";
+import UnassignedPool from "./UnassignedPool";
 
 /**
  * Kompletný drag & drop board pre zasadací poriadok.
@@ -50,6 +52,11 @@ export default function SeatingBoard({
   const [guestList, setGuestList] = useState<Guest[]>(initialGuests);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  /** ID stola, ktorý práve editujeme cez modal (`null` = modal zatvorený). */
+  const [editingTableId, setEditingTableId] = useState<number | null>(null);
+  /** ID stola, pre ktorý je otvorený confirm na zmazanie. */
+  const [deletingTableId, setDeletingTableId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [, startTransition] = useTransition();
 
   // Sync z prop pri router.refresh() — rovnaký pattern ako v /guests
@@ -76,6 +83,19 @@ export default function SeatingBoard({
     useSensor(KeyboardSensor),
   );
 
+  /**
+   * Collision strategy: seat má prioritu pred stolom aj pool-om.
+   * Prečo vlastná funkcia?
+   *  - Konkrétny `seat-<t>-<i>` droppable je vnútri `table-<t>` droppable,
+   *    takže pointerWithin vracia obidve → chceme vždy vyhrať seat.
+   *  - Fallback zostáva štandardný pointerWithin pre „table" / „unassigned".
+   */
+  const seatFirstCollision: CollisionDetection = useCallback((args) => {
+    const hits = pointerWithin(args);
+    const seatHits = hits.filter((h) => String(h.id).startsWith("seat-"));
+    return seatHits.length > 0 ? seatHits : hits;
+  }, []);
+
   // Predpočítané mapy pre O(1) lookup pri renderi.
   const byTable = useMemo(() => {
     const map = new Map<number, Guest[]>();
@@ -100,41 +120,139 @@ export default function SeatingBoard({
     setActiveId(Number(e.active.id));
   }
 
+  /**
+   * Drag & drop end handler. Rozlišuje 3 typy drop zón:
+   *
+   *  1. `seat-<tableId>-<index>` — konkrétne miesto pri stole.
+   *     - Ak voľné → hosť ide tam.
+   *     - Ak obsadené → SWAP: pôvodný obyvateľ sa presunie na miesto,
+   *       odkiaľ prišiel dragovaný hosť (ak prišiel z poolu, pôvodný
+   *       obyvateľ ide do poolu).
+   *
+   *  2. `table-<id>` — kdekoľvek na karte stola (nie na konkrétnom
+   *     mieste). Nájdeme prvé voľné miesto (najnižší voľný index) a
+   *     posadíme hosťa tam. Ak nie je voľné (stôl plný) → ide na
+   *     „overflow" index = capacity (hostia nad kapacitu sa zobrazia
+   *     v spodnej warn sekcii).
+   *
+   *  3. `unassigned` — vrátenie do poolu „Nezasadení".
+   *
+   * Vo všetkých prípadoch pošleme bulk atomický update cez
+   * `reorderSeating`, ktorý zvládne aj dvojicu (swap).
+   */
   function handleDragEnd(e: DragEndEvent) {
     setActiveId(null);
     const { active, over } = e;
     if (!over) return;
 
     const guestId = Number(active.id);
-    // `over.id` je buď "unassigned" alebo "table-<id>" (viď TableCard /
-    // UnassignedPool droppable id-čka). Parsujeme jednotne.
+    const guest = guestList.find((g) => g.id === guestId);
+    if (!guest) return;
+
     const overId = String(over.id);
-    let targetTableId: number | null = null;
+    let targetTableId: number | null;
+    let targetIndex: number;
+    let displaced: Guest | null = null; // obyvateľ cieľového miesta (swap)
+
     if (overId === "unassigned") {
       targetTableId = null;
+      targetIndex = 0; // pool ignoruje index
+    } else if (overId.startsWith("seat-")) {
+      // "seat-<tableId>-<index>"
+      const rest = overId.slice("seat-".length);
+      const dash = rest.indexOf("-");
+      if (dash < 0) return;
+      targetTableId = Number(rest.slice(0, dash));
+      targetIndex = Number(rest.slice(dash + 1));
+      if (!Number.isFinite(targetTableId) || !Number.isFinite(targetIndex)) return;
+
+      // Nájdi existujúceho obyvateľa toho istého miesta.
+      displaced =
+        guestList.find(
+          (g) =>
+            g.id !== guest.id &&
+            g.seatingTableId === targetTableId &&
+            g.seatingOrderIndex === targetIndex,
+        ) ?? null;
     } else if (overId.startsWith("table-")) {
+      // Dropnuté na kartu stola ale nie na konkrétne miesto → auto-posaď
+      // na prvé voľné miesto. Ak je plno, pošli ako overflow (index =
+      // capacity, kam sa v UI nedostane, zobrazí sa v warn sekcii).
       targetTableId = Number(overId.slice("table-".length));
+      const table = tables.find((t) => t.id === targetTableId);
+      if (!table) return;
+
+      const occupied = new Set<number>();
+      for (const g of guestList) {
+        if (g.id === guest.id) continue;
+        if (g.seatingTableId === targetTableId) occupied.add(g.seatingOrderIndex);
+      }
+      // Hľadáme najnižší voľný index v [0, capacity).
+      let firstFree = -1;
+      for (let i = 0; i < table.capacity; i++) {
+        if (!occupied.has(i)) {
+          firstFree = i;
+          break;
+        }
+      }
+      targetIndex = firstFree >= 0 ? firstFree : table.capacity; // overflow
     } else {
       return;
     }
 
-    const guest = guestList.find((g) => g.id === guestId);
-    if (!guest) return;
-    if (guest.seatingTableId === targetTableId) return; // no-op
+    // No-op guard: hosť je už presne tam.
+    if (
+      guest.seatingTableId === targetTableId &&
+      guest.seatingOrderIndex === targetIndex &&
+      !displaced
+    ) {
+      return;
+    }
+
+    // Postav bulk update. Pre swap: pôvodný obyvateľ ide na miesto, kde
+    // bol dragovaný hosť (alebo do poolu, ak hosť prišiel z poolu).
+    const updates: Array<{
+      guestId: number;
+      seatingTableId: number | null;
+      seatingOrderIndex: number;
+    }> = [
+      {
+        guestId: guest.id,
+        seatingTableId: targetTableId,
+        seatingOrderIndex: targetIndex,
+      },
+    ];
+
+    if (displaced) {
+      updates.push({
+        guestId: displaced.id,
+        seatingTableId: guest.seatingTableId,
+        seatingOrderIndex: guest.seatingOrderIndex,
+      });
+    }
 
     // Optimistic update
     const prev = guestList;
     setGuestList((list) =>
-      list.map((g) =>
-        g.id === guestId ? { ...g, seatingTableId: targetTableId } : g,
-      ),
+      list.map((g) => {
+        for (const u of updates) {
+          if (g.id === u.guestId) {
+            return {
+              ...g,
+              seatingTableId: u.seatingTableId,
+              seatingOrderIndex: u.seatingOrderIndex,
+            };
+          }
+        }
+        return g;
+      }),
     );
 
     startTransition(async () => {
       try {
-        await assignGuestToTable(guestId, targetTableId);
+        await reorderSeating(updates);
       } catch (err) {
-        console.error("Assign failed", err);
+        console.error("Seat assignment failed", err);
         setGuestList(prev); // rollback
       }
     });
@@ -145,6 +263,26 @@ export default function SeatingBoard({
     // Bez router.refresh(), aby sme nezhodili prípadné rozrobené
     // optimistické zmeny priradení hostí.
     setTables((t) => [...t, created]);
+  }
+
+  /**
+   * Callback po úspešnom uložení z TableFormModal v edit režime.
+   * Server vracia celý aktualizovaný riadok vrátane prepočítanej
+   * kapacity (dôležité pre rectangle, kde capacity = 2·long + 2·short).
+   *
+   * Ak sa kapacita zmenšila, server už auto-presunul hostí s
+   * `seatIndex >= nová kapacita` do poolu. Odzrkadlíme to aj v local
+   * state-e — bez čakania na router.refresh.
+   */
+  function handleTableUpdated(updated: SeatingTable) {
+    setTables((t) => t.map((x) => (x.id === updated.id ? updated : x)));
+    setGuestList((list) =>
+      list.map((g) =>
+        g.seatingTableId === updated.id && g.seatingOrderIndex >= updated.capacity
+          ? { ...g, seatingTableId: null }
+          : g,
+      ),
+    );
   }
 
   async function handleRenameTable(id: number, name: string) {
@@ -160,28 +298,22 @@ export default function SeatingBoard({
     }
   }
 
-  async function handleCapacityChange(id: number, capacity: number) {
-    const prev = tables;
-    setTables((t) => t.map((x) => (x.id === id ? { ...x, capacity } : x)));
-    try {
-      await updateSeatingTable(id, { capacity });
-    } catch (err) {
-      console.error(err);
-      setTables(prev);
-    }
-  }
+  /**
+   * Potvrdí zmazanie stola, ktorý je aktuálne v `deletingTableId`.
+   * Volá sa z ConfirmDialog-u, nikdy priamo z karty — karta len
+   * nastaví `deletingTableId` cez `onDelete`.
+   */
+  async function confirmDeleteTable() {
+    const id = deletingTableId;
+    if (id == null) return;
 
-  async function handleDeleteTable(id: number) {
     const table = tables.find((t) => t.id === id);
-    if (!table) return;
-    const seated = byTable.map.get(id)?.length ?? 0;
-    const confirmed = window.confirm(
-      seated > 0
-        ? `Zmazať stôl „${table.name}"? ${seated} hostí sa presunie do poolu „Nezasadení".`
-        : `Zmazať stôl „${table.name}"?`,
-    );
-    if (!confirmed) return;
+    if (!table) {
+      setDeletingTableId(null);
+      return;
+    }
 
+    setIsDeleting(true);
     // Optimistic: odstráň stôl + vráť jeho hostí do poolu.
     const prevTables = tables;
     const prevGuests = guestList;
@@ -191,11 +323,14 @@ export default function SeatingBoard({
     );
     try {
       await deleteSeatingTable(id);
+      setDeletingTableId(null);
     } catch (err) {
       console.error(err);
       setTables(prevTables);
       setGuestList(prevGuests);
       alert(err instanceof Error ? err.message : "Mazanie zlyhalo.");
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -203,10 +338,11 @@ export default function SeatingBoard({
     <DndContext
       id="seating-dnd"
       sensors={sensors}
-      // `pointerWithin` funguje lepšie ako `closestCenter` pre veľké
-      // droppable kontajnery (stoly) — trigger sa spustí len keď je
-      // kurzor naozaj vnútri stola, nie iba „najbližšie k stredu".
-      collisionDetection={pointerWithin}
+      // Vlastná collision stratégia: seat-level droppables majú prioritu
+      // pred table-level, aby sa dalo spoľahlivo mieriť na konkrétne
+      // miesto. Fallback je pointerWithin (dobré pre veľké stôl/pool
+      // kontajnery).
+      collisionDetection={seatFirstCollision}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveId(null)}
@@ -235,15 +371,19 @@ export default function SeatingBoard({
           Zatiaľ tu nie sú žiadne stoly. Klikni na „Pridať stôl&ldquo;.
         </p>
       ) : (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        // flex-wrap namiesto gridu — každá karta má svoju „prirodzenú"
+        // šírku podľa počtu miest (viď TableLayout.getIdealLayoutSize).
+        // Veľký stôl zaberie viac priestoru, malý sa pekne zmestí vedľa.
+        // Na mobile sa karty jednoducho skladajú pod seba (max-w-full).
+        <div className="mt-4 flex flex-wrap gap-4 items-start">
           {tables.map((t) => (
             <TableCard
               key={t.id}
               table={t}
               guests={byTable.map.get(t.id) ?? []}
               onRename={(name) => handleRenameTable(t.id, name)}
-              onCapacityChange={(c) => handleCapacityChange(t.id, c)}
-              onDelete={() => handleDeleteTable(t.id)}
+              onEdit={() => setEditingTableId(t.id)}
+              onDelete={() => setDeletingTableId(t.id)}
             />
           ))}
         </div>
@@ -253,12 +393,77 @@ export default function SeatingBoard({
         {activeGuest ? <GuestChip guest={activeGuest} dragging /> : null}
       </DragOverlay>
 
-      <AddTableModal
+      {/* Create modal */}
+      <TableFormModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        onCreated={handleTableCreated}
-        defaultName={`Stôl ${tables.length + 1}`}
+        onSaved={handleTableCreated}
+        mode={{ kind: "create", defaultName: `Stôl ${tables.length + 1}` }}
       />
+
+      {/* Edit modal — montujeme len keď existuje editovaný stôl, aby sa
+          formulár správne resetoval pri každom „otvor iný stôl". */}
+      {editingTableId != null &&
+        (() => {
+          const t = tables.find((x) => x.id === editingTableId);
+          if (!t) return null;
+          return (
+            <TableFormModal
+              key={t.id}
+              open={true}
+              onClose={() => setEditingTableId(null)}
+              onSaved={handleTableUpdated}
+              mode={{ kind: "edit", table: t }}
+            />
+          );
+        })()}
+
+      {/* Delete confirm — nahrádza natívny window.confirm. Správa je
+          dynamická: ak stôl má hostí, upozorníme na ich presun do poolu. */}
+      {(() => {
+        const t =
+          deletingTableId != null
+            ? tables.find((x) => x.id === deletingTableId)
+            : null;
+        const seatedCount =
+          deletingTableId != null
+            ? byTable.map.get(deletingTableId)?.length ?? 0
+            : 0;
+        return (
+          <ConfirmDialog
+            open={deletingTableId != null}
+            variant="danger"
+            title="Zmazať stôl?"
+            message={
+              <>
+                Naozaj chceš zmazať stôl{" "}
+                <span className="font-semibold text-slate-800">
+                  „{t?.name ?? ""}&ldquo;
+                </span>
+                ?
+                {seatedCount > 0 && (
+                  <span className="block mt-2 text-amber-700">
+                    {seatedCount}{" "}
+                    {seatedCount === 1
+                      ? "hosť sa presunie"
+                      : seatedCount < 5
+                        ? "hostia sa presunú"
+                        : "hostí sa presunie"}{" "}
+                    do poolu „Nezasadení&ldquo;.
+                  </span>
+                )}
+              </>
+            }
+            confirmLabel="Zmazať"
+            cancelLabel="Zrušiť"
+            isBusy={isDeleting}
+            onConfirm={confirmDeleteTable}
+            onCancel={() => {
+              if (!isDeleting) setDeletingTableId(null);
+            }}
+          />
+        );
+      })()}
     </DndContext>
   );
 }

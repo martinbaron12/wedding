@@ -50,19 +50,50 @@ export default async function SeatingPage() {
         </header>
 
         <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/guests"
-              className="text-sky-700 hover:text-sky-900 underline underline-offset-2"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-indigo-200 text-indigo-700 text-sm font-medium shadow-sm hover:bg-indigo-600 hover:text-white hover:border-indigo-600 hover:shadow-md transition-all"
             >
-              → zoznam hostí
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <path d="M7 8a3 3 0 1 1 6 0 3 3 0 0 1-6 0ZM14.5 9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5ZM1.615 16.428a1.224 1.224 0 0 1-.569-1.175 6.002 6.002 0 0 1 11.908 0c.058.467-.172.92-.57 1.174A9.953 9.953 0 0 1 7 18a9.953 9.953 0 0 1-5.385-1.572ZM14.5 16h-.106c.07-.297.088-.611.048-.933a7.47 7.47 0 0 0-1.588-3.755 4.502 4.502 0 0 1 5.874 2.636.818.818 0 0 1-.36.98A7.465 7.465 0 0 1 14.5 16Z" />
+                <path d="M5.5 9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />
+              </svg>
+              <span>Zoznam hostí</span>
+              <span
+                className="text-indigo-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
             </Link>
-            <span className="text-slate-300">·</span>
+
             <Link
               href="/invitations"
-              className="text-sky-700 hover:text-sky-900 underline underline-offset-2"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-sky-200 text-sky-700 text-sm font-medium shadow-sm hover:bg-sky-600 hover:text-white hover:border-sky-600 hover:shadow-md transition-all"
             >
-              → pozvánky
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <path d="M3 4.75A2.75 2.75 0 0 1 5.75 2h8.5A2.75 2.75 0 0 1 17 4.75v10.5A2.75 2.75 0 0 1 14.25 18h-8.5A2.75 2.75 0 0 1 3 15.25V4.75Zm3.25.75a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 3.5a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 3.5a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5h-4.5Z" />
+              </svg>
+              <span>Zoznam pozvánok</span>
+              <span
+                className="text-sky-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
             </Link>
           </div>
         </div>

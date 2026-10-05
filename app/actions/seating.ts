@@ -1,6 +1,6 @@
 "use server";
 
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db";
@@ -9,7 +9,54 @@ import {
   seatingTables,
   type Guest,
   type SeatingTable,
+  type SeatingTableShape,
 } from "@/db/schema";
+
+/**
+ * Normalizácia tvaru stola do konzistentnej trojice
+ * `{ capacity, seatsLong, seatsShort }`.
+ *
+ *  - `circle`    – `capacity` zadáva admin priamo (ľudia dookola),
+ *                  `seatsLong` / `seatsShort` sa vynulujú na NULL.
+ *  - `rectangle` – `capacity` sa odvodí = 2·long + 2·short, aby
+ *                  počítadlo „usadení/kapacita" sedelo s realitou.
+ *
+ * Vracia aj kontrolované hodnoty orezané na rozumný rozsah [1, 50]
+ * (jedna strana obdĺžnika max 20 — stôl 2×20+2×20 = 80 je nereálny
+ * svadobný stôl, ale rozsah necháme veľkorysý).
+ */
+function normalizeShape(input: {
+  shape?: SeatingTableShape;
+  capacity?: number;
+  seatsLong?: number | null;
+  seatsShort?: number | null;
+}): { shape: SeatingTableShape; capacity: number; seatsLong: number | null; seatsShort: number | null } {
+  const shape: SeatingTableShape = input.shape ?? "circle";
+
+  if (shape === "rectangle") {
+    const long = clampInt(input.seatsLong ?? 4, 1, 20);
+    const short = clampInt(input.seatsShort ?? 1, 0, 20);
+    const capacity = 2 * long + 2 * short;
+    if (capacity <= 0) {
+      throw new Error("Obdĺžnikový stôl musí mať aspoň 1 miesto.");
+    }
+    return {
+      shape: "rectangle",
+      capacity: clampInt(capacity, 1, 50),
+      seatsLong: long,
+      seatsShort: short,
+    };
+  }
+
+  // circle (default)
+  const capacity = clampInt(input.capacity ?? 8, 1, 50);
+  return { shape: "circle", capacity, seatsLong: null, seatsShort: null };
+}
+
+function clampInt(n: number, min: number, max: number): number {
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, Math.floor(n)));
+}
 
 /**
  * Zjednotený payload pre /seating stránku:
@@ -40,19 +87,22 @@ export async function getSeatingData(): Promise<{
 
 /**
  * Vytvorí nový stôl. `orderIndex` = max+1 (nový stôl na koniec).
- * `capacity` má rozumný default 8; admin ho vie hneď zmeniť inline.
+ * Default = kruhový stôl na 8 ľudí (najčastejší svadobný setup).
+ *
+ * Pre `rectangle` sa `capacity` ignoruje a odvodí sa z `seatsLong`
+ * a `seatsShort` (viď `normalizeShape`).
  */
 export async function createSeatingTable(input: {
   name: string;
+  shape?: SeatingTableShape;
   capacity?: number;
+  seatsLong?: number | null;
+  seatsShort?: number | null;
 }): Promise<SeatingTable> {
   const name = input.name.trim().slice(0, 100);
   if (!name) throw new Error("Názov stola je povinný.");
 
-  const capacity =
-    typeof input.capacity === "number" && input.capacity > 0
-      ? Math.min(50, Math.floor(input.capacity))
-      : 8;
+  const shaped = normalizeShape(input);
 
   const [{ maxOrder }] = await db
     .select({
@@ -62,7 +112,14 @@ export async function createSeatingTable(input: {
 
   const [inserted] = await db
     .insert(seatingTables)
-    .values({ name, capacity, orderIndex: Number(maxOrder) + 1 })
+    .values({
+      name,
+      capacity: shaped.capacity,
+      shape: shaped.shape,
+      seatsLong: shaped.seatsLong,
+      seatsShort: shaped.seatsShort,
+      orderIndex: Number(maxOrder) + 1,
+    })
     .returning();
 
   revalidatePath("/seating");
@@ -70,25 +127,73 @@ export async function createSeatingTable(input: {
 }
 
 /**
- * Inline update mena alebo kapacity stola. Aspoň jedno pole musí byť
- * v `patch`.
+ * Inline update stola. Môže ísť o:
+ *  - zmenu mena
+ *  - zmenu tvaru (vtedy musí prísť aj celá nová konfigurácia kapacity /
+ *    strán, aby bol riadok konzistentný)
+ *  - zmenu samotnej kapacity (kruh) alebo rozmerov strán (obdĺžnik)
+ *
+ * Pri zmene kapacity bez explicitného `shape` sa použije aktuálny shape
+ * z DB — admin tak môže inline upraviť „ľudia okolo" bez toho, aby
+ * posielal celý tvar znova.
  */
 export async function updateSeatingTable(
   id: number,
-  patch: { name?: string; capacity?: number },
+  patch: {
+    name?: string;
+    shape?: SeatingTableShape;
+    capacity?: number;
+    seatsLong?: number | null;
+    seatsShort?: number | null;
+  },
 ): Promise<SeatingTable> {
-  const values: { name?: string; capacity?: number } = {};
+  const values: Partial<{
+    name: string;
+    shape: SeatingTableShape;
+    capacity: number;
+    seatsLong: number | null;
+    seatsShort: number | null;
+  }> = {};
 
   if (patch.name !== undefined) {
     const trimmed = patch.name.trim().slice(0, 100);
     if (!trimmed) throw new Error("Názov stola nesmie byť prázdny.");
     values.name = trimmed;
   }
-  if (patch.capacity !== undefined) {
-    if (!Number.isFinite(patch.capacity) || patch.capacity <= 0) {
-      throw new Error("Kapacita musí byť kladné číslo.");
-    }
-    values.capacity = Math.min(50, Math.floor(patch.capacity));
+
+  const touchesShape =
+    patch.shape !== undefined ||
+    patch.capacity !== undefined ||
+    patch.seatsLong !== undefined ||
+    patch.seatsShort !== undefined;
+
+  if (touchesShape) {
+    // Potrebujeme aktuálny shape, ak admin pošle iba kapacitu / stranu.
+    const [current] = await db
+      .select({
+        shape: seatingTables.shape,
+        capacity: seatingTables.capacity,
+        seatsLong: seatingTables.seatsLong,
+        seatsShort: seatingTables.seatsShort,
+      })
+      .from(seatingTables)
+      .where(eq(seatingTables.id, id));
+
+    if (!current) throw new Error("Stôl neexistuje.");
+
+    const shaped = normalizeShape({
+      shape: patch.shape ?? current.shape,
+      capacity: patch.capacity ?? current.capacity,
+      seatsLong:
+        patch.seatsLong !== undefined ? patch.seatsLong : current.seatsLong,
+      seatsShort:
+        patch.seatsShort !== undefined ? patch.seatsShort : current.seatsShort,
+    });
+
+    values.shape = shaped.shape;
+    values.capacity = shaped.capacity;
+    values.seatsLong = shaped.seatsLong;
+    values.seatsShort = shaped.seatsShort;
   }
 
   if (Object.keys(values).length === 0) {
@@ -100,6 +205,22 @@ export async function updateSeatingTable(
     .set(values)
     .where(eq(seatingTables.id, id))
     .returning();
+
+  // Ak sa zmenšila kapacita, hostia s `seatingOrderIndex >= nová kapacita`
+  // sa stávajú „overflow" (sedia na mieste, ktoré už neexistuje). Vrátime
+  // ich do poolu „Nezasadení" aby bol stav konzistentný — admin ich vie
+  // potiahnuť na nové voľné miesto.
+  if (values.capacity !== undefined) {
+    await db
+      .update(guests)
+      .set({ seatingTableId: null, editedAt: new Date() })
+      .where(
+        and(
+          eq(guests.seatingTableId, id),
+          gte(guests.seatingOrderIndex, values.capacity),
+        ),
+      );
+  }
 
   revalidatePath("/seating");
   return updated;

@@ -188,19 +188,40 @@ export type SongVote = typeof songVotes.$inferSelect;
 export type NewSongVote = typeof songVotes.$inferInsert;
 
 /**
+ * Tvar stola — ovplyvňuje spôsob zadávania kapacity:
+ *  - `circle`    – ľudia sedia dookola, kapacita = celkový počet miest
+ *  - `rectangle` – ľudia sedia na stranách, kapacita = 2*long + 2*short
+ */
+export const seatingTableShapeEnum = pgEnum("seating_table_shape", [
+  "circle",
+  "rectangle",
+]);
+
+/**
  * Stoly na svadobnej hostine — jeden riadok = jeden fyzický stôl v sále.
  * Používame ich v admin /seating stránke (drag & drop zasadací poriadok).
  *
  * `capacity` = odporúčaný max. počet stoličiek (soft-limit, iba varovanie
- * v UI — nikdy neblokujeme priradenie, admin vie najlepšie).
+ * v UI — nikdy neblokujeme priradenie, admin vie najlepšie). Pre
+ * obdĺžnikové stoly je odvodená z `seatsLong + seatsShort`, pre kruhové
+ * sa zadáva priamo.
+ *
+ * `shape` – vizuálny tvar stola. Ovplyvňuje render karty a formulár.
+ * `seatsLong` / `seatsShort` – iba pre obdĺžnik (počet miest na dlhej /
+ * krátkej strane, zrkadlí sa aj na druhú stranu). Pre kruh = NULL.
  * `orderIndex` = poradie zobrazenia v mriežke (drag & drop reordering).
  */
 export const seatingTables = pgTable("seating_tables", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 100 }).notNull(),
   capacity: integer("capacity").notNull().default(8),
+  shape: seatingTableShapeEnum("shape").notNull().default("circle"),
+  seatsLong: integer("seats_long"),
+  seatsShort: integer("seats_short"),
   orderIndex: integer("order_index").notNull().default(0),
 });
 
+export type SeatingTableShape =
+  (typeof seatingTableShapeEnum.enumValues)[number];
 export type SeatingTable = typeof seatingTables.$inferSelect;
 export type NewSeatingTable = typeof seatingTables.$inferInsert;

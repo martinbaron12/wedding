@@ -65,19 +65,49 @@ export default async function GuestsPage() {
 
         {/* Toolbar: akcie */}
         <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/invitations"
-              className="text-sky-700 hover:text-sky-900 underline underline-offset-2"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-sky-200 text-sky-700 text-sm font-medium shadow-sm hover:bg-sky-600 hover:text-white hover:border-sky-600 hover:shadow-md transition-all"
             >
-              → zoznam pozvánok
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <path d="M3 4.75A2.75 2.75 0 0 1 5.75 2h8.5A2.75 2.75 0 0 1 17 4.75v10.5A2.75 2.75 0 0 1 14.25 18h-8.5A2.75 2.75 0 0 1 3 15.25V4.75Zm3.25.75a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 3.5a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 3.5a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5h-4.5Z" />
+              </svg>
+              <span>Zoznam pozvánok</span>
+              <span
+                className="text-sky-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
             </Link>
-            <span className="text-slate-300">·</span>
+
             <Link
               href="/seating"
-              className="text-sky-700 hover:text-sky-900 underline underline-offset-2"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-emerald-200 text-emerald-700 text-sm font-medium shadow-sm hover:bg-emerald-600 hover:text-white hover:border-emerald-600 hover:shadow-md transition-all"
             >
-              → zasadací poriadok
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <path d="M10 2a1 1 0 0 1 1 1v1h3.5A2.5 2.5 0 0 1 17 6.5V11a1 1 0 1 1-2 0V6.5a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5V11a1 1 0 1 1-2 0V6.5A2.5 2.5 0 0 1 5.5 4H9V3a1 1 0 0 1 1-1ZM3 13a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0v-.5H4v.5a1 1 0 1 1-2 0v-3a1 1 0 0 1 1-1Z" />
+              </svg>
+              <span>Zasadací poriadok</span>
+              <span
+                className="text-emerald-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
             </Link>
           </div>
           <AddGuestButton invitations={invitations} />

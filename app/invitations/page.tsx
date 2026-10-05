@@ -62,12 +62,52 @@ export default async function InvitationsPage() {
 
         {/* Toolbar */}
         <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
-          <Link
-            href="/guests"
-            className="text-xs text-sky-700 hover:text-sky-900 underline underline-offset-2"
-          >
-            → prepnúť na zoznam hostí
-          </Link>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              href="/guests"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-indigo-200 text-indigo-700 text-sm font-medium shadow-sm hover:bg-indigo-600 hover:text-white hover:border-indigo-600 hover:shadow-md transition-all"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <path d="M7 8a3 3 0 1 1 6 0 3 3 0 0 1-6 0ZM14.5 9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5ZM1.615 16.428a1.224 1.224 0 0 1-.569-1.175 6.002 6.002 0 0 1 11.908 0c.058.467-.172.92-.57 1.174A9.953 9.953 0 0 1 7 18a9.953 9.953 0 0 1-5.385-1.572ZM14.5 16h-.106c.07-.297.088-.611.048-.933a7.47 7.47 0 0 0-1.588-3.755 4.502 4.502 0 0 1 5.874 2.636.818.818 0 0 1-.36.98A7.465 7.465 0 0 1 14.5 16Z" />
+                <path d="M5.5 9a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" />
+              </svg>
+              <span>Zoznam hostí</span>
+              <span
+                className="text-indigo-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
+            </Link>
+
+            <Link
+              href="/seating"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-emerald-200 text-emerald-700 text-sm font-medium shadow-sm hover:bg-emerald-600 hover:text-white hover:border-emerald-600 hover:shadow-md transition-all"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="w-4 h-4"
+                aria-hidden="true"
+              >
+                <path d="M10 2a1 1 0 0 1 1 1v1h3.5A2.5 2.5 0 0 1 17 6.5V11a1 1 0 1 1-2 0V6.5a.5.5 0 0 0-.5-.5h-9a.5.5 0 0 0-.5.5V11a1 1 0 1 1-2 0V6.5A2.5 2.5 0 0 1 5.5 4H9V3a1 1 0 0 1 1-1ZM3 13a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0v-.5H4v.5a1 1 0 1 1-2 0v-3a1 1 0 0 1 1-1Z" />
+              </svg>
+              <span>Zasadací poriadok</span>
+              <span
+                className="text-emerald-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
+            </Link>
+          </div>
           <AddInvitationButton />
         </div>
 
