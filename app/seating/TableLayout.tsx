@@ -6,6 +6,7 @@ import GuestChip from "./GuestChip";
 import SeatSlot from "./SeatSlot";
 import {
   getIdealLayoutSize,
+  getLayoutPadding,
   getSeatPositions,
   getTableBounds,
 } from "./seatGeometry";
@@ -55,11 +56,16 @@ export default function TableLayout({
   // `max-w-full` zabezpečí, že na úzkych obrazovkách (mobil) karta
   // nikdy nevyjde von z gridu — jednoducho sa zmenší proporcionálne.
   const ideal = getIdealLayoutSize(table);
+  const pad = getLayoutPadding(table);
 
   return (
     <div
       className="mx-auto"
-      style={{ width: `${ideal.width}px`, maxWidth: "100%" }}
+      style={{
+        width: `${ideal.width + 2 * pad.x}px`,
+        maxWidth: "100%",
+        padding: `${pad.y}px ${pad.x}px`,
+      }}
     >
       <div
         className="relative w-full overflow-visible"
@@ -71,7 +77,7 @@ export default function TableLayout({
             anchor; rename sa robí z hlavičky karty alebo z edit modalu). */}
         {isRect ? (
           <div
-            className="absolute bg-gradient-to-br from-amber-50 to-amber-100 border-2 border-amber-300 rounded-lg shadow-sm flex items-center justify-center"
+            className="absolute bg-gradient-to-br from-amber-50 to-amber-100 border-2 border-amber-300 rounded-lg shadow-sm shadow-brand-500/10 flex items-center justify-center"
             style={{
               left: `${(bounds.left ?? 0.3) * 100}%`,
               right: `${(1 - (bounds.right ?? 0.7)) * 100}%`,
@@ -85,7 +91,7 @@ export default function TableLayout({
           </div>
         ) : (
           <div
-            className="absolute bg-gradient-to-br from-amber-50 to-amber-100 border-2 border-amber-300 rounded-full shadow-sm flex items-center justify-center"
+            className="absolute bg-gradient-to-br from-amber-50 to-amber-100 border-2 border-amber-300 rounded-full shadow-sm shadow-brand-500/10 flex items-center justify-center"
             style={{
               left: `${((bounds.cx ?? 0.5) - (bounds.r ?? 0.2)) * 100}%`,
               top: `${((bounds.cy ?? 0.5) - (bounds.r ?? 0.2)) * 100}%`,
@@ -108,6 +114,7 @@ export default function TableLayout({
             xPct={s.x * 100}
             yPct={s.y * 100}
             guest={seated.get(s.index) ?? null}
+            wrap={!isRect}
           />
         ))}
       </div>

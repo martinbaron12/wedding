@@ -215,7 +215,7 @@ export default function GuestRow({
                * na mobile tap prejde cez input priamo na <tr>
                * (klik otvorí detail), na desktop input funguje normálne.
                */
-              className="flex-1 min-w-36 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-sky-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent pointer-events-none md:pointer-events-auto"
+              className="flex-1 min-w-36 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-brand-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent pointer-events-none md:pointer-events-auto"
             />
             {isChild && (
               <span
@@ -232,7 +232,7 @@ export default function GuestRow({
               type="button"
               data-row-action
               onClick={() => setDetailOpen(true)}
-              className="md:hidden shrink-0 px-3 py-1.5 rounded-lg border border-sky-300 text-sky-700 text-xs font-medium hover:bg-sky-50 bg-white"
+              className="md:hidden shrink-0 px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-xs font-medium hover:bg-brand-50 bg-white"
             >
               Detail
             </button>
@@ -257,7 +257,7 @@ export default function GuestRow({
               <Link
                 href={`/invitations?highlight=${encodeURIComponent(guest.invitationId)}`}
                 data-row-action
-                className={`group inline-flex items-center gap-1.5 max-w-[16rem] px-2 py-1 rounded-lg border transition-colors pointer-events-none md:pointer-events-auto focus:outline-none focus:ring-2 focus:ring-sky-300 hover:border-sky-200 hover:bg-sky-50 ${
+                className={`group inline-flex items-center gap-1.5 max-w-[16rem] px-2 py-1 rounded-lg border transition-colors pointer-events-none md:pointer-events-auto focus:outline-none focus:ring-2 focus:ring-brand-300 hover:border-brand-200 hover:bg-brand-50 ${
                   invSent
                     ? "border-emerald-200 bg-emerald-50/70"
                     : "border-transparent"
@@ -278,14 +278,14 @@ export default function GuestRow({
                   </span>
                 )}
                 <span
-                  className={`truncate text-xs font-medium group-hover:text-sky-800 ${
+                  className={`truncate text-xs font-medium group-hover:text-brand-800 ${
                     invSent ? "text-emerald-900" : "text-slate-700"
                   }`}
                 >
                   {formatInvitationLabelByCode(guest.invitationId, invitations)}
                 </span>
                 <span
-                  className="shrink-0 text-slate-300 group-hover:text-sky-500 transition-colors"
+                  className="shrink-0 text-slate-300 group-hover:text-brand-500 transition-colors"
                   aria-hidden="true"
                 >
                   ↗
@@ -323,7 +323,7 @@ export default function GuestRow({
         {/* Odoslané (RSVP) — iba read-only */}
         <td className="px-2 py-2 text-center">
           {guest.submitted ? (
-            <span className="inline-block px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-xs font-medium">
+            <span className="inline-block px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-xs font-medium">
               ✓ áno
             </span>
           ) : (
@@ -348,7 +348,7 @@ export default function GuestRow({
               className={`w-8 h-8 flex items-center justify-center rounded-lg border text-base leading-none transition-colors ${
                 isChild
                   ? "bg-amber-100 border-amber-300 text-amber-700 hover:bg-amber-200"
-                  : "bg-white border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+                  : "bg-white border-brand-100 text-slate-400 hover:bg-brand-50 hover:text-slate-600"
               }`}
             >
               <span aria-hidden="true">🧒</span>
@@ -357,7 +357,7 @@ export default function GuestRow({
               type="button"
               data-row-action
               onClick={() => setDetailOpen(true)}
-              className="hidden md:inline-flex px-3 py-1.5 rounded-lg border border-sky-300 text-sky-700 text-xs font-medium hover:bg-sky-50 bg-white"
+              className="hidden md:inline-flex px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-xs font-medium hover:bg-brand-50 bg-white"
             >
               Detail
             </button>

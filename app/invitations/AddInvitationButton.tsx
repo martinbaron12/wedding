@@ -15,7 +15,7 @@ export default function AddInvitationButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-sky-600 text-white text-sm font-medium shadow-sm hover:bg-sky-700 transition-colors"
+        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-brand-600 text-white text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-700 transition-colors"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

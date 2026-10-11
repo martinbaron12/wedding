@@ -70,14 +70,14 @@ export default function AddSongForm({
   }
 
   return (
-    <details className="group rounded-2xl border border-sky-200 bg-white/80 backdrop-blur shadow-sm overflow-hidden">
-      <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between gap-3 hover:bg-sky-50/50 transition-colors">
+    <details className="group rounded-3xl border border-brand-200 bg-white/80 backdrop-blur shadow-sm shadow-brand-500/10 overflow-hidden">
+      <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between gap-3 hover:bg-brand-50/50 transition-colors">
         <span className="flex items-center gap-3">
-          <span className="w-9 h-9 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center text-lg">
+          <span className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-lg">
             ➕
           </span>
           <span>
-            <span className="block font-serif text-lg text-sky-900 leading-tight">
+            <span className="block font-serif text-lg text-brand-900 leading-tight">
               Pridať pesničku
             </span>
             <span className="block text-xs text-slate-500">
@@ -95,7 +95,7 @@ export default function AddSongForm({
 
       <form
         onSubmit={handleSubmit}
-        className="px-5 pb-5 pt-2 space-y-3 border-t border-sky-100"
+        className="px-5 pb-5 pt-2 space-y-3 border-t border-brand-100"
       >
         <label className="block">
           <span className="block text-xs uppercase tracking-wider text-slate-500 mb-1">
@@ -107,7 +107,7 @@ export default function AddSongForm({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="napr. Mr. Brightside"
             maxLength={255}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+            className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
           />
         </label>
 
@@ -121,7 +121,7 @@ export default function AddSongForm({
             onChange={(e) => setArtist(e.target.value)}
             placeholder="napr. The Killers"
             maxLength={255}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+            className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
           />
         </label>
 
@@ -135,7 +135,7 @@ export default function AddSongForm({
             onChange={(e) => setAddedBy(e.target.value)}
             placeholder="napr. Jano"
             maxLength={100}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+            className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
           />
         </label>
 
@@ -149,7 +149,7 @@ export default function AddSongForm({
             placeholder="napr. „ideálna na prvý tanec našich rodičov"
             maxLength={500}
             rows={2}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300 resize-none"
+            className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300 resize-none"
           />
         </label>
 
@@ -160,7 +160,7 @@ export default function AddSongForm({
           <button
             type="submit"
             disabled={isPending || disabled}
-            className="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {isPending ? "Pridávam…" : "Pridať do playlistu"}
           </button>

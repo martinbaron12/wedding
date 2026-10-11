@@ -71,7 +71,7 @@ export default function DjPanel({ isDj }: { isDj: boolean }) {
         className={`fixed bottom-4 right-4 z-40 w-12 h-12 rounded-full flex items-center justify-center text-xl shadow-lg transition-all active:scale-95 ${
           isDj
             ? "bg-emerald-600 text-white hover:bg-emerald-700 ring-4 ring-emerald-200"
-            : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+            : "bg-white text-slate-600 border border-brand-100 hover:bg-brand-50"
         }`}
       >
         <span aria-hidden="true">🎛</span>
@@ -82,14 +82,14 @@ export default function DjPanel({ isDj }: { isDj: boolean }) {
         <div
           role="dialog"
           aria-label="DJ režim"
-          className="fixed bottom-20 right-4 z-40 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
+          className="fixed bottom-20 right-4 z-40 w-[min(320px,calc(100vw-2rem))] rounded-3xl border border-brand-100 bg-white shadow-2xl shadow-brand-900/20 overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 bg-slate-50">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 bg-brand-50">
             <div>
               <p className="text-[11px] uppercase tracking-widest text-slate-400">
                 {isDj ? "Prihlásený ako DJ" : "DJ režim"}
               </p>
-              <p className="font-serif text-lg text-sky-900 leading-tight">
+              <p className="font-serif text-lg text-brand-900 leading-tight">
                 {isDj ? "🎛 DJ ovládanie" : "🎛 Prihlásenie"}
               </p>
             </div>
@@ -134,7 +134,7 @@ export default function DjPanel({ isDj }: { isDj: boolean }) {
                   autoFocus
                   autoComplete="current-password"
                   placeholder="••••••••"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+                  className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
                 />
               </label>
 
@@ -150,7 +150,7 @@ export default function DjPanel({ isDj }: { isDj: boolean }) {
               <button
                 type="submit"
                 disabled={isPending || !password.trim()}
-                className="w-full px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isPending ? "Overujem…" : "Prihlásiť sa"}
               </button>

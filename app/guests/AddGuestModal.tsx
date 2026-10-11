@@ -119,17 +119,17 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
       {/* Panel */}
       <form
         onSubmit={handleSubmit}
-        className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200"
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl shadow-brand-900/20 border border-brand-100"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-200">
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-brand-100">
           <div>
             <p className="text-[11px] uppercase tracking-widest text-slate-400">
               Nový hosť
             </p>
             <h2
               id="add-guest-title"
-              className="font-serif text-2xl text-sky-900"
+              className="font-serif text-2xl text-brand-900"
             >
               Pridať hosťa
             </h2>
@@ -157,7 +157,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
               onChange={(e) => setName(e.target.value)}
               autoFocus
               placeholder="napr. Jana Nováková"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+              className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
             />
           </label>
 
@@ -182,7 +182,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
                 invitations={invitations}
                 allowEmpty
                 emptyLabel="— vyber pozvánku —"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+                className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
               />
             )}
             <span className="mt-1 block text-[11px] text-slate-500">
@@ -203,7 +203,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
                     : (e.target.value as GuestCategory),
                 )
               }
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+              className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
             >
               <option value="">Bez kategórie</option>
               {CATEGORY_ORDER.map((c) => (
@@ -216,7 +216,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-2xl">
+        <div className="flex items-center justify-between gap-3 px-6 py-4 bg-brand-50 border-t border-brand-100 rounded-b-3xl">
           <div className="text-xs">
             {error && <span className="text-red-600">{error}</span>}
           </div>
@@ -225,14 +225,14 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
               type="button"
               onClick={onClose}
               disabled={isPending}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
+              className="px-4 py-2 rounded-lg border border-brand-200 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
             >
               Zrušiť
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isPending ? "Pridávam…" : "Pridať hosťa"}
             </button>

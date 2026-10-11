@@ -133,16 +133,16 @@ export default function InvitationCard({
   return (
     <li
       ref={cardRef}
-      className={`rounded-2xl border shadow-sm overflow-hidden transition-all duration-500 ${
+      className={`rounded-3xl border shadow-sm shadow-brand-500/10 overflow-hidden transition-all duration-500 ${
         highlightRing
           ? // Deep-link fokus preváži cez farbu — chceme jasné vizuálne
             // označenie „toto je karta, ktorú si hľadal".
-            "bg-white border-sky-400 ring-4 ring-sky-200 shadow-md"
+            "bg-white border-brand-400 ring-4 ring-brand-200 shadow-md"
           : sent
             ? // Doručená = jemne svetlozelený tint na celej karte, aby admin
               // pri scrollovaní ihneď rozoznal, ktoré pozvánky sú vybavené.
               "bg-emerald-50/60 border-emerald-200"
-            : "bg-white border-slate-200"
+            : "bg-white border-brand-100"
       }`}
     >
       {/* Hlavička karty */}
@@ -170,7 +170,7 @@ export default function InvitationCard({
               onSave={(v) => commitUpdate({ name: v })}
               placeholder="+ pridať meno rodiny/skupiny"
               maxLength={255}
-              className="font-serif text-xl sm:text-2xl text-sky-900"
+              className="font-serif text-xl sm:text-2xl text-brand-900"
               inputClassName="font-serif text-xl w-full max-w-md"
               emptyClassName="text-slate-400 italic font-serif text-lg"
               highlight={highlight}
@@ -199,7 +199,7 @@ export default function InvitationCard({
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-xs font-medium transition-colors ${
               sent
                 ? "bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100"
-                : "bg-white border-slate-300 border-dashed text-slate-500 hover:bg-slate-50 hover:border-slate-400"
+                : "bg-white border-brand-200 border-dashed text-slate-500 hover:bg-brand-50 hover:border-slate-400"
             }`}
             title={
               sent ? "Doručené — klikni na zrušenie" : "Klikni na označenie ako doručené"
@@ -262,13 +262,13 @@ export default function InvitationCard({
         className={`flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-t ${
           sent && !highlightRing
             ? "border-emerald-100 bg-emerald-100/40"
-            : "border-slate-100 bg-slate-50/60"
+            : "border-slate-100 bg-brand-50/60"
         }`}
       >
         <button
           type="button"
           onClick={() => setExpanded((x) => !x)}
-          className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-sky-700 font-medium"
+          className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-brand-700 font-medium"
           aria-expanded={expanded}
         >
           <span
@@ -299,7 +299,7 @@ export default function InvitationCard({
       {expanded && (
         <div className="border-t border-slate-100">
           {hasGuests ? (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-brand-100">
               {invitation.guests.map((g) => (
                 <GuestMiniRow key={g.id} guest={g} highlight={highlight} />
               ))}
@@ -394,12 +394,12 @@ function DeleteDialog({
         onClick={() => !isPending && onCancel()}
       />
 
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200">
-        <div className="px-6 py-4 border-b border-slate-200">
+      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-brand-900/20 border border-brand-100">
+        <div className="px-6 py-4 border-b border-brand-100">
           <p className="text-[11px] uppercase tracking-widest text-slate-400">
             Potvrdenie
           </p>
-          <h2 id="del-inv-title" className="font-serif text-2xl text-sky-900">
+          <h2 id="del-inv-title" className="font-serif text-2xl text-brand-900">
             Zmazať pozvánku?
           </h2>
         </div>
@@ -429,7 +429,7 @@ function DeleteDialog({
                 value={reassignTarget}
                 onChange={(e) => onReassignChange(e.target.value)}
                 disabled={isPending}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+                className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
               >
                 <option value="">— vyber cieľ —</option>
                 {allInvitationCodes.map((c) => (
@@ -444,12 +444,12 @@ function DeleteDialog({
           {error && <p className="text-xs text-rose-600">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-2xl">
+        <div className="flex items-center justify-end gap-2 px-6 py-4 bg-brand-50 border-t border-brand-100 rounded-b-3xl">
           <button
             type="button"
             onClick={onCancel}
             disabled={isPending}
-            className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
+            className="px-4 py-2 rounded-lg border border-brand-200 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
           >
             Zrušiť
           </button>

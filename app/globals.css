@@ -1,29 +1,97 @@
 @import "tailwindcss";
 
+/*
+ * PALETA — jediné miesto, kde sa menia farby celej stránky.
+ * Poradie = od najprimárnejšej. Pri výmene za iných 5 farieb drž roly:
+ *   1 primárna        – tlačidlá, akcenty, ikonky
+ *   2 najsvetlejšia   – pozadia sekcií, jemné plochy
+ *   3 svetlá          – okraje, oddeľovače
+ *   4 stredná         – sekundárne akcenty, bodky, linky
+ *   5 tmavá           – z nej sa odvodzujú tmavé odtiene (texty, nadpisy)
+ * Celá škála `brand-50 … brand-950` (Tailwind triedy bg-brand-500,
+ * text-brand-800, …) sa z nich dopočíta nižšie.
+ */
 :root {
-  --background: #f0f7fc;
+  /* Pôvodná (tlmenejšia) verzia: #778aa1 #d8e6ed #becedd #90a7c9 #6f7d99 */
+  --palette-1: #5e88ba;
+  --palette-2: #d6eaf5;
+  --palette-3: #b3d1ee;
+  --palette-4: #7aa5e0;
+  --palette-5: #4a6399;
+
+  --background: color-mix(in oklab, var(--palette-2) 45%, white);
   --foreground: #1e293b;
-  --accent: #7ab8d9;
-  --accent-soft: #cfe4f1;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-serif: var(--font-serif);
+  --font-sans: var(--font-playfair), Georgia, serif;
+  --font-serif: var(--font-playfair), Georgia, serif;
+
+  --color-brand-50: color-mix(in oklab, var(--palette-2) 45%, white);
+  --color-brand-100: var(--palette-2);
+  --color-brand-200: var(--palette-3);
+  --color-brand-300: color-mix(in oklab, var(--palette-3) 50%, var(--palette-4));
+  --color-brand-400: var(--palette-4);
+  --color-brand-500: var(--palette-1);
+  --color-brand-600: color-mix(in oklab, var(--palette-1) 50%, var(--palette-5));
+  --color-brand-700: color-mix(in oklab, var(--palette-5) 85%, black);
+  --color-brand-800: color-mix(in oklab, var(--palette-5) 70%, black);
+  --color-brand-900: color-mix(in oklab, var(--palette-5) 55%, black);
+  --color-brand-950: color-mix(in oklab, var(--palette-5) 40%, black);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-playfair), Georgia, serif;
 }
 
 .font-serif {
-  font-family: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  font-family: var(--font-playfair), Georgia, serif;
 }
 
 html {
   scroll-behavior: smooth;
+}
+
+/* ---------- main page: jemný pohyb ---------- */
+
+@keyframes float-slow {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(30px, -20px) scale(1.08); }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
+}
+
+.animate-float-slow {
+  animation: float-slow 14s ease-in-out infinite;
+}
+
+.animate-fade-up {
+  animation: fade-up 0.9s ease-out both;
+}
+
+/*
+ * Objavenie pri scrollovaní — čisto CSS (scroll-driven animations).
+ * Prehliadač bez podpory alebo bez JS jednoducho ukáže obsah hneď.
+ */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: fade-up linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-fade-up,
+  .reveal {
+    animation: none;
+  }
 }

@@ -1,16 +1,25 @@
 "use server";
 
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db";
 import {
   guests,
+  seatingCouple,
+  seatingRoom,
   seatingTables,
   type Guest,
+  type SeatingCoupleMember,
   type SeatingTable,
   type SeatingTableShape,
 } from "@/db/schema";
+import {
+  coupleIdFromRole,
+  coupleRoleFromId,
+  isCoupleId,
+} from "@/app/seating/couple";
+import { reseatAfterCapacityChange } from "@/app/seating/seatGeometry";
 
 /**
  * Normalizácia tvaru stola do konzistentnej trojice
@@ -71,8 +80,9 @@ function clampInt(n: number, min: number, max: number): number {
 export async function getSeatingData(): Promise<{
   tables: SeatingTable[];
   guests: Guest[];
+  couple: SeatingCoupleMember[];
 }> {
-  const [tables, guestRows] = await Promise.all([
+  const [tables, guestRows, couple] = await Promise.all([
     db
       .select()
       .from(seatingTables)
@@ -81,8 +91,9 @@ export async function getSeatingData(): Promise<{
       .select()
       .from(guests)
       .orderBy(asc(guests.seatingOrderIndex), asc(guests.id)),
+    db.select().from(seatingCouple).orderBy(asc(seatingCouple.role)),
   ]);
-  return { tables, guests: guestRows };
+  return { tables, guests: guestRows, couple };
 }
 
 /**
@@ -207,19 +218,33 @@ export async function updateSeatingTable(
     .returning();
 
   // Ak sa zmenšila kapacita, hostia s `seatingOrderIndex >= nová kapacita`
-  // sa stávajú „overflow" (sedia na mieste, ktoré už neexistuje). Vrátime
-  // ich do poolu „Nezasadení" aby bol stav konzistentný — admin ich vie
-  // potiahnuť na nové voľné miesto.
+  // sedia na mieste, ktoré už neexistuje. Najprv ich presadíme na voľné
+  // miesta v rámci stola; do poolu „Nezasadení" idú iba tí, pre ktorých
+  // miesto nezostalo (viď `reseatAfterCapacityChange`).
   if (values.capacity !== undefined) {
-    await db
-      .update(guests)
-      .set({ seatingTableId: null, editedAt: new Date() })
-      .where(
-        and(
-          eq(guests.seatingTableId, id),
-          gte(guests.seatingOrderIndex, values.capacity),
-        ),
-      );
+    const [tableGuests, tableCouple] = await Promise.all([
+      db
+        .select({ id: guests.id, seatingOrderIndex: guests.seatingOrderIndex })
+        .from(guests)
+        .where(eq(guests.seatingTableId, id)),
+      db
+        .select({
+          role: seatingCouple.role,
+          seatingOrderIndex: seatingCouple.seatingOrderIndex,
+        })
+        .from(seatingCouple)
+        .where(eq(seatingCouple.seatingTableId, id)),
+    ]);
+    const occupants = [
+      ...tableGuests,
+      ...tableCouple.map((c) => ({
+        id: coupleIdFromRole(c.role),
+        seatingOrderIndex: c.seatingOrderIndex,
+      })),
+    ];
+    await reorderSeating(
+      reseatAfterCapacityChange(id, occupants, values.capacity),
+    );
   }
 
   revalidatePath("/seating");
@@ -271,13 +296,36 @@ export async function assignGuestToTable(
  * query).
  */
 export async function reorderSeating(
-  updates: Array<{
+  allUpdates: Array<{
     guestId: number;
     seatingTableId: number | null;
     seatingOrderIndex: number;
   }>,
 ): Promise<void> {
-  if (updates.length === 0) return;
+  if (allUpdates.length === 0) return;
+
+  // Ženích / nevesta (záporné ID, viď app/seating/couple.ts) idú do
+  // vlastnej tabuľky — sú najviac dvaja, stačia samostatné UPDATE-y.
+  const coupleUpdates = allUpdates.filter((u) => isCoupleId(u.guestId));
+  const updates = allUpdates.filter((u) => !isCoupleId(u.guestId));
+  await Promise.all(
+    coupleUpdates.map((u) => {
+      const role = coupleRoleFromId(u.guestId);
+      if (!role) throw new Error("Neznáma rola v zasadení.");
+      return db
+        .update(seatingCouple)
+        .set({
+          seatingTableId: u.seatingTableId,
+          seatingOrderIndex: u.seatingOrderIndex,
+        })
+        .where(eq(seatingCouple.role, role));
+    }),
+  );
+
+  if (updates.length === 0) {
+    revalidatePath("/seating");
+    return;
+  }
 
   const ids = updates.map((u) => u.guestId);
 
@@ -329,4 +377,102 @@ export async function reorderSeatingTables(orderedIds: number[]): Promise<void> 
     .where(inArray(seatingTables.id, orderedIds));
 
   revalidatePath("/seating");
+}
+
+/**
+ * Dáta pre /seating/mapa — stoly (vrátane pozície na mape) + pôdorys sály.
+ */
+export async function getSeatingMapData(): Promise<{
+  tables: SeatingTable[];
+  room: [number, number][];
+}> {
+  const [tables, [room]] = await Promise.all([
+    db
+      .select()
+      .from(seatingTables)
+      .orderBy(asc(seatingTables.orderIndex), asc(seatingTables.id)),
+    db.select().from(seatingRoom).where(eq(seatingRoom.id, 1)),
+  ]);
+  return { tables, room: room?.points ?? DEFAULT_ROOM };
+}
+
+/** 20 × 12 m — rovnaký default ako v migrácii 0013. */
+const DEFAULT_ROOM: [number, number][] = [
+  [0, 0],
+  [2000, 0],
+  [2000, 1200],
+  [0, 1200],
+];
+
+/** Rozumný rozsah súradníc v cm (±1 km) — ochrana pred nezmyslami. */
+const MAP_LIMIT_CM = 100_000;
+
+function mapCoord(n: number): number {
+  if (!Number.isFinite(n)) throw new Error("Neplatná súradnica.");
+  return Math.round(Math.max(-MAP_LIMIT_CM, Math.min(MAP_LIMIT_CM, n)));
+}
+
+/**
+ * Uloží pozíciu (stred, cm) a otočenie (°) stola na mape sály.
+ */
+export async function updateSeatingTableMap(
+  id: number,
+  placement: { mapX: number; mapY: number; mapRotation: number },
+): Promise<void> {
+  const rotation = Number.isFinite(placement.mapRotation)
+    ? ((placement.mapRotation % 360) + 360) % 360
+    : 0;
+  await db
+    .update(seatingTables)
+    .set({
+      mapX: mapCoord(placement.mapX),
+      mapY: mapCoord(placement.mapY),
+      mapRotation: Math.round(rotation * 10) / 10,
+    })
+    .where(eq(seatingTables.id, id));
+  revalidatePath("/seating/mapa");
+}
+
+/** Rozsah ručne zadaných rozmerov stola v cm. */
+const TABLE_SIZE_MIN_CM = 20;
+const TABLE_SIZE_MAX_CM = 5_000;
+
+function tableSize(n: number | null): number | null {
+  if (n == null) return null;
+  if (!Number.isFinite(n)) throw new Error("Neplatný rozmer stola.");
+  return Math.round(Math.max(TABLE_SIZE_MIN_CM, Math.min(TABLE_SIZE_MAX_CM, n)));
+}
+
+/**
+ * Uloží presné rozmery stola na mape (cm). NULL = automaticky podľa
+ * počtu miest. Pri okrúhlom stole je `mapWidth` priemer.
+ */
+export async function updateSeatingTableSize(
+  id: number,
+  size: { mapWidth: number | null; mapHeight: number | null },
+): Promise<void> {
+  await db
+    .update(seatingTables)
+    .set({ mapWidth: tableSize(size.mapWidth), mapHeight: tableSize(size.mapHeight) })
+    .where(eq(seatingTables.id, id));
+  revalidatePath("/seating/mapa");
+}
+
+/**
+ * Uloží pôdorys sály (mnohouholník v cm, 3–100 bodov).
+ */
+export async function saveSeatingRoom(
+  points: [number, number][],
+): Promise<void> {
+  if (!Array.isArray(points) || points.length < 3 || points.length > 100) {
+    throw new Error("Miestnosť musí mať 3 až 100 rohov.");
+  }
+  const clean = points.map(
+    ([x, y]) => [mapCoord(x), mapCoord(y)] as [number, number],
+  );
+  await db
+    .insert(seatingRoom)
+    .values({ id: 1, points: clean })
+    .onConflictDoUpdate({ target: seatingRoom.id, set: { points: clean } });
+  revalidatePath("/seating/mapa");
 }

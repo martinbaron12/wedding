@@ -70,7 +70,7 @@ export default function OrphanGuestsCard({
   }
 
   return (
-    <section className="rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/40 overflow-hidden">
+    <section className="rounded-3xl border-2 border-dashed border-amber-300 bg-amber-50/40 overflow-hidden">
       <header className="px-5 py-4 border-b border-amber-200 bg-amber-100/60">
         <p className="text-[11px] uppercase tracking-widest text-amber-700">
           ⚠ Pozor
@@ -97,7 +97,7 @@ export default function OrphanGuestsCard({
                 <button
                   type="button"
                   onClick={() => toggleGroup(code)}
-                  className="inline-flex items-center gap-1.5 text-sm text-slate-700 hover:text-sky-700 font-medium"
+                  className="inline-flex items-center gap-1.5 text-sm text-slate-700 hover:text-brand-700 font-medium"
                   aria-expanded={expanded}
                 >
                   <span
@@ -124,7 +124,7 @@ export default function OrphanGuestsCard({
                       }))
                     }
                     disabled={isPending}
-                    className="px-2 py-1 rounded border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+                    className="px-2 py-1 rounded border border-brand-100 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
                   >
                     <option value="">→ presunúť na…</option>
                     {allInvitationCodes.map((c) => (
@@ -137,7 +137,7 @@ export default function OrphanGuestsCard({
                     type="button"
                     onClick={() => handleReassign(code)}
                     disabled={isPending || !reassignTargets[code]}
-                    className="px-3 py-1 rounded bg-sky-600 text-white text-xs font-medium hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="px-3 py-1 rounded bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {isPending ? "…" : "Presunúť"}
                   </button>
@@ -145,7 +145,7 @@ export default function OrphanGuestsCard({
               </div>
 
               {expanded && (
-                <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                <ul className="divide-y divide-brand-100 border-t border-slate-100">
                   {groupGuests.map((g) => (
                     <GuestMiniRow key={g.id} guest={g} highlight={highlight} />
                   ))}

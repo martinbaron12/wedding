@@ -25,7 +25,7 @@ export default function LogoutButton() {
       disabled={isPending}
       aria-label="Odhlásiť sa"
       title="Odhlásiť sa z admin časti"
-      className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-slate-200 text-slate-600 text-sm font-medium shadow-sm hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors disabled:opacity-60"
+      className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-brand-100 text-slate-600 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors disabled:opacity-60"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"

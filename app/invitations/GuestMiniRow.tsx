@@ -20,7 +20,7 @@ export default function GuestMiniRow({
   const catMeta = guest.category ? CATEGORY_META[guest.category] : null;
 
   return (
-    <li className="flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-sky-50/40 transition-colors">
+    <li className="flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-brand-50/40 transition-colors">
       {/* Attendance ikona */}
       <span
         className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm ${attendanceClasses(guest.attendance)}`}
@@ -57,7 +57,7 @@ export default function GuestMiniRow({
             </span>
           )}
           {guest.accommodation === "yes" && (
-            <span className="text-sky-700">🛏 chce nocľah</span>
+            <span className="text-brand-700">🛏 chce nocľah</span>
           )}
           {guest.intolerances.length > 0 && (
             <span className="text-amber-700">
@@ -70,7 +70,7 @@ export default function GuestMiniRow({
       {/* Link do detailu v /guests */}
       <Link
         href={`/guests?guest=${guest.id}`}
-        className="shrink-0 text-xs text-slate-500 hover:text-sky-700 underline underline-offset-2"
+        className="shrink-0 text-xs text-slate-500 hover:text-brand-700 underline underline-offset-2"
       >
         detail →
       </Link>

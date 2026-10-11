@@ -128,7 +128,7 @@ export default function GuestsFilterBar({
             invitations={invitations}
             allowEmpty
             emptyLabel="— všetky —"
-            className="min-w-40 max-w-[16rem] pl-3 pr-2 py-1.5 rounded-full border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-300 focus:border-sky-300"
+            className="min-w-40 max-w-[16rem] pl-3 pr-2 py-1.5 rounded-full border border-brand-100 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300 focus:border-brand-300"
           />
         </label>
       </div>
@@ -159,8 +159,8 @@ export default function GuestsFilterBar({
               aria-pressed={on}
               className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
                 on
-                  ? `${m.chipBg} ${m.chipBorder} ${m.chipText} shadow-sm`
-                  : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+                  ? `${m.chipBg} ${m.chipBorder} ${m.chipText} shadow-sm shadow-brand-500/10`
+                  : "bg-white border-brand-100 text-slate-500 hover:bg-brand-50"
               }`}
             >
               <span
@@ -179,8 +179,8 @@ export default function GuestsFilterBar({
           aria-pressed={filter.uncategorized}
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
             filter.uncategorized
-              ? `${UNCATEGORIZED_META.chipBg} border-slate-400 text-slate-700 shadow-sm`
-              : "bg-white border-slate-200 border-dashed text-slate-400 hover:bg-slate-50"
+              ? `${UNCATEGORIZED_META.chipBg} border-slate-400 text-slate-700 shadow-sm shadow-brand-500/10`
+              : "bg-white border-brand-100 border-dashed text-slate-400 hover:bg-brand-50"
           }`}
         >
           <span
@@ -204,8 +204,8 @@ export default function GuestsFilterBar({
           aria-pressed={filter.onlyChildren}
           className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
             filter.onlyChildren
-              ? "bg-amber-100 border-amber-300 text-amber-800 shadow-sm"
-              : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+              ? "bg-amber-100 border-amber-300 text-amber-800 shadow-sm shadow-brand-500/10"
+              : "bg-white border-brand-100 text-slate-500 hover:bg-brand-50"
           }`}
         >
           <span aria-hidden="true">🧒</span>
@@ -217,7 +217,7 @@ export default function GuestsFilterBar({
             <button
               type="button"
               onClick={() => onChange(makeEmptyFilter())}
-              className="ml-1 inline-flex items-center gap-1 px-2 py-1 rounded-full text-sky-700 hover:bg-sky-50 border border-transparent hover:border-sky-200"
+              className="ml-1 inline-flex items-center gap-1 px-2 py-1 rounded-full text-brand-700 hover:bg-brand-50 border border-transparent hover:border-brand-200"
             >
               <span aria-hidden="true">✕</span> Vyčistiť
             </button>
@@ -250,7 +250,7 @@ function TriStateToggle({
     <div className="inline-flex items-center gap-2">
       <span className="text-slate-500 uppercase tracking-wider">{label}</span>
       <div
-        className="inline-flex rounded-full border border-slate-200 bg-white overflow-hidden"
+        className="inline-flex rounded-full border border-brand-100 bg-white overflow-hidden"
         role="group"
         aria-label={label}
       >
@@ -310,7 +310,7 @@ function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`pl-7 pr-7 py-1.5 rounded-full border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-300 focus:border-sky-300 ${minWidthClass} ${
+        className={`pl-7 pr-7 py-1.5 rounded-full border border-brand-100 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300 focus:border-brand-300 ${minWidthClass} ${
           mono ? "font-mono" : ""
         }`}
       />
@@ -344,8 +344,8 @@ function SegBtn({
       type="button"
       onClick={onClick}
       aria-pressed={on}
-      className={`px-2.5 py-1 text-xs transition-colors border-l first:border-l-0 border-slate-200 ${
-        on ? activeCls : "text-slate-400 hover:bg-slate-50"
+      className={`px-2.5 py-1 text-xs transition-colors border-l first:border-l-0 border-brand-100 ${
+        on ? activeCls : "text-slate-400 hover:bg-brand-50"
       }`}
     >
       {children}

@@ -157,17 +157,17 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
       {/* Panel */}
       <form
         onSubmit={handleSubmit}
-        className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto"
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl shadow-brand-900/20 border border-brand-100 max-h-[90vh] overflow-y-auto"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-200 sticky top-0 bg-white rounded-t-2xl z-10">
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-brand-100 sticky top-0 bg-white rounded-t-3xl z-10">
           <div>
             <p className="text-[11px] uppercase tracking-widest text-slate-400">
               Zasadací poriadok
             </p>
             <h2
               id="table-form-title"
-              className="font-serif text-2xl text-sky-900"
+              className="font-serif text-2xl text-brand-900"
             >
               {isEdit ? "Upraviť stôl" : "Pridať stôl"}
             </h2>
@@ -197,7 +197,7 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
               autoFocus={!isEdit}
               placeholder="napr. Mladomanželský, Stôl 1, Rodičia"
               maxLength={100}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+              className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
             />
           </label>
 
@@ -218,7 +218,7 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
                       cx="20"
                       cy="20"
                       r="12"
-                      className="fill-sky-100 stroke-sky-500"
+                      className="fill-brand-100 stroke-brand-500"
                       strokeWidth="2"
                     />
                     {[0, 60, 120, 180, 240, 300].map((deg) => {
@@ -230,7 +230,7 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
                           cx={20 + r * Math.cos(rad)}
                           cy={20 + r * Math.sin(rad)}
                           r="2.2"
-                          className="fill-sky-600"
+                          className="fill-brand-600"
                         />
                       );
                     })}
@@ -250,17 +250,17 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
                       width="28"
                       height="14"
                       rx="2"
-                      className="fill-sky-100 stroke-sky-500"
+                      className="fill-brand-100 stroke-brand-500"
                       strokeWidth="2"
                     />
                     {[11, 17, 23, 29].map((x) => (
-                      <circle key={`t-${x}`} cx={x} cy="10" r="2" className="fill-sky-600" />
+                      <circle key={`t-${x}`} cx={x} cy="10" r="2" className="fill-brand-600" />
                     ))}
                     {[11, 17, 23, 29].map((x) => (
-                      <circle key={`b-${x}`} cx={x} cy="30" r="2" className="fill-sky-600" />
+                      <circle key={`b-${x}`} cx={x} cy="30" r="2" className="fill-brand-600" />
                     ))}
-                    <circle cx="4" cy="20" r="2" className="fill-sky-600" />
-                    <circle cx="36" cy="20" r="2" className="fill-sky-600" />
+                    <circle cx="4" cy="20" r="2" className="fill-brand-600" />
+                    <circle cx="36" cy="20" r="2" className="fill-brand-600" />
                   </svg>
                 }
               />
@@ -269,7 +269,7 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
 
           {/* Dynamický blok podľa tvaru */}
           {shape === "circle" ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+            <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4 space-y-3">
               <Stepper
                 label="Ľudí dookola"
                 value={circleCapacity}
@@ -283,7 +283,7 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
               </p>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
+            <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4 space-y-4">
               <div className="grid sm:grid-cols-2 gap-4">
                 <Stepper
                   label="Dlhá strana"
@@ -304,13 +304,13 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
               </div>
 
               {/* Live náhľad obdĺžnika */}
-              <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-200">
+              <div className="flex items-center justify-between gap-4 pt-2 border-t border-brand-100">
                 <RectanglePreview long={seatsLong} short={seatsShort} />
                 <div className="text-right">
                   <p className="text-[11px] uppercase tracking-wider text-slate-500">
                     Spolu miest
                   </p>
-                  <p className="font-serif text-3xl text-sky-900">
+                  <p className="font-serif text-3xl text-brand-900">
                     {rectCapacity}
                   </p>
                   <p className="text-[11px] text-slate-500">
@@ -323,7 +323,7 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
 
           {/* Súhrn kapacity */}
           <div className="text-xs text-slate-500 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 font-medium">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-100 text-brand-800 border border-brand-200 font-medium">
               👥 {effectiveCapacity} {effectiveCapacity === 1 ? "miesto" : effectiveCapacity < 5 ? "miesta" : "miest"}
             </span>
             <span>celková kapacita stola</span>
@@ -331,7 +331,7 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-2xl sticky bottom-0">
+        <div className="flex items-center justify-between gap-3 px-6 py-4 bg-brand-50 border-t border-brand-100 rounded-b-3xl sticky bottom-0">
           <div className="text-xs">
             {error && <span className="text-red-600">{error}</span>}
           </div>
@@ -340,14 +340,14 @@ export default function TableFormModal({ open, onClose, onSaved, mode }: Props) 
               type="button"
               onClick={onClose}
               disabled={isPending}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
+              className="px-4 py-2 rounded-lg border border-brand-200 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
             >
               Zrušiť
             </button>
             <button
               type="submit"
               disabled={isPending}
-              className="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isPending
                 ? "Ukladám…"
@@ -387,15 +387,15 @@ function ShapeOption({
       aria-pressed={active}
       className={`group flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all ${
         active
-          ? "border-sky-500 bg-sky-50 shadow-sm"
-          : "border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50/40"
+          ? "border-brand-500 bg-brand-50 shadow-sm shadow-brand-500/10"
+          : "border-brand-100 bg-white hover:border-brand-300 hover:bg-brand-50/40"
       }`}
     >
       <div className="shrink-0">{icon}</div>
       <div className="text-center">
         <p
           className={`text-sm font-medium ${
-            active ? "text-sky-900" : "text-slate-700"
+            active ? "text-brand-900" : "text-slate-700"
           }`}
         >
           {label}
@@ -430,7 +430,7 @@ function Stepper({
         <button
           type="button"
           onClick={() => onChange(Math.max(min, value - 1))}
-          className="w-9 h-9 grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+          className="w-9 h-9 grid place-items-center rounded-lg border border-brand-100 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40"
           disabled={value <= min}
           aria-label={`${label} − 1`}
         >
@@ -445,12 +445,12 @@ function Stepper({
             const n = Number(e.target.value);
             if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, n)));
           }}
-          className="w-16 text-center px-2 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+          className="w-16 text-center px-2 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
         />
         <button
           type="button"
           onClick={() => onChange(Math.min(max, value + 1))}
-          className="w-9 h-9 grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+          className="w-9 h-9 grid place-items-center rounded-lg border border-brand-100 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40"
           disabled={value >= max}
           aria-label={`${label} + 1`}
         >
@@ -483,13 +483,13 @@ function RectanglePreview({ long, short }: { long: number; short: number }) {
   const longDots = (y: number) =>
     Array.from({ length: long }, (_, i) => {
       const step = tw / (long + 1);
-      return <circle key={`l-${y}-${i}`} cx={tx + step * (i + 1)} cy={y} r={2.5} className="fill-sky-600" />;
+      return <circle key={`l-${y}-${i}`} cx={tx + step * (i + 1)} cy={y} r={2.5} className="fill-brand-600" />;
     });
 
   const shortDots = (x: number) =>
     Array.from({ length: short }, (_, i) => {
       const step = th / (short + 1);
-      return <circle key={`s-${x}-${i}`} cx={x} cy={ty + step * (i + 1)} r={2.5} className="fill-sky-600" />;
+      return <circle key={`s-${x}-${i}`} cx={x} cy={ty + step * (i + 1)} r={2.5} className="fill-brand-600" />;
     });
 
   return (
@@ -504,7 +504,7 @@ function RectanglePreview({ long, short }: { long: number; short: number }) {
         width={tw}
         height={th}
         rx={6}
-        className="fill-sky-100 stroke-sky-500"
+        className="fill-brand-100 stroke-brand-500"
         strokeWidth={2}
       />
       {longDots(topY)}

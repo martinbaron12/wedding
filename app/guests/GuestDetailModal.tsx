@@ -150,16 +150,16 @@ export default function GuestDetailModal({
       />
 
       {/* Panel */}
-      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-slate-200">
+      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl shadow-brand-900/20 border border-brand-100">
         {/* Header */}
-        <div className="sticky top-0 flex items-center justify-between gap-4 px-6 py-4 bg-white border-b border-slate-200">
+        <div className="sticky top-0 flex items-center justify-between gap-4 px-6 py-4 bg-white border-b border-brand-100">
           <div>
             <p className="text-[11px] uppercase tracking-widest text-slate-400">
               Hosť · ID {guest.id}
             </p>
             <h2
               id="guest-modal-title"
-              className="font-serif text-2xl text-sky-900"
+              className="font-serif text-2xl text-brand-900"
             >
               {guest.name || "Bez mena"}
             </h2>
@@ -178,7 +178,7 @@ export default function GuestDetailModal({
         <div className="px-6 py-6 space-y-6">
           {/* ── Editovateľné polia ────────────────────────────────── */}
           <section className="space-y-4">
-            <h3 className="text-xs uppercase tracking-widest text-sky-600 font-semibold">
+            <h3 className="text-xs uppercase tracking-widest text-brand-600 font-semibold">
               Úprava
             </h3>
 
@@ -217,7 +217,7 @@ export default function GuestDetailModal({
               nájdeš pri{" "}
               <a
                 href={`/invitations?highlight=${encodeURIComponent(guest.invitationId)}`}
-                className="underline underline-offset-2 text-sky-700 hover:text-sky-900"
+                className="underline underline-offset-2 text-brand-700 hover:text-brand-900"
               >
                 detaile pozvánky
               </a>{" "}
@@ -226,7 +226,7 @@ export default function GuestDetailModal({
           </section>
 
           {/* ── Read-only polia (RSVP od hosťa) ───────────────────── */}
-          <section className="space-y-4 pt-4 border-t border-slate-200">
+          <section className="space-y-4 pt-4 border-t border-brand-100">
             <h3 className="text-xs uppercase tracking-widest text-slate-500 font-semibold">
               Odpoveď od hosťa · iba na čítanie
             </h3>
@@ -287,7 +287,7 @@ export default function GuestDetailModal({
         </div>
 
         {/* Footer */}
-        <div className="sticky bottom-0 flex items-center justify-between gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200">
+        <div className="sticky bottom-0 flex items-center justify-between gap-3 px-6 py-4 bg-brand-50 border-t border-brand-100">
           <div className="text-xs">
             {error && <span className="text-red-600">{error}</span>}
           </div>
@@ -295,7 +295,7 @@ export default function GuestDetailModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-100"
+              className="px-4 py-2 rounded-lg border border-brand-200 text-slate-700 text-sm hover:bg-slate-100"
             >
               Zavrieť
             </button>
@@ -303,7 +303,7 @@ export default function GuestDetailModal({
               type="button"
               onClick={handleSave}
               disabled={isPending || !dirty}
-              className="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isPending ? "Ukladám…" : "Uložiť"}
             </button>
@@ -318,7 +318,7 @@ export default function GuestDetailModal({
 /* ── Helpers ─────────────────────────────────────────────────────────── */
 
 const inputCls =
-  "w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300";
+  "w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300";
 
 function Field({
   label,
@@ -352,7 +352,7 @@ function ReadOnlyField({
         {label}
       </span>
       <div
-        className={`w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-100 text-sm text-slate-700 ${
+        className={`w-full px-3 py-2 rounded-lg bg-brand-50 border border-slate-100 text-sm text-slate-700 ${
           multiline ? "whitespace-pre-wrap min-h-[2.5rem]" : "truncate"
         }`}
       >

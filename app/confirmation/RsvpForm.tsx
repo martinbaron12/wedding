@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { submitRsvp, type RsvpGuest, type RsvpInvitation } from "@/app/actions/rsvp";
 import type {
   AccommodationStatus,
   AttendanceStatus,
@@ -40,14 +41,6 @@ const INTOLERANCE_OPTIONS = [
   { id: "vegan", label: "Vegánske" },
 ];
 
-// TODO: nahradiť skutočným fetchom podľa zadaného kódu / hosťa
-const MOCK_FAMILY_MEMBERS = [
-  { id: "self", name: "Ja" },
-  { id: "partner", name: "Partner / partnerka" },
-  { id: "child-1", name: "Dieťa 1" },
-  { id: "child-2", name: "Dieťa 2" },
-];
-
 const EMPTY_ANSWERS: MemberAnswers = {
   attendance: null,
   intolerances: [],
@@ -57,19 +50,36 @@ const EMPTY_ANSWERS: MemberAnswers = {
   message: "",
 };
 
-export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
-  const [selectedMembers, setSelectedMembers] = useState<string[]>(["self"]);
-  const [answers, setAnswers] = useState<Record<string, MemberAnswers>>({
-    self: { ...EMPTY_ANSWERS },
-  });
+/** Doterajšie odpovede hosťa z DB → stav formulára (na úpravu). */
+function answersFromGuest(g: RsvpGuest): MemberAnswers {
+  return {
+    attendance: g.attendance === "pending" ? null : g.attendance,
+    intolerances: g.intolerances,
+    dietNote: g.dietNote,
+    accommodation: g.accommodation,
+    song: g.song,
+    message: g.message,
+  };
+}
+
+export default function RsvpForm({ invitation }: { invitation: RsvpInvitation }) {
+  const members = invitation.guests;
+  // Predvolene vypĺňa za všetkých z pozvánky; kto nechce, odznačí.
+  const [selectedMembers, setSelectedMembers] = useState<number[]>(() =>
+    members.map((m) => m.id),
+  );
+  const [answers, setAnswers] = useState<Record<number, MemberAnswers>>(() =>
+    Object.fromEntries(members.map((m) => [m.id, answersFromGuest(m)])),
+  );
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  function toggleMember(id: string) {
+  function toggleMember(id: number) {
     setSelectedMembers((prev) => {
       if (prev.includes(id)) {
-        return prev.filter((m) => m !== id);
+        // Aspoň za jedného človeka sa vypĺňať musí.
+        return prev.length > 1 ? prev.filter((m) => m !== id) : prev;
       }
       // zabezpečíme, že existuje záznam odpovedí pre nového člena
       setAnswers((a) => (a[id] ? a : { ...a, [id]: { ...EMPTY_ANSWERS } }));
@@ -78,7 +88,7 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
   }
 
   function updateAnswer<K extends keyof MemberAnswers>(
-    memberId: string,
+    memberId: number,
     key: K,
     value: MemberAnswers[K],
   ) {
@@ -96,27 +106,13 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
     setSubmitError(null);
     setSubmitting(true);
 
-    const responses = selectedMembers.map((id) => ({
-      memberId: id,
-      name: MOCK_FAMILY_MEMBERS.find((m) => m.id === id)?.name ?? id,
-      ...(answers[id] ?? EMPTY_ANSWERS),
-    }));
-
     try {
-      const res = await fetch("/api/rsvp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          inviteCode: inviteCode ?? "MN2026",
-          responses,
-        }),
+      const responses = selectedMembers.map((id) => {
+        const a = answers[id] ?? EMPTY_ANSWERS;
+        if (!a.attendance) throw new Error("Vyberte prosím účasť pre každú osobu.");
+        return { guestId: id, ...a, attendance: a.attendance };
       });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(data.error ?? "Nepodarilo sa odoslať potvrdenie.");
-      }
+      await submitRsvp(invitation.inviteCode, responses);
       setSubmitted(true);
     } catch (err) {
       setSubmitError(
@@ -133,8 +129,8 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
 
   if (submitted) {
     return (
-      <div className="p-8 rounded-2xl bg-white border border-sky-100 shadow-sm text-center">
-        <p className="font-serif text-3xl text-sky-800 mb-3">Ďakujeme ❀</p>
+      <div className="animate-fade-up p-10 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10 text-center">
+        <p className="font-serif text-5xl text-brand-800 mb-3">Ďakujeme ❀</p>
         <p className="text-slate-700">
           Vaše odpovede sme zaznamenali. Tešíme sa na Vás!
         </p>
@@ -144,70 +140,74 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
-      {/* Výber členov rodiny */}
-      <section className="p-8 rounded-2xl bg-white border border-sky-100 shadow-sm">
-        <h2 className="font-serif text-2xl text-sky-800 mb-1">
-          Za koho vypĺňate?
-        </h2>
-        <p className="text-sm text-slate-500 mb-4">
-          Označte všetkých, za ktorých chcete potvrdiť účasť. Pre každého sa
-          zobrazí samostatný formulár.
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {MOCK_FAMILY_MEMBERS.map((m) => {
-            const checked = selectedMembers.includes(m.id);
-            return (
-              <label
-                key={m.id}
-                className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                  checked
-                    ? "border-sky-400 bg-sky-100"
-                    : "border-sky-100 bg-sky-50/40 hover:bg-sky-50"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleMember(m.id)}
-                  className="w-5 h-5 accent-sky-500"
-                />
-                <span
-                  className={
+      {/* Výber členov rodiny — pri pozvánke pre jedného človeka nemá zmysel */}
+      {members.length > 1 && (
+        <section className="animate-fade-up p-8 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10">
+          <h2 className="font-serif text-3xl text-brand-800 mb-1">
+            Za koho vypĺňate?
+          </h2>
+          <p className="text-sm text-slate-500 mb-4">
+            Označte všetkých, za ktorých chcete potvrdiť účasť (aspoň jedného). Pre každého sa
+            zobrazí samostatný formulár.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {members.map((m) => {
+              const checked = selectedMembers.includes(m.id);
+              const isLast = checked && selectedMembers.length === 1;
+              return (
+                <label
+                  key={m.id}
+                  title={isLast ? "Vypĺňať treba aspoň za jedného človeka" : undefined}
+                  className={`flex items-center gap-3 p-3 rounded-2xl border-2 transition-colors ${
+                    isLast ? "cursor-not-allowed" : "cursor-pointer"
+                  } ${
                     checked
-                      ? "text-sky-800 font-medium"
-                      : "text-slate-700"
-                  }
+                      ? "border-brand-500 bg-brand-100"
+                      : "border-brand-100 bg-white hover:bg-brand-50"
+                  }`}
                 >
-                  {m.name}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Formulár pre každého vybraného člena */}
-      {selectedMembers.length === 0 && (
-        <p className="text-center text-slate-500 italic">
-          Vyberte prosím aspoň jednu osobu.
-        </p>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={isLast}
+                    onChange={() => toggleMember(m.id)}
+                    className="w-5 h-5 accent-brand-500"
+                  />
+                  <span
+                    className={
+                      checked
+                        ? "text-brand-800 font-medium"
+                        : "text-slate-700"
+                    }
+                  >
+                    {m.name}
+                  </span>
+                  {m.submitted && (
+                    <span className="ml-auto text-xs text-emerald-700">✓ už potvrdené</span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        </section>
       )}
 
+      {/* Formulár pre každého vybraného člena */}
       {selectedMembers.map((id) => {
-        const member = MOCK_FAMILY_MEMBERS.find((m) => m.id === id);
+        const member = members.find((m) => m.id === id);
         if (!member) return null;
         const a = answers[id] ?? EMPTY_ANSWERS;
 
         return (
           <section
             key={id}
-            className="p-8 rounded-2xl bg-white border border-sky-100 shadow-sm space-y-8"
+            className="animate-fade-up p-8 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10 space-y-8"
           >
-            <div className="flex items-center gap-3 pb-2 border-b border-sky-100">
-              <span className="w-10 h-10 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center font-serif text-lg">
+            <div className="flex items-center gap-3 pb-3 border-b-2 border-brand-100">
+              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-md shadow-brand-500/30 flex items-center justify-center font-serif text-xl">
                 {member.name.charAt(0).toUpperCase()}
               </span>
-              <h3 className="font-serif text-2xl text-sky-800">
+              <h3 className="font-serif text-3xl text-brand-900">
                 {member.name}
               </h3>
             </div>
@@ -262,7 +262,7 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
                 onChange={(e) => updateAnswer(id, "dietNote", e.target.value)}
                 rows={2}
                 placeholder="Nechajte prázdne, ak nič ďalšie"
-                className="w-full px-4 py-3 rounded-xl border border-sky-200 bg-sky-50/50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:border-sky-400 resize-none"
+                className="w-full px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 resize-none"
               />
             </Field>
 
@@ -303,7 +303,7 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
                 value={a.song}
                 onChange={(e) => updateAnswer(id, "song", e.target.value)}
                 placeholder="napr. ABBA — Dancing Queen"
-                className="w-full px-4 py-3 rounded-xl border border-sky-200 bg-sky-50/50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+                className="w-full px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
               />
             </Field>
 
@@ -314,7 +314,7 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
                 onChange={(e) => updateAnswer(id, "message", e.target.value)}
                 rows={3}
                 placeholder="Priania, poznámky pre nás…"
-                className="w-full px-4 py-3 rounded-xl border border-sky-200 bg-sky-50/50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:border-sky-400 resize-none"
+                className="w-full px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 resize-none"
               />
             </Field>
           </section>
@@ -328,7 +328,7 @@ export default function RsvpForm({ inviteCode }: { inviteCode?: string } = {}) {
       <button
         type="submit"
         disabled={!canSubmit || submitting}
-        className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white uppercase tracking-widest text-sm transition-colors"
+        className="w-full py-4 rounded-full bg-brand-600 hover:bg-brand-700 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 disabled:bg-slate-300 disabled:shadow-none disabled:translate-y-0 disabled:cursor-not-allowed text-white uppercase tracking-widest text-sm font-semibold shadow-lg shadow-brand-600/30 transition-all"
       >
         {submitting ? "Odosielam…" : "Odoslať potvrdenie"}
       </button>
@@ -351,8 +351,8 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block font-serif text-xl text-sky-800 mb-1">
-        {label} {required && <span className="text-sky-400">*</span>}
+      <label className="block font-serif text-xl text-brand-800 mb-1">
+        {label} {required && <span className="text-brand-400">*</span>}
       </label>
       {hint ? (
         <p className="text-sm text-slate-500 mb-3">{hint}</p>
@@ -379,10 +379,10 @@ function RadioCard({
 }) {
   return (
     <label
-      className={`flex flex-col items-center justify-center gap-1 p-4 rounded-xl border cursor-pointer transition-all text-center ${
+      className={`flex flex-col items-center justify-center gap-1 p-4 rounded-2xl border-2 cursor-pointer transition-all text-center ${
         checked
-          ? "border-sky-400 bg-sky-100 shadow-sm"
-          : "border-sky-100 bg-sky-50/40 hover:bg-sky-50"
+          ? "border-brand-500 bg-brand-100 shadow-md shadow-brand-500/15 -translate-y-0.5"
+          : "border-brand-100 bg-white hover:bg-brand-50 hover:-translate-y-0.5"
       }`}
     >
       <input
@@ -394,7 +394,7 @@ function RadioCard({
       />
       <span className="text-2xl">{emoji}</span>
       <span
-        className={`text-sm ${checked ? "text-sky-800 font-medium" : "text-slate-600"}`}
+        className={`text-sm ${checked ? "text-brand-800 font-medium" : "text-slate-600"}`}
       >
         {label}
       </span>
@@ -450,7 +450,7 @@ function MultiSelect({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-sky-200 bg-sky-50/50 text-left text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+        className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-left text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
       >
         <span className="flex-1 flex flex-wrap gap-1.5 min-w-0">
           {selectedLabels.length === 0 ? (
@@ -459,7 +459,7 @@ function MultiSelect({
             selectedLabels.map((l) => (
               <span
                 key={l}
-                className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-sm border border-sky-200"
+                className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-sm border border-brand-200"
               >
                 {l}
               </span>
@@ -467,7 +467,7 @@ function MultiSelect({
           )}
         </span>
         <span
-          className={`text-sky-500 transition-transform ${open ? "rotate-180" : ""}`}
+          className={`text-brand-500 transition-transform ${open ? "rotate-180" : ""}`}
           aria-hidden
         >
           ▾
@@ -475,7 +475,7 @@ function MultiSelect({
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-2 w-full rounded-xl border border-sky-200 bg-white shadow-lg overflow-hidden">
+        <div className="absolute z-20 mt-2 w-full rounded-xl border border-brand-200 bg-white shadow-lg overflow-hidden">
           <ul className="max-h-64 overflow-auto py-1">
             {options.map((opt) => {
               const checked = selected.includes(opt.id);
@@ -483,18 +483,18 @@ function MultiSelect({
                 <li key={opt.id}>
                   <label
                     className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
-                      checked ? "bg-sky-50" : "hover:bg-sky-50/60"
+                      checked ? "bg-brand-50" : "hover:bg-brand-50/60"
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggle(opt.id)}
-                      className="w-4 h-4 accent-sky-500"
+                      className="w-4 h-4 accent-brand-500"
                     />
                     <span
                       className={
-                        checked ? "text-sky-800 font-medium" : "text-slate-700"
+                        checked ? "text-brand-800 font-medium" : "text-slate-700"
                       }
                     >
                       {opt.label}

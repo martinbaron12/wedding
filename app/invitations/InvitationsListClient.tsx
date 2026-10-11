@@ -64,7 +64,7 @@ export default function InvitationsListClient({
   return (
     <div className="space-y-6">
       {/* Search bar */}
-      <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-3 flex items-center gap-3">
+      <div className="rounded-xl border border-brand-100 bg-white shadow-sm shadow-brand-500/10 p-3 flex items-center gap-3">
         <span className="text-slate-400" aria-hidden="true">
           🔍
         </span>

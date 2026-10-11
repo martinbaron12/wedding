@@ -6,6 +6,15 @@ import { CSS } from "@dnd-kit/utilities";
 import { CATEGORY_META, UNCATEGORIZED_META } from "@/app/guests/categories";
 import type { Guest } from "@/db/schema";
 
+import { isCoupleId } from "./couple";
+
+/** Ženích a nevesta — zlatý chip s prsteňom, nech v pláne vyniknú. */
+const COUPLE_META = {
+  chipBg: "bg-amber-100",
+  chipText: "text-amber-900",
+  chipBorder: "border-amber-300 ring-1 ring-amber-200",
+};
+
 /**
  * Malý farebný „chip" s menom hosťa — základná jednotka drag & dropu
  * na /seating stránke.
@@ -23,16 +32,22 @@ export default function GuestChip({
   guest,
   dragging = false,
   compact = false,
+  wrap = false,
 }: {
   guest: Guest;
   /** Ak true, vykreslíme statickú overlay verziu bez draggable hooku. */
   dragging?: boolean;
   /** Kompaktná verzia — menší padding/text, pre miesta pri stole. */
   compact?: boolean;
+  /** Dlhé meno sa zalomí do ďalšieho riadka namiesto „…" (okrúhle stoly). */
+  wrap?: boolean;
 }) {
-  const meta = guest.category
-    ? CATEGORY_META[guest.category]
-    : UNCATEGORIZED_META;
+  const isCouple = isCoupleId(guest.id);
+  const meta = isCouple
+    ? COUPLE_META
+    : guest.category
+      ? CATEGORY_META[guest.category]
+      : UNCATEGORIZED_META;
 
   // `dragging` prop (z overlay) → nepoužívame useDraggable. Inak áno.
   // ESLint conditional-hook warning je tu OK, lebo `dragging` sa
@@ -44,23 +59,26 @@ export default function GuestChip({
       <div
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border shadow-lg cursor-grabbing ${meta.chipBg} ${meta.chipText} ${meta.chipBorder} rotate-[-2deg] scale-105`}
       >
+        {isCouple && <span aria-hidden="true">💍</span>}
         {guest.isChild && <span aria-hidden="true">🧒</span>}
         <span>{guest.name}</span>
       </div>
     );
   }
 
-  return <DraggableChip guest={guest} meta={meta} compact={compact} />;
+  return <DraggableChip guest={guest} meta={meta} compact={compact} wrap={wrap} />;
 }
 
 function DraggableChip({
   guest,
   meta,
   compact,
+  wrap,
 }: {
   guest: Guest;
-  meta: typeof UNCATEGORIZED_META | (typeof CATEGORY_META)[keyof typeof CATEGORY_META];
+  meta: { chipBg: string; chipText: string; chipBorder: string };
   compact: boolean;
+  wrap: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: guest.id });
@@ -79,13 +97,14 @@ function DraggableChip({
         transform: CSS.Translate.toString(transform),
         touchAction: "none",
       }}
-      className={`inline-flex items-center rounded-full font-medium border cursor-grab active:cursor-grabbing select-none transition-shadow ${sizing} ${meta.chipBg} ${meta.chipText} ${meta.chipBorder} ${isDragging ? "opacity-30" : "hover:shadow-sm"}`}
+      className={`inline-flex items-center ${wrap ? "rounded-xl text-center leading-tight" : "rounded-full"} font-medium border cursor-grab active:cursor-grabbing select-none transition-shadow ${sizing} ${meta.chipBg} ${meta.chipText} ${meta.chipBorder} ${isDragging ? "opacity-30" : "hover:shadow-sm"}`}
       title={guest.name}
       {...listeners}
       {...attributes}
     >
+      {isCoupleId(guest.id) && <span aria-hidden="true">💍</span>}
       {guest.isChild && <span aria-hidden="true">🧒</span>}
-      <span className="truncate">{guest.name}</span>
+      <span className={wrap ? "break-words min-w-0" : "truncate"}>{guest.name}</span>
     </button>
   );
 }

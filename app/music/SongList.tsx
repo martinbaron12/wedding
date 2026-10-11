@@ -127,19 +127,19 @@ function SongRow({
 
   return (
     <li
-      className={`rounded-2xl border shadow-sm transition-colors ${
+      className={`rounded-3xl border shadow-sm shadow-brand-500/10 transition-colors ${
         isPlayed
           ? "bg-emerald-50/60 border-emerald-100"
           : isRejected
             ? "bg-rose-50/60 border-rose-100"
-            : "bg-white border-sky-100"
+            : "bg-white border-brand-100"
       }`}
     >
       <div className="flex items-stretch gap-3 p-3 sm:p-4">
         {/* Rank číslo (len pre queued) */}
         {rank !== null && (
           <div
-            className="shrink-0 self-center w-8 text-center font-serif text-2xl text-sky-400 tabular-nums"
+            className="shrink-0 self-center w-8 text-center font-serif text-2xl text-brand-400 tabular-nums"
             aria-hidden="true"
           >
             {rank}
@@ -183,7 +183,7 @@ function SongRow({
           className={`shrink-0 self-center flex flex-col items-center justify-center gap-0.5 min-w-[3.5rem] min-h-11 px-3 py-2 rounded-xl text-sm font-semibold transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
             song.likedByMe
               ? "bg-rose-500 text-white shadow-sm shadow-rose-500/30 hover:bg-rose-600"
-              : "bg-white text-slate-600 border border-slate-200 hover:border-rose-200 hover:text-rose-600"
+              : "bg-white text-slate-600 border border-brand-100 hover:border-rose-200 hover:text-rose-600"
           }`}
         >
           <span aria-hidden="true" className="text-base leading-none">
@@ -197,7 +197,7 @@ function SongRow({
 
       {/* Admin (DJ) ovládanie — len ak je user DJ */}
       {isDj && (
-        <div className="flex flex-wrap gap-2 border-t border-slate-100 px-3 sm:px-4 py-2 bg-slate-50/60 rounded-b-2xl">
+        <div className="flex flex-wrap gap-2 border-t border-slate-100 px-3 sm:px-4 py-2 bg-brand-50/60 rounded-b-3xl">
           {song.status !== "played" && (
             <button
               type="button"
@@ -220,7 +220,7 @@ function SongRow({
             <button
               type="button"
               onClick={() => onAdminSetStatus(song.id, "queued")}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-100 transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-brand-200 text-slate-700 text-xs font-medium hover:bg-slate-100 transition-colors"
             >
               ↩ Späť do fronty
             </button>
@@ -228,7 +228,7 @@ function SongRow({
           <button
             type="button"
             onClick={() => onRequestDelete(song)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-slate-300 text-slate-500 text-xs font-medium hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors ml-auto"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-brand-200 text-slate-500 text-xs font-medium hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors ml-auto"
           >
             🗑 Zmazať
           </button>

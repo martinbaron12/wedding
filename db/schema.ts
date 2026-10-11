@@ -8,6 +8,7 @@ import {
   jsonb,
   timestamp,
   integer,
+  real,
   uniqueIndex,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -219,9 +220,59 @@ export const seatingTables = pgTable("seating_tables", {
   seatsLong: integer("seats_long"),
   seatsShort: integer("seats_short"),
   orderIndex: integer("order_index").notNull().default(0),
+  /**
+   * Pozícia stola na mape miestnosti (/seating/mapa) v cm — stred stola.
+   * NULL = stôl ešte nebol umiestnený (mapa ho dočasne poukladá sama).
+   * `mapRotation` v stupňoch, po smere hodinových ručičiek.
+   */
+  mapX: real("map_x"),
+  mapY: real("map_y"),
+  mapRotation: real("map_rotation").notNull().default(0),
+  /**
+   * Presné rozmery stola na mape v cm (šírka × hĺbka pri nulovom otočení;
+   * pri okrúhlom stole je `mapWidth` priemer a `mapHeight` sa ignoruje).
+   * NULL = odvodí sa z počtu miest (`getTableFootprintCm`).
+   */
+  mapWidth: real("map_width"),
+  mapHeight: real("map_height"),
 });
 
 export type SeatingTableShape =
   (typeof seatingTableShapeEnum.enumValues)[number];
 export type SeatingTable = typeof seatingTables.$inferSelect;
 export type NewSeatingTable = typeof seatingTables.$inferInsert;
+
+/**
+ * Ženích a nevesta v zasadacom poriadku. Zámerne NIE sú v `guests` —
+ * nemajú pozvánku, RSVP ani sa nerátajú do počtov hostí. Slúžia iba na
+ * to, aby sa dali v /seating posadiť k stolu ako ktokoľvek iný.
+ *
+ * Jeden riadok na rolu (PK = rola); oba riadky vkladá migrácia.
+ * `seatingTableId` / `seatingOrderIndex` majú rovnaký význam ako
+ * pri hosťoch (NULL = pool „Nezasadení").
+ */
+export const coupleRoleEnum = pgEnum("couple_role", ["bride", "groom"]);
+
+export const seatingCouple = pgTable("seating_couple", {
+  role: coupleRoleEnum("role").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  seatingTableId: integer("seating_table_id").references(
+    () => seatingTables.id,
+    { onDelete: "set null" },
+  ),
+  seatingOrderIndex: integer("seating_order_index").notNull().default(0),
+});
+
+export type CoupleRole = (typeof coupleRoleEnum.enumValues)[number];
+export type SeatingCoupleMember = typeof seatingCouple.$inferSelect;
+
+/**
+ * Pôdorys sály pre /seating/mapa — mnohouholník v cm (body po obvode).
+ * Jediný riadok (id = 1), vkladá ho migrácia s defaultným obdĺžnikom.
+ */
+export const seatingRoom = pgTable("seating_room", {
+  id: integer("id").primaryKey(),
+  points: jsonb("points").$type<[number, number][]>().notNull(),
+});
+
+export type SeatingRoom = typeof seatingRoom.$inferSelect;

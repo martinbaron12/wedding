@@ -72,7 +72,7 @@ export default function InlineText({
         autoFocus
         maxLength={maxLength}
         placeholder={placeholder}
-        className={`px-2 py-0.5 border border-sky-300 rounded outline-none focus:ring-2 focus:ring-sky-300 ${inputClassName}`}
+        className={`px-2 py-0.5 border border-brand-300 rounded outline-none focus:ring-2 focus:ring-brand-300 ${inputClassName}`}
       />
     );
   }
@@ -86,7 +86,7 @@ export default function InlineText({
         setDraft(value);
         setEditing(true);
       }}
-      className={`text-left hover:bg-sky-50 rounded px-1 -mx-1 transition-colors cursor-text ${
+      className={`text-left hover:bg-brand-50 rounded px-1 -mx-1 transition-colors cursor-text ${
         isEmpty ? emptyClassName : className
       }`}
       title="Kliknúť pre úpravu"

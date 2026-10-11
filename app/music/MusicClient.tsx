@@ -289,7 +289,7 @@ export default function MusicClient({
       {/* Toast správa */}
       {statusMessage && (
         <div className="text-center">
-          <span className="inline-block px-4 py-2 rounded-full bg-sky-100 border border-sky-200 text-sky-800 text-sm">
+          <span className="inline-block px-4 py-2 rounded-full bg-brand-100 border border-brand-200 text-brand-800 text-sm">
             {statusMessage}
           </span>
         </div>
@@ -301,7 +301,7 @@ export default function MusicClient({
         return (
           <section key={section.key}>
             <div className="flex items-baseline justify-between gap-3 mb-3 px-1">
-              <h2 className="font-serif text-2xl sm:text-3xl text-sky-900">
+              <h2 className="font-serif text-2xl sm:text-3xl text-brand-900">
                 {section.label}
               </h2>
               <span className="text-xs text-slate-500 tabular-nums">
@@ -310,7 +310,7 @@ export default function MusicClient({
             </div>
 
             {list.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-sky-200 bg-white/50 p-6 text-center text-slate-500 text-sm">
+              <div className="rounded-3xl border border-dashed border-brand-200 bg-white/50 p-6 text-center text-slate-500 text-sm">
                 <p>{section.emptyLabel}</p>
                 {section.emptyHint && (
                   <p className="text-xs text-slate-400 mt-1">

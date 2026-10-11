@@ -64,7 +64,7 @@ export default function ConfirmDialog({
   const confirmCls =
     variant === "danger"
       ? "bg-red-600 hover:bg-red-700 text-white"
-      : "bg-sky-600 hover:bg-sky-700 text-white";
+      : "bg-brand-600 hover:bg-brand-700 text-white";
 
   return createPortal(
     <div
@@ -80,7 +80,7 @@ export default function ConfirmDialog({
       />
 
       {/* Panel */}
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200">
+      <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-brand-900/20 border border-brand-100">
         <div className="px-6 pt-6 pb-4">
           <h2
             id="confirm-title"
@@ -91,12 +91,12 @@ export default function ConfirmDialog({
           <div className="text-sm text-slate-600 leading-relaxed">{message}</div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-2xl">
+        <div className="flex items-center justify-end gap-2 px-6 py-4 bg-brand-50 border-t border-brand-100 rounded-b-3xl">
           <button
             type="button"
             onClick={onCancel}
             disabled={isBusy}
-            className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
+            className="px-4 py-2 rounded-lg border border-brand-200 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-50"
           >
             {cancelLabel}
           </button>

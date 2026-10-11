@@ -19,15 +19,20 @@ import {
 import {
   deleteSeatingTable,
   reorderSeating,
+  reorderSeatingTables,
   updateSeatingTable,
 } from "@/app/actions/seating";
 import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import type { Guest, SeatingTable } from "@/db/schema";
 
 import GuestChip from "./GuestChip";
+import { reseatAfterCapacityChange } from "./seatGeometry";
 import TableCard from "./TableCard";
 import TableFormModal from "./TableFormModal";
 import UnassignedPool from "./UnassignedPool";
+
+/** Prefix draggable id úchytu stola (viď TableCard). */
+const TABLE_DRAG_PREFIX = "tabledrag-";
 
 /**
  * Kompletný drag & drop board pre zasadací poriadok.
@@ -51,6 +56,8 @@ export default function SeatingBoard({
   const [tables, setTables] = useState<SeatingTable[]>(initialTables);
   const [guestList, setGuestList] = useState<Guest[]>(initialGuests);
   const [activeId, setActiveId] = useState<number | null>(null);
+  /** ID stola, ktorý sa práve ťahá za úchyt (výmena poradia stolov). */
+  const [activeTableId, setActiveTableId] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   /** ID stola, ktorý práve editujeme cez modal (`null` = modal zatvorený). */
   const [editingTableId, setEditingTableId] = useState<number | null>(null);
@@ -89,9 +96,18 @@ export default function SeatingBoard({
    *  - Konkrétny `seat-<t>-<i>` droppable je vnútri `table-<t>` droppable,
    *    takže pointerWithin vracia obidve → chceme vždy vyhrať seat.
    *  - Fallback zostáva štandardný pointerWithin pre „table" / „unassigned".
+   *  - Pri ťahaní celého stola rátame iba karty iných stolov.
    */
   const seatFirstCollision: CollisionDetection = useCallback((args) => {
     const hits = pointerWithin(args);
+    const activeKey = String(args.active.id);
+    if (activeKey.startsWith(TABLE_DRAG_PREFIX)) {
+      const self = `table-${activeKey.slice(TABLE_DRAG_PREFIX.length)}`;
+      return hits.filter((h) => {
+        const id = String(h.id);
+        return id.startsWith("table-") && id !== self;
+      });
+    }
     const seatHits = hits.filter((h) => String(h.id).startsWith("seat-"));
     return seatHits.length > 0 ? seatHits : hits;
   }, []);
@@ -116,8 +132,46 @@ export default function SeatingBoard({
   const activeGuest =
     activeId != null ? guestList.find((g) => g.id === activeId) ?? null : null;
 
+  const activeTable =
+    activeTableId != null ? tables.find((t) => t.id === activeTableId) ?? null : null;
+
   function handleDragStart(e: DragStartEvent) {
+    const key = String(e.active.id);
+    if (key.startsWith(TABLE_DRAG_PREFIX)) {
+      setActiveTableId(Number(key.slice(TABLE_DRAG_PREFIX.length)));
+      return;
+    }
     setActiveId(Number(e.active.id));
+  }
+
+  /**
+   * Výmena dvoch stolov v poradí — ťahaný stôl a stôl, na ktorý ho
+   * pustili, si vymenia pozície. Optimisticky, rollback pri chybe.
+   */
+  function handleTableSwap(e: DragEndEvent) {
+    setActiveTableId(null);
+    const overId = e.over ? String(e.over.id) : "";
+    if (!overId.startsWith("table-")) return;
+
+    const fromId = Number(String(e.active.id).slice(TABLE_DRAG_PREFIX.length));
+    const toId = Number(overId.slice("table-".length));
+    const from = tables.findIndex((t) => t.id === fromId);
+    const to = tables.findIndex((t) => t.id === toId);
+    if (from < 0 || to < 0 || from === to) return;
+
+    const prev = tables;
+    const next = [...tables];
+    [next[from], next[to]] = [next[to], next[from]];
+    setTables(next);
+
+    startTransition(async () => {
+      try {
+        await reorderSeatingTables(next.map((t) => t.id));
+      } catch (err) {
+        console.error("Table reorder failed", err);
+        setTables(prev); // rollback
+      }
+    });
   }
 
   /**
@@ -141,6 +195,10 @@ export default function SeatingBoard({
    * `reorderSeating`, ktorý zvládne aj dvojicu (swap).
    */
   function handleDragEnd(e: DragEndEvent) {
+    if (String(e.active.id).startsWith(TABLE_DRAG_PREFIX)) {
+      handleTableSwap(e);
+      return;
+    }
     setActiveId(null);
     const { active, over } = e;
     if (!over) return;
@@ -270,19 +328,27 @@ export default function SeatingBoard({
    * Server vracia celý aktualizovaný riadok vrátane prepočítanej
    * kapacity (dôležité pre rectangle, kde capacity = 2·long + 2·short).
    *
-   * Ak sa kapacita zmenšila, server už auto-presunul hostí s
-   * `seatIndex >= nová kapacita` do poolu. Odzrkadlíme to aj v local
-   * state-e — bez čakania na router.refresh.
+   * Ak sa kapacita zmenšila, server presadil hostí zo zaniknutých miest
+   * na voľné miesta stola (a len zvyšok do poolu). Odzrkadlíme to aj
+   * v local state-e rovnakou funkciou — bez čakania na router.refresh.
    */
   function handleTableUpdated(updated: SeatingTable) {
     setTables((t) => t.map((x) => (x.id === updated.id ? updated : x)));
-    setGuestList((list) =>
-      list.map((g) =>
-        g.seatingTableId === updated.id && g.seatingOrderIndex >= updated.capacity
-          ? { ...g, seatingTableId: null }
-          : g,
-      ),
-    );
+    setGuestList((list) => {
+      const moves = new Map(
+        reseatAfterCapacityChange(
+          updated.id,
+          list.filter((g) => g.seatingTableId === updated.id),
+          updated.capacity,
+        ).map((u) => [u.guestId, u]),
+      );
+      return list.map((g) => {
+        const u = moves.get(g.id);
+        return u
+          ? { ...g, seatingTableId: u.seatingTableId, seatingOrderIndex: u.seatingOrderIndex }
+          : g;
+      });
+    });
   }
 
   async function handleRenameTable(id: number, name: string) {
@@ -345,12 +411,17 @@ export default function SeatingBoard({
       collisionDetection={seatFirstCollision}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveId(null)}
+      onDragCancel={() => {
+        setActiveId(null);
+        setActiveTableId(null);
+      }}
     >
-      <UnassignedPool guests={byTable.unassigned} />
+      <div className="max-w-7xl mx-auto">
+        <UnassignedPool guests={byTable.unassigned} />
+      </div>
 
-      <div className="mt-6 flex items-center justify-between gap-3 flex-wrap">
-        <h2 className="font-serif text-2xl text-sky-900">
+      <div className="mt-6 max-w-7xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+        <h2 className="font-serif text-2xl text-brand-900">
           Stoly{" "}
           <span className="text-slate-400 text-base align-middle">
             · {tables.length}
@@ -359,7 +430,7 @@ export default function SeatingBoard({
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-600 text-white text-sm font-medium shadow-sm shadow-sky-500/20 hover:bg-sky-700 hover:shadow-md active:scale-95 transition-all"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-brand-600 text-white text-sm font-medium shadow-sm shadow-brand-500/20 hover:bg-brand-700 hover:shadow-md active:scale-95 transition-all"
         >
           <span aria-hidden="true">＋</span>
           <span>Pridať stôl</span>
@@ -367,7 +438,7 @@ export default function SeatingBoard({
       </div>
 
       {tables.length === 0 ? (
-        <p className="mt-6 p-8 text-center text-slate-500 bg-white border border-dashed border-slate-300 rounded-2xl">
+        <p className="mt-6 p-8 text-center text-slate-500 bg-white border border-dashed border-brand-200 rounded-3xl">
           Zatiaľ tu nie sú žiadne stoly. Klikni na „Pridať stôl&ldquo;.
         </p>
       ) : (
@@ -375,7 +446,7 @@ export default function SeatingBoard({
         // šírku podľa počtu miest (viď TableLayout.getIdealLayoutSize).
         // Veľký stôl zaberie viac priestoru, malý sa pekne zmestí vedľa.
         // Na mobile sa karty jednoducho skladajú pod seba (max-w-full).
-        <div className="mt-4 flex flex-wrap gap-4 items-start">
+        <div className="mt-4 flex flex-wrap justify-center gap-4 items-start">
           {tables.map((t) => (
             <TableCard
               key={t.id}
@@ -390,7 +461,13 @@ export default function SeatingBoard({
       )}
 
       <DragOverlay dropAnimation={null}>
-        {activeGuest ? <GuestChip guest={activeGuest} dragging /> : null}
+        {activeGuest ? (
+          <GuestChip guest={activeGuest} dragging />
+        ) : activeTable ? (
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border-2 border-brand-400 shadow-lg font-serif text-lg text-brand-900 cursor-grabbing rotate-[-2deg]">
+            {activeTable.name}
+          </div>
+        ) : null}
       </DragOverlay>
 
       {/* Create modal */}

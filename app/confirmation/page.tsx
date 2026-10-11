@@ -1,47 +1,82 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
+
+import { getRsvpInvitation, type RsvpInvitation } from "@/app/actions/rsvp";
 
 import RsvpForm from "./RsvpForm";
 
-const INVITE_CODE = "MN2026";
-
 export default function ConfirmationPage() {
   const [code, setCode] = useState("");
-  const [unlocked, setUnlocked] = useState(false);
+  const [invitation, setInvitation] = useState<RsvpInvitation | null>(null);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const unlocked = invitation != null;
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (code.trim().toUpperCase() === INVITE_CODE) {
-      setUnlocked(true);
-      setError(null);
-    } else {
-      setError("Kód nie je správny. Skontrolujte ho prosím na pozvánke.");
+    setChecking(true);
+    setError(null);
+    try {
+      const inv = await getRsvpInvitation(code);
+      if (!inv) {
+        setError("Kód nie je správny. Skontrolujte ho prosím na pozvánke.");
+      } else if (inv.guests.length === 0) {
+        setError("K tejto pozvánke zatiaľ nie sú priradení žiadni hostia. Ozvite sa nám prosím.");
+      } else {
+        setInvitation(inv);
+      }
+    } catch (err) {
+      console.error("Invite code check failed", err);
+      setError("Kód sa nepodarilo overiť. Skúste to prosím znova.");
+    } finally {
+      setChecking(false);
     }
   }
 
   return (
-    <main className="flex-1 flex items-center justify-center px-6 py-20">
-      <div className={`w-full ${unlocked ? "max-w-2xl" : "max-w-md"}`}>
-        <div className="text-center mb-10">
-          <p className="uppercase tracking-[0.35em] text-xs text-sky-600 mb-3">
+    <main className="relative flex-1 flex items-center justify-center px-6 py-20 overflow-hidden bg-gradient-to-br from-brand-200 via-brand-100 to-brand-50">
+      {/* Rovnaké pozadie ako hero na hlavnej stránke */}
+      <div className="absolute inset-0 pointer-events-none">
+        <div className="animate-float-slow absolute -top-32 -left-24 w-[28rem] h-[28rem] rounded-full bg-brand-400/50 blur-3xl" />
+        <div
+          className="animate-float-slow absolute top-1/3 -right-32 w-[32rem] h-[32rem] rounded-full bg-brand-500/35 blur-3xl"
+          style={{ animationDelay: "-5s" }}
+        />
+        <div
+          className="animate-float-slow absolute -bottom-24 left-1/4 w-80 h-80 rounded-full bg-white/70 blur-3xl"
+          style={{ animationDelay: "-9s" }}
+        />
+      </div>
+
+      <Link
+        href="/"
+        className="absolute top-5 left-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/70 backdrop-blur border border-white text-brand-800 text-sm font-medium hover:bg-white transition-colors"
+      >
+        <span aria-hidden="true">←</span> Hlavná stránka
+      </Link>
+
+      <div className={`relative w-full ${unlocked ? "max-w-2xl" : "max-w-md"}`}>
+        <div className="animate-fade-up text-center mb-10">
+          <p className="uppercase tracking-[0.4em] text-xs text-brand-700 mb-4">
             Potvrdenie účasti
           </p>
-          <h1 className="font-serif text-4xl md:text-5xl text-sky-900">
-            Maťko <span className="italic text-sky-500">&amp;</span> Peťka
+          <h1 className="font-serif text-5xl md:text-6xl text-brand-950">
+            Peťka <span className="italic text-brand-500">&amp;</span> Maťko
           </h1>
           <div className="flex items-center justify-center gap-3 mt-4">
-            <span className="h-px w-10 bg-sky-300" />
-            <span className="text-sky-400">✦</span>
-            <span className="h-px w-10 bg-sky-300" />
+            <span className="h-0.5 w-12 rounded-full bg-gradient-to-r from-transparent to-brand-400" />
+            <span className="text-brand-500 text-lg">✦</span>
+            <span className="h-0.5 w-12 rounded-full bg-gradient-to-l from-transparent to-brand-400" />
           </div>
         </div>
 
         {!unlocked ? (
           <form
             onSubmit={handleSubmit}
-            className="p-8 rounded-2xl bg-white border border-sky-100 shadow-sm"
+            className="animate-fade-up p-8 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10"
+            style={{ animationDelay: "0.15s" }}
           >
             <label
               htmlFor="invite-code"
@@ -59,24 +94,24 @@ export default function ConfirmationPage() {
                 setCode(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="napr. MN2026"
-              className="w-full px-4 py-3 rounded-xl border border-sky-200 bg-sky-50/50 text-slate-800 tracking-widest uppercase text-center focus:outline-none focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+              className="w-full px-4 py-3.5 rounded-2xl border-2 border-brand-200 bg-brand-50 text-brand-900 text-lg tracking-widest uppercase text-center focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
             />
             {error && (
               <p className="mt-3 text-sm text-rose-600 text-center">{error}</p>
             )}
             <button
               type="submit"
-              className="mt-6 w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white uppercase tracking-widest text-sm transition-colors"
+              disabled={checking || !code.trim()}
+              className="mt-6 w-full py-3.5 rounded-full bg-brand-600 hover:bg-brand-700 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 disabled:bg-slate-300 disabled:shadow-none disabled:translate-y-0 disabled:cursor-not-allowed text-white uppercase tracking-widest text-sm font-semibold shadow-lg shadow-brand-600/30 transition-all"
             >
-              Pokračovať
+              {checking ? "Overujem…" : "Pokračovať"}
             </button>
             <p className="mt-6 text-xs text-slate-500 text-center">
               Kód nájdete v spodnej časti Vašej pozvánky.
             </p>
           </form>
         ) : (
-          <RsvpForm inviteCode={INVITE_CODE} />
+          <RsvpForm invitation={invitation} />
         )}
       </div>
     </main>

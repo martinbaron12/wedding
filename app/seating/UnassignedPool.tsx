@@ -25,10 +25,10 @@ export default function UnassignedPool({ guests }: { guests: Guest[] }) {
   return (
     <div
       ref={setNodeRef}
-      className={`sticky top-2 z-20 rounded-2xl border-2 border-dashed p-4 backdrop-blur-md transition-colors ${
+      className={`sticky top-2 z-20 rounded-3xl border-2 border-dashed p-4 backdrop-blur-md transition-colors ${
         isOver
-          ? "bg-sky-100/80 border-sky-400"
-          : "bg-white/85 border-slate-300"
+          ? "bg-brand-100/80 border-brand-400"
+          : "bg-white/85 border-brand-200"
       }`}
     >
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">

@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { getInvitationsWithGuests } from "@/app/actions/invitations";
 import LogoutButton from "@/app/components/LogoutButton";
+import PageBackdrop from "@/app/components/PageBackdrop";
 
 import AddInvitationButton from "./AddInvitationButton";
 import InvitationsListClient from "./InvitationsListClient";
@@ -22,13 +23,14 @@ export default async function InvitationsPage() {
   );
 
   return (
-    <main className="min-h-screen bg-slate-50 py-16 px-6">
+    <main className="relative isolate min-h-screen py-16 px-6">
+      <PageBackdrop />
       <div className="max-w-5xl mx-auto">
         <header className="mb-6 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-slate-200 text-slate-600 text-sm font-medium shadow-sm hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200 transition-colors"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-brand-100 text-slate-600 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition-colors"
               aria-label="Späť na hlavnú stránku"
             >
               <svg
@@ -49,13 +51,13 @@ export default async function InvitationsPage() {
             <LogoutButton />
           </div>
 
-          <h1 className="font-serif text-4xl md:text-5xl text-sky-900">
+          <h1 className="font-serif text-4xl md:text-5xl text-brand-900">
             Pozvánky{" "}
             <span className="text-slate-400 text-2xl align-middle">
               · {invitations.length}
             </span>
             <span
-              className="ml-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-100 border border-sky-200 text-sky-800 text-xs font-semibold uppercase tracking-wider align-middle"
+              className="ml-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-100 border border-brand-200 text-brand-800 text-xs font-semibold uppercase tracking-wider align-middle"
               title={`Spolu ${totalGuests} hostí naprieč pozvánkami`}
             >
               <span aria-hidden="true">👥</span>
@@ -69,7 +71,7 @@ export default async function InvitationsPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/guests"
-              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-indigo-200 text-indigo-700 text-sm font-medium shadow-sm hover:bg-indigo-600 hover:text-white hover:border-indigo-600 hover:shadow-md transition-all"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-brand-200 text-brand-700 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-600 hover:text-white hover:border-brand-600 hover:shadow-md transition-all"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -83,7 +85,7 @@ export default async function InvitationsPage() {
               </svg>
               <span>Zoznam hostí</span>
               <span
-                className="text-indigo-400 group-hover:text-white/80 transition-colors"
+                className="text-brand-400 group-hover:text-white/80 transition-colors"
                 aria-hidden="true"
               >
                 →
@@ -92,7 +94,7 @@ export default async function InvitationsPage() {
 
             <Link
               href="/seating"
-              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-emerald-200 text-emerald-700 text-sm font-medium shadow-sm hover:bg-emerald-600 hover:text-white hover:border-emerald-600 hover:shadow-md transition-all"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-brand-200 text-brand-700 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-600 hover:text-white hover:border-brand-600 hover:shadow-md transition-all"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -105,7 +107,7 @@ export default async function InvitationsPage() {
               </svg>
               <span>Zasadací poriadok</span>
               <span
-                className="text-emerald-400 group-hover:text-white/80 transition-colors"
+                className="text-brand-400 group-hover:text-white/80 transition-colors"
                 aria-hidden="true"
               >
                 →

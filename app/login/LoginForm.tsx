@@ -53,7 +53,7 @@ export default function LoginForm({ nextPath }: { nextPath?: string }) {
           autoFocus
           autoComplete="current-password"
           placeholder="••••••••"
-          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300"
+          className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
         />
       </label>
 
@@ -69,7 +69,7 @@ export default function LoginForm({ nextPath }: { nextPath?: string }) {
       <button
         type="submit"
         disabled={isPending || !password.trim()}
-        className="w-full px-4 py-2.5 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        className="w-full px-4 py-2.5 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {isPending ? "Overujem…" : "Prihlásiť sa"}
       </button>

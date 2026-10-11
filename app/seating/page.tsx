@@ -2,7 +2,9 @@ import Link from "next/link";
 
 import { getSeatingData } from "@/app/actions/seating";
 import LogoutButton from "@/app/components/LogoutButton";
+import PageBackdrop from "@/app/components/PageBackdrop";
 
+import { coupleToGuest } from "./couple";
 import SeatingBoard from "./SeatingBoard";
 
 export const metadata = {
@@ -13,18 +15,22 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function SeatingPage() {
-  const { tables, guests } = await getSeatingData();
+  const { tables, guests, couple } = await getSeatingData();
+  // Ženích a nevesta sa v boarde správajú ako hostia, ale do počtov
+  // hostí v nadpise sa nerátajú (viď app/seating/couple.ts).
+  const boardGuests = [...couple.map(coupleToGuest), ...guests];
 
   const seatedCount = guests.filter((g) => g.seatingTableId !== null).length;
 
   return (
-    <main className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6">
+    <main className="relative isolate min-h-screen py-10 px-4 sm:px-6">
+      <PageBackdrop />
       <div className="max-w-7xl mx-auto">
         <header className="mb-6 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-slate-200 text-slate-600 text-sm font-medium shadow-sm hover:bg-sky-50 hover:text-sky-700 hover:border-sky-200 transition-colors"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-brand-100 text-slate-600 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition-colors"
               aria-label="Späť na hlavnú stránku"
             >
               <svg
@@ -45,7 +51,7 @@ export default async function SeatingPage() {
             <LogoutButton />
           </div>
 
-          <h1 className="font-serif text-4xl md:text-5xl text-sky-900">
+          <h1 className="font-serif text-4xl md:text-5xl text-brand-900">
             Zasadací poriadok{" "}
             <span className="text-slate-400 text-2xl align-middle">
               · {seatedCount}/{guests.length}
@@ -57,7 +63,7 @@ export default async function SeatingPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <Link
               href="/guests"
-              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-indigo-200 text-indigo-700 text-sm font-medium shadow-sm hover:bg-indigo-600 hover:text-white hover:border-indigo-600 hover:shadow-md transition-all"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-brand-200 text-brand-700 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-600 hover:text-white hover:border-brand-600 hover:shadow-md transition-all"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -71,7 +77,21 @@ export default async function SeatingPage() {
               </svg>
               <span>Zoznam hostí</span>
               <span
-                className="text-indigo-400 group-hover:text-white/80 transition-colors"
+                className="text-brand-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
+            </Link>
+
+            <Link
+              href="/seating/mapa"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-brand-200 text-brand-700 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-500 hover:text-white hover:border-brand-500 hover:shadow-md transition-all"
+            >
+              <span aria-hidden="true">🗺️</span>
+              <span>Mapa sály</span>
+              <span
+                className="text-brand-400 group-hover:text-white/80 transition-colors"
                 aria-hidden="true"
               >
                 →
@@ -80,7 +100,7 @@ export default async function SeatingPage() {
 
             <Link
               href="/invitations"
-              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-sky-200 text-sky-700 text-sm font-medium shadow-sm hover:bg-sky-600 hover:text-white hover:border-sky-600 hover:shadow-md transition-all"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-brand-200 text-brand-700 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-600 hover:text-white hover:border-brand-600 hover:shadow-md transition-all"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -93,7 +113,7 @@ export default async function SeatingPage() {
               </svg>
               <span>Zoznam pozvánok</span>
               <span
-                className="text-sky-400 group-hover:text-white/80 transition-colors"
+                className="text-brand-400 group-hover:text-white/80 transition-colors"
                 aria-hidden="true"
               >
                 →
@@ -102,8 +122,13 @@ export default async function SeatingPage() {
           </div>
         </div>
 
-        <SeatingBoard initialTables={tables} initialGuests={guests} />
+      </div>
 
+      {/* Mimo max-w-7xl — sekcia so stolmi sa roztiahne na celú šírku
+          obrazovky; obmedzené časti si SeatingBoard centruje sám. */}
+      <SeatingBoard initialTables={tables} initialGuests={boardGuests} />
+
+      <div className="max-w-7xl mx-auto">
         <p className="text-xs text-slate-400 mt-6">
           💡 Tip: chyť hosťa (chip s menom) a presuň ho na iný stôl alebo späť
           do poolu „Nezasadení&ldquo;. Zmena sa uloží automaticky.

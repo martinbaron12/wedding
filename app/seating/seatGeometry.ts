@@ -1,4 +1,4 @@
-import type { SeatingTable } from "@/db/schema";
+import type { Guest, SeatingTable } from "@/db/schema";
 
 /**
  * Pozícia jedného miesta pri stole v normalizovanom priestore
@@ -141,6 +141,16 @@ export function getIdealLayoutSize(table: SeatingTable): {
   return { width: size, height: size };
 }
 
+/**
+ * Okraj (px) okolo vizualizácie, aby chipy na krajných miestach
+ * nevytŕčali z karty stola. Chip je centrovaný na mieste, takže
+ * potrebujeme aspoň polovicu jeho veľkosti: šírka max 5rem → 40 px,
+ * na okrúhlom stole sa meno zalamuje (až ~3 riadky) → 24 px na výšku.
+ */
+export function getLayoutPadding(table: SeatingTable): { x: number; y: number } {
+  return { x: 40, y: table.shape === "rectangle" ? 0 : 24 };
+}
+
 export function getSeatPositions(table: SeatingTable): SeatPos[] {
   if (table.shape === "rectangle") {
     const long = Math.max(1, table.seatsLong ?? 1);
@@ -193,4 +203,80 @@ export function getSeatPositions(table: SeatingTable): SeatPos[] {
     });
   }
   return seats;
+}
+
+/**
+ * Prepočet zasadenia pri zmene kapacity stola. Hostia, ktorých miesto
+ * zaniklo (`seatingOrderIndex >= capacity`, prípadne duplicitný index),
+ * sa najprv presunú na voľné miesta v rámci novej kapacity — v poradí
+ * pôvodných indexov na najnižšie voľné miesto. Do poolu „Nezasadení"
+ * (`seatingTableId = null`) idú iba tí, pre ktorých už voľné miesto
+ * nezostalo. Zmenšenie stola tak najprv „zje" prázdne miesta.
+ *
+ * Vracia iba hostí, ktorým sa niečo mení. Zdieľa to server action aj
+ * optimistický update v SeatingBoard, aby sa výsledok zhodoval.
+ */
+export function reseatAfterCapacityChange(
+  tableId: number,
+  tableGuests: Pick<Guest, "id" | "seatingOrderIndex">[],
+  capacity: number,
+): Array<{ guestId: number; seatingTableId: number | null; seatingOrderIndex: number }> {
+  const sorted = [...tableGuests].sort(
+    (a, b) => a.seatingOrderIndex - b.seatingOrderIndex || a.id - b.id,
+  );
+
+  const occupied = new Set<number>();
+  const displaced: typeof sorted = [];
+  for (const g of sorted) {
+    const idx = g.seatingOrderIndex;
+    if (idx >= 0 && idx < capacity && !occupied.has(idx)) occupied.add(idx);
+    else displaced.push(g);
+  }
+
+  const free: number[] = [];
+  for (let i = 0; i < capacity; i++) if (!occupied.has(i)) free.push(i);
+
+  return displaced.map((g, i) =>
+    i < free.length
+      ? { guestId: g.id, seatingTableId: tableId, seatingOrderIndex: free[i] }
+      : { guestId: g.id, seatingTableId: null, seatingOrderIndex: g.seatingOrderIndex },
+  );
+}
+
+/** Šírka jedného miesta pri stole v reálnom svete (cm) — pre mapu sály. */
+const SEAT_WIDTH_CM = 60;
+
+/**
+ * Reálny rozmer stola v cm pre /seating/mapa (bez stoličiek).
+ * Ručne zadané `mapWidth` / `mapHeight` majú prednosť; inak:
+ *  - circle    – obvod ≈ počet miest × 60 cm, min. priemer 80 cm
+ *  - rectangle – dlhá strana = long × 60 cm, krátka = short × 60 cm
+ *                (min. 80 cm, aby aj stôl bez miest na čele mal hĺbku)
+ * Šírka je v smere osi X pri nulovom otočení.
+ */
+export function getTableFootprintCm(table: SeatingTable): {
+  width: number;
+  height: number;
+} {
+  const auto = getAutoTableFootprintCm(table);
+  const width = table.mapWidth ?? auto.width;
+  if (table.shape === "circle") return { width, height: width };
+  return { width, height: table.mapHeight ?? auto.height };
+}
+
+/** Rozmer stola odvodený iba z počtu miest (ignoruje ručné rozmery). */
+export function getAutoTableFootprintCm(table: SeatingTable): {
+  width: number;
+  height: number;
+} {
+  if (table.shape === "rectangle") {
+    const long = Math.max(1, table.seatsLong ?? 1);
+    const short = Math.max(0, table.seatsShort ?? 0);
+    return {
+      width: Math.max(80, long * SEAT_WIDTH_CM),
+      height: Math.max(80, short * SEAT_WIDTH_CM),
+    };
+  }
+  const d = Math.max(80, Math.round((table.capacity * SEAT_WIDTH_CM) / Math.PI));
+  return { width: d, height: d };
 }

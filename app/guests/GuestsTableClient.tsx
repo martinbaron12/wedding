@@ -27,7 +27,7 @@ import GuestsFilterBar, {
 const SortableGuestsTable = dynamic(() => import("./SortableGuestsTable"), {
   ssr: false,
   loading: () => (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-x-auto rounded-xl border border-brand-100 bg-white shadow-sm shadow-brand-500/10">
       <table className="w-full text-sm">
         <tbody>
           <tr>
