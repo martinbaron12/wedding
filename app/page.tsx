@@ -103,7 +103,7 @@ export default async function Home() {
             P &amp; M
           </a>
 
-          {/* Pravá strana: desktop menu + „Hostia" button (iba admin) */}
+          {/* Pravá strana: desktop menu / mobile Playlist + „Hostia" button (iba admin) */}
           <div className="flex items-center gap-3 sm:gap-6">
             <ul className="hidden md:flex items-center gap-6 lg:gap-8 text-sm uppercase tracking-widest text-brand-800">
               {sections.map((s) => (
@@ -117,6 +117,15 @@ export default async function Home() {
                 </li>
               ))}
             </ul>
+
+            {/* Mobile: menu vyššie je skryté, Playlist ponúkneme ako tlačidlo. */}
+            <Link
+              href="/music"
+              className="md:hidden inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-full bg-white/80 border border-brand-200 text-brand-800 text-sm font-medium shadow-sm hover:bg-white active:scale-95 transition-all"
+            >
+              <span aria-hidden="true">🎵</span>
+              <span>Playlist</span>
+            </Link>
 
             {isAdmin && (
               <>
