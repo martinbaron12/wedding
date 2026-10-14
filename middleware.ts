@@ -48,5 +48,6 @@ export const config = {
     "/guests/:path*",
     "/invitations/:path*",
     "/seating/:path*",
+    "/design/:path*",
   ],
 };

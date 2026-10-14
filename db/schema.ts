@@ -276,3 +276,41 @@ export const seatingRoom = pgTable("seating_room", {
 });
 
 export type SeatingRoom = typeof seatingRoom.$inferSelect;
+
+/**
+ * Dizajn stránky nastavený adminom v /design — 5 farieb palety (roly ako
+ * `--palette-1..5` v globals.css) a písmo. Jediný riadok (id = 1); kým
+ * neexistuje, platí predvolený dizajn z globals.css.
+ */
+export const siteTheme = pgTable("site_theme", {
+  id: integer("id").primaryKey(),
+  palette: jsonb("palette").$type<string[]>().notNull(),
+  font: varchar("font", { length: 32 }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type SiteTheme = typeof siteTheme.$inferSelect;
+
+/** Farebné témy, ktoré si admin uložil v /design (aby sa k nim vedel vrátiť). */
+export const savedThemes = pgTable("saved_themes", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 60 }).notNull(),
+  palette: jsonb("palette").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type SavedTheme = typeof savedThemes.$inferSelect;
+
+/**
+ * Vlastné písma z Google Fonts pridané v /design. `cssUrl` je overená
+ * adresa stylesheetu (fonts.googleapis.com/css2?...). V `site_theme.font`
+ * sa na ne odkazuje ako `custom:<id>`.
+ */
+export const customFonts = pgTable("custom_fonts", {
+  id: serial("id").primaryKey(),
+  family: varchar("family", { length: 80 }).notNull().unique(),
+  cssUrl: text("css_url").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type CustomFont = typeof customFonts.$inferSelect;

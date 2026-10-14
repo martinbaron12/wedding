@@ -4,7 +4,7 @@ import { getCurrentRole } from "./lib/auth";
 import Countdown from "./components/Countdown";
 
 export default async function Home() {
-  // Odkazy do admin panelu (Hostia) vidí iba prihlásený admin —
+  // Odkazy do admin panelu vidí iba prihlásený admin —
   // bežní hostia ich nemajú. Admin sa prihlási cez /login.
   const isAdmin = (await getCurrentRole()) === "admin";
 
@@ -67,14 +67,14 @@ export default async function Home() {
             `md:hidden` na desktop kde stačí button v nav-e.
             Nie je sticky (aby nezhromažďoval dva zafixované prvky nad sebou).
             Keď používateľ začne scrollovať, tento banner odíde z viewport-u
-            a sticky nav (ktorá tiež obsahuje „Hostia" button) prevezme jeho úlohu.
+            a sticky nav (ktorá tiež obsahuje „Admin panel" button) prevezme jeho úlohu.
             Solid brand-600 + veľký hit target = jasne viditeľný CTA hneď po
             načítaní mobilnej stránky.
           */}
           <Link
             href="/guests"
             className="md:hidden flex items-center justify-center gap-2 bg-brand-600 text-white text-sm font-semibold px-4 py-3 shadow-sm hover:bg-brand-700 active:bg-brand-800 transition-colors"
-            aria-label="Zoznam hostí (admin)"
+            aria-label="Admin panel"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -85,7 +85,7 @@ export default async function Home() {
             >
               <path d="M10 9a3 3 0 100-6 3 3 0 000 6zM6 8a2 2 0 11-4 0 2 2 0 014 0zM1.49 15.326a.78.78 0 01-.358-.442 3 3 0 014.308-3.517 6.484 6.484 0 00-1.905 3.959c-.023.222-.014.442.025.654a4.97 4.97 0 01-2.07-.654zM16.44 15.98a4.97 4.97 0 002.07-.654.78.78 0 00.357-.442 3 3 0 00-4.308-3.517 6.484 6.484 0 011.907 3.96 2.32 2.32 0 01-.026.654zM18 8a2 2 0 11-4 0 2 2 0 014 0zM5.304 16.19a.844.844 0 01-.277-.71 5 5 0 019.947 0 .843.843 0 01-.277.71A6.975 6.975 0 0110 18a6.974 6.974 0 01-4.696-1.81z" />
             </svg>
-            <span>Zoznam hostí</span>
+            <span>Admin panel</span>
             <span aria-hidden="true" className="text-white/70">
               ›
             </span>
@@ -103,7 +103,7 @@ export default async function Home() {
             P &amp; M
           </a>
 
-          {/* Pravá strana: desktop menu / mobile Playlist + „Hostia" button (iba admin) */}
+          {/* Pravá strana: desktop menu / mobile Playlist + „Admin panel" button (iba admin) */}
           <div className="flex items-center gap-3 sm:gap-6">
             <ul className="hidden md:flex items-center gap-6 lg:gap-8 text-sm uppercase tracking-widest text-brand-800">
               {sections.map((s) => (
@@ -130,7 +130,7 @@ export default async function Home() {
             {isAdmin && (
               <>
                 {/*
-                  Hostia (admin) — iba pre prihláseného admina, na všetkých šírkach.
+                  Admin panel — iba pre prihláseného admina, na všetkých šírkach.
                   Predtým bolo skryté v `hidden md:flex` <ul>, takže na mobile
                   sa dalo dostať iba cez drobný underline link v päte.
                   Solid sky button + user ikona pre jasný CTA aj na malých
@@ -138,7 +138,7 @@ export default async function Home() {
                 */}
                 <Link
                   href="/guests"
-                  aria-label="Zoznam hostí (admin)"
+                  aria-label="Admin panel"
                   className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-full bg-brand-600 text-white text-sm font-medium shadow-sm shadow-brand-500/20 hover:bg-brand-700 hover:shadow-md active:scale-95 transition-all"
                 >
                   <svg
@@ -150,7 +150,7 @@ export default async function Home() {
                   >
                     <path d="M10 9a3 3 0 100-6 3 3 0 000 6zM6 8a2 2 0 11-4 0 2 2 0 014 0zM1.49 15.326a.78.78 0 01-.358-.442 3 3 0 014.308-3.517 6.484 6.484 0 00-1.905 3.959c-.023.222-.014.442.025.654a4.97 4.97 0 01-2.07-.654zM16.44 15.98a4.97 4.97 0 002.07-.654.78.78 0 00.357-.442 3 3 0 00-4.308-3.517 6.484 6.484 0 011.907 3.96 2.32 2.32 0 01-.026.654zM18 8a2 2 0 11-4 0 2 2 0 014 0zM5.304 16.19a.844.844 0 01-.277-.71 5 5 0 019.947 0 .843.843 0 01-.277.71A6.975 6.975 0 0110 18a6.974 6.974 0 01-4.696-1.81z" />
                   </svg>
-                  <span>Hostia</span>
+                  <span>Admin panel</span>
                 </Link>
               </>
             )}

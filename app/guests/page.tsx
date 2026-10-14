@@ -115,6 +115,20 @@ export default async function GuestsPage() {
                 →
               </span>
             </Link>
+
+            <Link
+              href="/design"
+              className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-brand-200 text-brand-700 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-600 hover:text-white hover:border-brand-600 hover:shadow-md transition-all"
+            >
+              <span aria-hidden="true">🎨</span>
+              <span>Dizajn stránky</span>
+              <span
+                className="text-brand-400 group-hover:text-white/80 transition-colors"
+                aria-hidden="true"
+              >
+                →
+              </span>
+            </Link>
           </div>
           <AddGuestButton invitations={invitations} />
         </div>
