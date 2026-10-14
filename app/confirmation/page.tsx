@@ -36,7 +36,7 @@ export default function ConfirmationPage() {
   }
 
   return (
-    <main className={`relative flex-1 flex items-center justify-center px-6 overflow-hidden ${unlocked ? "py-14 sm:py-10" : "py-20"} bg-gradient-to-br from-brand-200 via-brand-100 to-brand-50`}>
+    <main className={`relative flex-1 flex items-center justify-center overflow-hidden ${unlocked ? "px-3 sm:px-6 py-3 sm:py-8" : "px-6 py-20"} bg-gradient-to-br from-brand-200 via-brand-100 to-brand-50`}>
       {/* Rovnaké pozadie ako hero na hlavnej stránke */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="animate-float-slow absolute -top-32 -left-24 w-[28rem] h-[28rem] rounded-full bg-brand-400/50 blur-3xl" />
@@ -50,31 +50,40 @@ export default function ConfirmationPage() {
         />
       </div>
 
-      <Link
-        href="/"
-        className="absolute top-5 left-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/70 backdrop-blur border border-white text-brand-800 text-sm font-medium hover:bg-white transition-colors"
-      >
-        <span aria-hidden="true">←</span> Hlavná stránka
-      </Link>
+      {/* Pri vyplnenom kóde je odkaz v toku stránky (nad formulárom), aby
+          sa celý formulár zmestil na mobil bez prekrývania. */}
+      {!unlocked && (
+        <Link
+          href="/"
+          className="absolute top-5 left-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/70 backdrop-blur border border-white text-brand-800 text-sm font-medium hover:bg-white transition-colors"
+        >
+          <span aria-hidden="true">←</span> Hlavná stránka
+        </Link>
+      )}
 
       <div className={`relative w-full ${unlocked ? "max-w-3xl" : "max-w-md"}`}>
-        <div className={`animate-fade-up text-center ${unlocked ? "mb-6" : "mb-10"}`}>
-          <p className={`uppercase tracking-[0.4em] text-xs text-brand-700 ${unlocked ? "mb-2" : "mb-4"}`}>
-            Potvrdenie účasti
-          </p>
-          <h1
-            className={`font-serif text-brand-950 ${
-              unlocked ? "text-4xl md:text-5xl" : "text-5xl md:text-6xl"
-            }`}
+        {unlocked ? (
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 mb-3 px-3.5 py-1.5 rounded-full bg-white/70 backdrop-blur border border-white text-brand-800 text-sm font-medium hover:bg-white transition-colors"
           >
-            Peťka <span className="italic text-brand-500">&amp;</span> Maťko
-          </h1>
-          <div className={`flex items-center justify-center gap-3 ${unlocked ? "mt-2" : "mt-4"}`}>
-            <span className="h-0.5 w-12 rounded-full bg-gradient-to-r from-transparent to-brand-400" />
-            <span className="text-brand-500 text-lg">✦</span>
-            <span className="h-0.5 w-12 rounded-full bg-gradient-to-l from-transparent to-brand-400" />
+            <span aria-hidden="true">←</span> Hlavná stránka
+          </Link>
+        ) : (
+          <div className="animate-fade-up text-center mb-10">
+            <p className="uppercase tracking-[0.4em] text-xs text-brand-700 mb-4">
+              Potvrdenie účasti
+            </p>
+            <h1 className="font-serif text-5xl md:text-6xl text-brand-950">
+              Peťka <span className="italic text-brand-500">&amp;</span> Maťko
+            </h1>
+            <div className="flex items-center justify-center gap-3 mt-4">
+              <span className="h-0.5 w-12 rounded-full bg-gradient-to-r from-transparent to-brand-400" />
+              <span className="text-brand-500 text-lg">✦</span>
+              <span className="h-0.5 w-12 rounded-full bg-gradient-to-l from-transparent to-brand-400" />
+            </div>
           </div>
-        </div>
+        )}
 
         {!unlocked ? (
           <form

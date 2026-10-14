@@ -155,18 +155,18 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
   const a = answers[active.id] ?? EMPTY_ANSWERS;
   const id = active.id;
   const inputClass =
-    "w-full px-4 py-2.5 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400";
+    "w-full min-w-0 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400";
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="animate-fade-up p-6 sm:p-7 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10 space-y-5"
+      className="animate-fade-up p-4 sm:p-7 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10 space-y-4 sm:space-y-5"
     >
       {/* Výber členov rodiny — pri pozvánke pre jedného človeka nemá zmysel */}
       {members.length > 1 ? (
         <div>
           <p className="text-sm text-slate-500 mb-2">
-            Za koho vypĺňate? Odznačte, za koho nechcete potvrdzovať.
+            Za koho vypĺňate?
           </p>
           <div className="flex flex-wrap gap-2">
             {members.map((m) => {
@@ -214,7 +214,7 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
           </div>
         </div>
       ) : (
-        <p className="font-serif text-2xl text-brand-900 text-center">{active.name}</p>
+        <p className="font-serif text-xl sm:text-2xl text-brand-900 text-center">{active.name}</p>
       )}
 
       {/* Účasť */}
@@ -237,42 +237,43 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
         </div>
       </Field>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
-        <Field label="Alergie a intolerancie">
+      {/* Dva stĺpce aj na mobile — aby sa celý formulár zmestil na obrazovku. */}
+      <div className="grid grid-cols-2 gap-x-3 sm:gap-x-4 gap-y-4 sm:gap-y-5">
+        <Field label="Alergie">
           <MultiSelect
             options={INTOLERANCE_OPTIONS}
             selected={a.intolerances}
             onChange={(next) => updateAnswer(id, "intolerances", next)}
-            placeholder="Žiadne obmedzenia"
+            placeholder="Žiadne"
           />
         </Field>
 
-        <Field label="Iné poznámky k jedlu">
+        <Field label="Iné k jedlu">
           <input
             type="text"
             value={a.dietNote}
             onChange={(e) => updateAnswer(id, "dietNote", e.target.value)}
-            placeholder="Napr. iná alergia, detské menu…"
+            placeholder="Detské menu…"
             className={inputClass}
           />
         </Field>
 
-        <Field label="Pieseň na želanie">
+        <Field label="Pieseň">
           <input
             type="text"
             value={a.song}
             onChange={(e) => updateAnswer(id, "song", e.target.value)}
-            placeholder="napr. ABBA — Dancing Queen"
+            placeholder="ABBA — Dancing Queen"
             className={inputClass}
           />
         </Field>
 
-        <Field label="Poznámka / odkaz">
+        <Field label="Odkaz pre nás">
           <input
             type="text"
             value={a.message}
             onChange={(e) => updateAnswer(id, "message", e.target.value)}
-            placeholder="Priania, poznámky pre nás…"
+            placeholder="Priania…"
             className={inputClass}
           />
         </Field>
@@ -285,7 +286,7 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
       <button
         type="submit"
         disabled={submitting}
-        className="w-full py-3.5 rounded-full bg-brand-600 hover:bg-brand-700 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 disabled:bg-slate-300 disabled:shadow-none disabled:translate-y-0 disabled:cursor-not-allowed text-white uppercase tracking-widest text-sm font-semibold shadow-lg shadow-brand-600/30 transition-all"
+        className="w-full py-3 sm:py-3.5 rounded-full bg-brand-600 hover:bg-brand-700 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 disabled:bg-slate-300 disabled:shadow-none disabled:translate-y-0 disabled:cursor-not-allowed text-white uppercase tracking-widest text-sm font-semibold shadow-lg shadow-brand-600/30 transition-all"
       >
         {submitting ? "Odosielam…" : "Odoslať potvrdenie"}
       </button>
@@ -306,7 +307,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block font-serif text-lg text-brand-800 mb-2">
+      <label className="block font-serif text-base sm:text-lg text-brand-800 mb-1 sm:mb-2">
         {label} {required && <span className="text-brand-400">*</span>}
       </label>
       {children}
@@ -329,7 +330,7 @@ function RadioCard({
 }) {
   return (
     <label
-      className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all text-center ${
+      className={`flex items-center justify-center gap-2 px-3 py-2.5 sm:py-3 rounded-2xl border-2 cursor-pointer transition-all text-center ${
         checked
           ? "border-brand-500 bg-brand-100 shadow-md shadow-brand-500/15 -translate-y-0.5"
           : "border-brand-100 bg-white hover:bg-brand-50 hover:-translate-y-0.5"
@@ -400,7 +401,7 @@ function MultiSelect({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-left text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
+        className="w-full flex items-center justify-between gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl border-2 border-brand-100 bg-white text-left text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
       >
         <span className="flex-1 flex flex-wrap gap-1.5 min-w-0">
           {selectedLabels.length === 0 ? (
@@ -425,7 +426,7 @@ function MultiSelect({
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-2 w-full rounded-xl border border-brand-200 bg-white shadow-lg overflow-hidden">
+        <div className="absolute z-20 mt-2 w-full min-w-56 rounded-xl border border-brand-200 bg-white shadow-lg overflow-hidden">
           <ul className="max-h-64 overflow-auto py-1">
             {options.map((opt) => {
               const checked = selected.includes(opt.id);
