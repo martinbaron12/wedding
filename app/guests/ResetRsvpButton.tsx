@@ -62,7 +62,7 @@ export default function ResetRsvpButton({
         message={
           <>
             Odpovede hosťa <strong className="text-slate-800">{guestName}</strong>{" "}
-            (účasť, jedlo, pieseň, odkaz) sa vymažú a hosť bude znova čakať na
+            (účasť, jedlo, pieseň, odkaz, vlastné otázky) sa vymažú a hosť bude znova čakať na
             odpoveď. Formulár potom môže vyplniť nanovo.
             {error && <span className="block mt-2 text-rose-600">{error}</span>}
           </>

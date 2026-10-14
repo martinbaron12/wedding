@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import { updateGuest, type UpdateGuestInput } from "@/app/actions/guests";
+import { intoleranceLabel } from "@/app/lib/rsvp-form";
 import type { Guest, Invitation } from "@/db/schema";
 
 import InvitationSelect from "./InvitationSelect";
@@ -243,7 +244,7 @@ export default function GuestDetailModal({
               label="Intolerancie"
               value={
                 guest.intolerances.length > 0
-                  ? guest.intolerances.join(", ")
+                  ? guest.intolerances.map(intoleranceLabel).join(", ")
                   : "—"
               }
             />
@@ -261,6 +262,16 @@ export default function GuestDetailModal({
               value={guest.message || "—"}
               multiline
             />
+
+            {/* Odpovede na vlastné otázky z formulára (/editor/potvrdenie) */}
+            {Object.entries(guest.customAnswers ?? {}).map(([id, answer]) => (
+              <ReadOnlyField
+                key={id}
+                label={answer.label}
+                value={Array.isArray(answer.value) ? answer.value.join(", ") : answer.value}
+                multiline
+              />
+            ))}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <ReadOnlyField

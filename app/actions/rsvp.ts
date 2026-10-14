@@ -3,6 +3,8 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
+import { isFieldVisible, type CustomAnswers, type FormField } from "@/app/lib/rsvp-form";
+import { getRsvpForm } from "@/app/lib/rsvp-form-server";
 import { db } from "@/db";
 import {
   guests,
@@ -25,6 +27,8 @@ export type RsvpGuest = {
   dietNote: string;
   song: string;
   message: string;
+  /** Hodnoty vlastných otázok podľa ID otázky. */
+  customAnswers: Record<string, string | string[]>;
   submitted: boolean;
 };
 
@@ -37,6 +41,7 @@ export type RsvpInvitation = {
 export type RsvpResponse = {
   guestId: number;
   attendance: Extract<AttendanceStatus, "yes" | "no">;
+  customAnswers: Record<string, string | string[]>;
   intolerances: string[];
   dietNote: string;
   song: string;
@@ -83,6 +88,9 @@ export async function getRsvpInvitation(code: string): Promise<RsvpInvitation | 
       dietNote: g.dietNote,
       song: g.song,
       message: g.message,
+      customAnswers: Object.fromEntries(
+        Object.entries(g.customAnswers ?? {}).map(([id, a]) => [id, a.value]),
+      ),
       submitted: g.submitted,
     })),
   };
@@ -115,17 +123,38 @@ export async function submitRsvp(code: string, responses: RsvpResponse[]): Promi
     throw new Error("Niektorá osoba nepatrí k tejto pozvánke. Obnovte prosím stránku.");
   }
 
+  // Polia podľa aktuálneho nastavenia formulára (/editor/potvrdenie).
+  const form = await getRsvpForm();
+  const field = (kind: FormField["kind"]) => form.fields.find((f) => f.kind === kind)!;
+
   const clean = responses.map((r) => {
     if (!ATTENDANCE.includes(r.attendance)) throw new Error("Vyberte prosím účasť.");
+    const visible = (f: FormField) => isFieldVisible(f, r.attendance);
+    // Pole, ktoré hosť nevidel, ostane prázdne.
+    const builtin = (kind: FormField["kind"], value: string) => {
+      const f = field(kind);
+      if (!visible(f)) return "";
+      if (f.required && !value) throw new Error(`Vyplňte prosím pole „${f.label}".`);
+      return value;
+    };
+
+    const intolerancesField = field("intolerances");
+    const intolerances =
+      visible(intolerancesField) && Array.isArray(r.intolerances)
+        ? [...new Set(r.intolerances.map(text).filter(Boolean))].slice(0, 20)
+        : [];
+    if (visible(intolerancesField) && intolerancesField.required && intolerances.length === 0) {
+      throw new Error(`Vyplňte prosím pole „${intolerancesField.label}".`);
+    }
+
     return {
       id: r.guestId,
       attendance: r.attendance,
-      intolerances: Array.isArray(r.intolerances)
-        ? [...new Set(r.intolerances.map(text).filter(Boolean))].slice(0, 20)
-        : [],
-      dietNote: text(r.dietNote),
-      song: text(r.song),
-      message: text(r.message),
+      intolerances,
+      dietNote: builtin("dietNote", text(r.dietNote)),
+      song: builtin("song", text(r.song)),
+      message: builtin("message", text(r.message)),
+      customAnswers: cleanCustomAnswers(form.fields.filter((f) => f.kind === "custom" && visible(f)), r.customAnswers),
     };
   });
 
@@ -148,4 +177,34 @@ export async function submitRsvp(code: string, responses: RsvpResponse[]): Promi
 
   revalidatePath("/guests");
   revalidatePath("/invitations");
+}
+
+/** Odpovede na vlastné otázky — iba známe otázky a povolené možnosti. */
+function cleanCustomAnswers(
+  fields: FormField[],
+  raw: Record<string, unknown> | undefined,
+): CustomAnswers {
+  const answers: CustomAnswers = {};
+  const input = raw && typeof raw === "object" ? raw : {};
+  for (const f of fields) {
+    const v = input[f.id];
+    let value: string | string[];
+    switch (f.input) {
+      case "multiselect":
+        value = Array.isArray(v) ? [...new Set(v.filter((x): x is string => f.options.includes(x)))] : [];
+        break;
+      case "select":
+        value = typeof v === "string" && f.options.includes(v) ? v : "";
+        break;
+      case "yesno":
+        value = v === "Áno" || v === "Nie" ? v : "";
+        break;
+      default:
+        value = text(v);
+    }
+    const empty = Array.isArray(value) ? value.length === 0 : !value;
+    if (f.required && empty) throw new Error(`Vyplňte prosím pole „${f.label}".`);
+    if (!empty) answers[f.id] = { label: f.label, value };
+  }
+  return answers;
 }

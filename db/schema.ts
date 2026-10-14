@@ -54,6 +54,11 @@ export const guests = pgTable("guests", {
   dietNote: text("diet_note").notNull().default(""),
   song: text("song").notNull().default(""),
   message: text("message").notNull().default(""),
+  /** Odpovede na vlastné otázky z formulára (app/lib/rsvp-form.ts → CustomAnswers). */
+  customAnswers: jsonb("custom_answers")
+    .$type<Record<string, { label: string; value: string | string[] }>>()
+    .notNull()
+    .default({}),
   submitted: boolean("submitted").notNull().default(false),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   editedAt: timestamp("edited_at", { withTimezone: true }),
@@ -314,3 +319,25 @@ export const customFonts = pgTable("custom_fonts", {
 });
 
 export type CustomFont = typeof customFonts.$inferSelect;
+
+/**
+ * Obsah hlavnej stránky z editora (/editor) — celý zoznam blokov ako JSON
+ * (štruktúra a validácia v app/lib/page-blocks.ts). Jediný riadok
+ * (id = 1); kým neexistuje, zobrazí sa pôvodný obsah stránky.
+ */
+export const mainPage = pgTable("main_page", {
+  id: integer("id").primaryKey(),
+  content: jsonb("content").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Nastavenie formulára na potvrdenie účasti z /editor/potvrdenie (JSON,
+ * štruktúra a validácia v app/lib/rsvp-form.ts). Jediný riadok (id = 1);
+ * kým neexistuje, platí pôvodný formulár.
+ */
+export const rsvpForm = pgTable("rsvp_form", {
+  id: integer("id").primaryKey(),
+  content: jsonb("content").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -180,6 +180,7 @@ export async function resetGuestRsvp(id: number) {
       dietNote: "",
       song: "",
       message: "",
+      customAnswers: {},
       submitted: false,
       submittedAt: null,
       editedAt: new Date(),

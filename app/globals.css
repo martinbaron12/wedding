@@ -28,7 +28,8 @@
   --foreground: #1e293b;
 }
 
-@theme inline {
+/* `static` = všetky premenné (aj nepoužité brand-*) sa vždy vložia do CSS — potrebuje ich editor hlavnej stránky (farebná paleta), kde sa farby skladajú za behu. */
+@theme inline static {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-main), Georgia, serif;

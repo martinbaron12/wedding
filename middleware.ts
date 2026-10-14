@@ -49,5 +49,6 @@ export const config = {
     "/invitations/:path*",
     "/seating/:path*",
     "/design/:path*",
+    "/editor/:path*",
   ],
 };

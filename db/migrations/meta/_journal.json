@@ -120,6 +120,20 @@
       "when": 1791990296716,
       "tag": "0016_saved_themes_custom_fonts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1791991173212,
+      "tag": "0017_main_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791991926415,
+      "tag": "0018_rsvp_form",
+      "breakpoints": true
     }
   ]
 }

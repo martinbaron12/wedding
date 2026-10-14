@@ -36,6 +36,7 @@ export function coupleToGuest(m: SeatingCoupleMember): Guest {
     dietNote: "",
     song: "",
     message: "",
+    customAnswers: {},
     submitted: false,
     submittedAt: null,
     editedAt: null,
