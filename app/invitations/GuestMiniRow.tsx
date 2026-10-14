@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { CATEGORY_META } from "@/app/guests/categories";
+import ResetRsvpButton from "@/app/guests/ResetRsvpButton";
 import type { Guest } from "@/db/schema";
 
 /**
@@ -54,6 +55,7 @@ export default function GuestMiniRow({
           {guest.submitted && (
             <span className="text-emerald-700 flex items-center gap-1">
               ✅ RSVP odoslané
+              <ResetRsvpButton guestId={guest.id} guestName={guest.name} />
             </span>
           )}
           {guest.accommodation === "yes" && (

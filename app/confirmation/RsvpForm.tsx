@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -9,23 +10,17 @@ import {
 } from "react";
 
 import { submitRsvp, type RsvpGuest, type RsvpInvitation } from "@/app/actions/rsvp";
-import type {
-  AccommodationStatus,
-  AttendanceStatus,
-} from "@/db/schema";
+import type { AttendanceStatus } from "@/db/schema";
 
-// V UI je stav "ešte som nekliklo" reprezentovaný ako null –
-// preto rozšírime enum-typy zo schémy o null.
-// V DB je "pending" default pre attendance, ale form to modeluje
-// samostatnou prázdnou hodnotou (kým user nezvolí yes/no/unsure).
-type Attendance = Exclude<AttendanceStatus, "pending"> | null;
-type Accommodation = AccommodationStatus | null;
+// V UI je stav "ešte som nekliklo" reprezentovaný ako null.
+// Hosť volí iba yes/no — "pending" aj "unsure" z DB sa vo formulári
+// zobrazia ako nevyplnené.
+type Attendance = Extract<AttendanceStatus, "yes" | "no"> | null;
 
 type MemberAnswers = {
   attendance: Attendance;
   intolerances: string[];
   dietNote: string;
-  accommodation: Accommodation;
   song: string;
   message: string;
 };
@@ -45,7 +40,6 @@ const EMPTY_ANSWERS: MemberAnswers = {
   attendance: null,
   intolerances: [],
   dietNote: "",
-  accommodation: null,
   song: "",
   message: "",
 };
@@ -53,10 +47,9 @@ const EMPTY_ANSWERS: MemberAnswers = {
 /** Doterajšie odpovede hosťa z DB → stav formulára (na úpravu). */
 function answersFromGuest(g: RsvpGuest): MemberAnswers {
   return {
-    attendance: g.attendance === "pending" ? null : g.attendance,
+    attendance: g.attendance === "yes" || g.attendance === "no" ? g.attendance : null,
     intolerances: g.intolerances,
     dietNote: g.dietNote,
-    accommodation: g.accommodation,
     song: g.song,
     message: g.message,
   };
@@ -68,6 +61,9 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
   const [selectedMembers, setSelectedMembers] = useState<number[]>(() =>
     members.map((m) => m.id),
   );
+  // Aby sa celý formulár zmestil na obrazovku, zobrazuje sa vždy iba
+  // jeden človek — medzi vybranými sa prepína záložkami.
+  const [activeId, setActiveId] = useState<number>(() => members[0].id);
   const [answers, setAnswers] = useState<Record<number, MemberAnswers>>(() =>
     Object.fromEntries(members.map((m) => [m.id, answersFromGuest(m)])),
   );
@@ -76,15 +72,24 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   function toggleMember(id: number) {
-    setSelectedMembers((prev) => {
-      if (prev.includes(id)) {
-        // Aspoň za jedného človeka sa vypĺňať musí.
-        return prev.length > 1 ? prev.filter((m) => m !== id) : prev;
-      }
+    if (selectedMembers.includes(id)) {
+      // Aspoň za jedného človeka sa vypĺňať musí.
+      if (selectedMembers.length === 1) return;
+      const rest = selectedMembers.filter((m) => m !== id);
+      setSelectedMembers(rest);
+      if (activeId === id) setActiveId(rest[0]);
+    } else {
       // zabezpečíme, že existuje záznam odpovedí pre nového člena
       setAnswers((a) => (a[id] ? a : { ...a, [id]: { ...EMPTY_ANSWERS } }));
-      return [...prev, id];
-    });
+      setSelectedMembers([...selectedMembers, id]);
+      setActiveId(id);
+    }
+  }
+
+  /** Klik na meno: vybraného zobrazí, nevybraného pridá a zobrazí. */
+  function openMember(id: number) {
+    if (selectedMembers.includes(id)) setActiveId(id);
+    else toggleMember(id);
   }
 
   function updateAnswer<K extends keyof MemberAnswers>(
@@ -104,13 +109,19 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitError(null);
-    setSubmitting(true);
 
+    const missing = selectedMembers.find((id) => !answers[id]?.attendance);
+    if (missing != null) {
+      setActiveId(missing);
+      setSubmitError("Vyberte prosím účasť pre každú osobu.");
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const responses = selectedMembers.map((id) => {
         const a = answers[id] ?? EMPTY_ANSWERS;
-        if (!a.attendance) throw new Error("Vyberte prosím účasť pre každú osobu.");
-        return { guestId: id, ...a, attendance: a.attendance };
+        return { guestId: id, ...a, attendance: a.attendance! };
       });
       await submitRsvp(invitation.inviteCode, responses);
       setSubmitted(true);
@@ -123,10 +134,6 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
     }
   }
 
-  const canSubmit =
-    selectedMembers.length > 0 &&
-    selectedMembers.every((id) => answers[id]?.attendance !== null);
-
   if (submitted) {
     return (
       <div className="animate-fade-up p-10 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10 text-center">
@@ -134,192 +141,142 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
         <p className="text-slate-700">
           Vaše odpovede sme zaznamenali. Tešíme sa na Vás!
         </p>
+        <Link
+          href="/"
+          className="mt-8 inline-flex items-center gap-1.5 px-8 py-3.5 rounded-full bg-brand-600 hover:bg-brand-700 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 text-white uppercase tracking-widest text-sm font-semibold shadow-lg shadow-brand-600/30 transition-all"
+        >
+          <span aria-hidden="true">←</span> Hlavná stránka
+        </Link>
       </div>
     );
   }
 
+  const active = members.find((m) => m.id === activeId) ?? members[0];
+  const a = answers[active.id] ?? EMPTY_ANSWERS;
+  const id = active.id;
+  const inputClass =
+    "w-full px-4 py-2.5 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400";
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-8">
+    <form
+      onSubmit={handleSubmit}
+      className="animate-fade-up p-6 sm:p-7 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10 space-y-5"
+    >
       {/* Výber členov rodiny — pri pozvánke pre jedného človeka nemá zmysel */}
-      {members.length > 1 && (
-        <section className="animate-fade-up p-8 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10">
-          <h2 className="font-serif text-3xl text-brand-800 mb-1">
-            Za koho vypĺňate?
-          </h2>
-          <p className="text-sm text-slate-500 mb-4">
-            Označte všetkých, za ktorých chcete potvrdiť účasť (aspoň jedného). Pre každého sa
-            zobrazí samostatný formulár.
+      {members.length > 1 ? (
+        <div>
+          <p className="text-sm text-slate-500 mb-2">
+            Za koho vypĺňate? Odznačte, za koho nechcete potvrdzovať.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="flex flex-wrap gap-2">
             {members.map((m) => {
               const checked = selectedMembers.includes(m.id);
+              const isActive = checked && m.id === active.id;
               const isLast = checked && selectedMembers.length === 1;
+              const done = checked && answers[m.id]?.attendance != null;
               return (
-                <label
+                <div
                   key={m.id}
-                  title={isLast ? "Vypĺňať treba aspoň za jedného človeka" : undefined}
-                  className={`flex items-center gap-3 p-3 rounded-2xl border-2 transition-colors ${
-                    isLast ? "cursor-not-allowed" : "cursor-pointer"
-                  } ${
-                    checked
+                  className={`flex items-center gap-2 pl-3 pr-4 py-1.5 rounded-full border-2 transition-colors ${
+                    isActive
                       ? "border-brand-500 bg-brand-100"
-                      : "border-brand-100 bg-white hover:bg-brand-50"
+                      : checked
+                        ? "border-brand-200 bg-white hover:bg-brand-50"
+                        : "border-slate-200 bg-white/60 hover:bg-brand-50"
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={checked}
                     disabled={isLast}
+                    title={isLast ? "Vypĺňať treba aspoň za jedného človeka" : undefined}
                     onChange={() => toggleMember(m.id)}
-                    className="w-5 h-5 accent-brand-500"
+                    aria-label={`Vypĺňať za ${m.name}`}
+                    className="w-4 h-4 accent-brand-500 disabled:cursor-not-allowed"
                   />
-                  <span
-                    className={
-                      checked
+                  <button
+                    type="button"
+                    onClick={() => openMember(m.id)}
+                    className={`text-sm ${
+                      isActive
                         ? "text-brand-800 font-medium"
-                        : "text-slate-700"
-                    }
+                        : checked
+                          ? "text-slate-700"
+                          : "text-slate-400 line-through"
+                    }`}
                   >
                     {m.name}
-                  </span>
-                  {m.submitted && (
-                    <span className="ml-auto text-xs text-emerald-700">✓ už potvrdené</span>
-                  )}
-                </label>
+                  </button>
+                  {done && <span className="text-xs text-emerald-600">✓</span>}
+                </div>
               );
             })}
           </div>
-        </section>
+        </div>
+      ) : (
+        <p className="font-serif text-2xl text-brand-900 text-center">{active.name}</p>
       )}
 
-      {/* Formulár pre každého vybraného člena */}
-      {selectedMembers.map((id) => {
-        const member = members.find((m) => m.id === id);
-        if (!member) return null;
-        const a = answers[id] ?? EMPTY_ANSWERS;
+      {/* Účasť */}
+      <Field label={members.length > 1 ? `Účasť — ${active.name}` : "Účasť"} required>
+        <div className="grid grid-cols-2 gap-3">
+          <RadioCard
+            name={`attendance-${id}`}
+            checked={a.attendance === "yes"}
+            onChange={() => updateAnswer(id, "attendance", "yes")}
+            label="Áno, prídem"
+            emoji="🥂"
+          />
+          <RadioCard
+            name={`attendance-${id}`}
+            checked={a.attendance === "no"}
+            onChange={() => updateAnswer(id, "attendance", "no")}
+            label="Nemôžem prísť"
+            emoji="💌"
+          />
+        </div>
+      </Field>
 
-        return (
-          <section
-            key={id}
-            className="animate-fade-up p-8 rounded-3xl bg-white/85 backdrop-blur border border-white shadow-lg shadow-brand-500/10 space-y-8"
-          >
-            <div className="flex items-center gap-3 pb-3 border-b-2 border-brand-100">
-              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-md shadow-brand-500/30 flex items-center justify-center font-serif text-xl">
-                {member.name.charAt(0).toUpperCase()}
-              </span>
-              <h3 className="font-serif text-3xl text-brand-900">
-                {member.name}
-              </h3>
-            </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+        <Field label="Alergie a intolerancie">
+          <MultiSelect
+            options={INTOLERANCE_OPTIONS}
+            selected={a.intolerances}
+            onChange={(next) => updateAnswer(id, "intolerances", next)}
+            placeholder="Žiadne obmedzenia"
+          />
+        </Field>
 
-            {/* Účasť */}
-            <Field label="Účasť" required>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <RadioCard
-                  name={`attendance-${id}`}
-                  checked={a.attendance === "yes"}
-                  onChange={() => updateAnswer(id, "attendance", "yes")}
-                  label="Áno, prídem"
-                  emoji="🥂"
-                />
-                <RadioCard
-                  name={`attendance-${id}`}
-                  checked={a.attendance === "no"}
-                  onChange={() => updateAnswer(id, "attendance", "no")}
-                  label="Nemôžem prísť"
-                  emoji="💌"
-                />
-                <RadioCard
-                  name={`attendance-${id}`}
-                  checked={a.attendance === "unsure"}
-                  onChange={() => updateAnswer(id, "attendance", "unsure")}
-                  label="Ešte neviem"
-                  emoji="🤔"
-                />
-              </div>
-            </Field>
+        <Field label="Iné poznámky k jedlu">
+          <input
+            type="text"
+            value={a.dietNote}
+            onChange={(e) => updateAnswer(id, "dietNote", e.target.value)}
+            placeholder="Napr. iná alergia, detské menu…"
+            className={inputClass}
+          />
+        </Field>
 
-            {/* Intolerancie */}
-            <Field
-              label="Alergie a intolerancie"
-              hint="Vyberte zo zoznamu — môžete označiť viac možností."
-            >
-              <MultiSelect
-                options={INTOLERANCE_OPTIONS}
-                selected={a.intolerances}
-                onChange={(next) => updateAnswer(id, "intolerances", next)}
-                placeholder="Žiadne obmedzenia"
-              />
-            </Field>
+        <Field label="Pieseň na želanie">
+          <input
+            type="text"
+            value={a.song}
+            onChange={(e) => updateAnswer(id, "song", e.target.value)}
+            placeholder="napr. ABBA — Dancing Queen"
+            className={inputClass}
+          />
+        </Field>
 
-            {/* Ďalšie poznámky k jedlu */}
-            <Field
-              label="Iné poznámky k jedlu"
-              hint="Napr. konkrétna alergia, ktorá nie je v zozname, detské menu…"
-            >
-              <textarea
-                value={a.dietNote}
-                onChange={(e) => updateAnswer(id, "dietNote", e.target.value)}
-                rows={2}
-                placeholder="Nechajte prázdne, ak nič ďalšie"
-                className="w-full px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 resize-none"
-              />
-            </Field>
-
-            {/* Ubytovanie */}
-            <Field label="Záujem o ubytovanie">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <RadioCard
-                  name={`accommodation-${id}`}
-                  checked={a.accommodation === "yes"}
-                  onChange={() => updateAnswer(id, "accommodation", "yes")}
-                  label="Áno, prosím"
-                  emoji="🛏️"
-                />
-                <RadioCard
-                  name={`accommodation-${id}`}
-                  checked={a.accommodation === "no"}
-                  onChange={() => updateAnswer(id, "accommodation", "no")}
-                  label="Nie, ďakujem"
-                  emoji="🏡"
-                />
-                <RadioCard
-                  name={`accommodation-${id}`}
-                  checked={a.accommodation === "unsure"}
-                  onChange={() => updateAnswer(id, "accommodation", "unsure")}
-                  label="Ešte neviem"
-                  emoji="🤔"
-                />
-              </div>
-            </Field>
-
-            {/* Pieseň */}
-            <Field
-              label="Pieseň na želanie"
-              hint="Ktorá pesnička ho/ju dostane na parket?"
-            >
-              <input
-                type="text"
-                value={a.song}
-                onChange={(e) => updateAnswer(id, "song", e.target.value)}
-                placeholder="napr. ABBA — Dancing Queen"
-                className="w-full px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
-              />
-            </Field>
-
-            {/* Poznámka */}
-            <Field label="Poznámka / odkaz" hint="Nepovinné ❀">
-              <textarea
-                value={a.message}
-                onChange={(e) => updateAnswer(id, "message", e.target.value)}
-                rows={3}
-                placeholder="Priania, poznámky pre nás…"
-                className="w-full px-4 py-3 rounded-2xl border-2 border-brand-100 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400 resize-none"
-              />
-            </Field>
-          </section>
-        );
-      })}
+        <Field label="Poznámka / odkaz">
+          <input
+            type="text"
+            value={a.message}
+            onChange={(e) => updateAnswer(id, "message", e.target.value)}
+            placeholder="Priania, poznámky pre nás…"
+            className={inputClass}
+          />
+        </Field>
+      </div>
 
       {submitError && (
         <p className="text-center text-sm text-rose-600">{submitError}</p>
@@ -327,8 +284,8 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
 
       <button
         type="submit"
-        disabled={!canSubmit || submitting}
-        className="w-full py-4 rounded-full bg-brand-600 hover:bg-brand-700 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 disabled:bg-slate-300 disabled:shadow-none disabled:translate-y-0 disabled:cursor-not-allowed text-white uppercase tracking-widest text-sm font-semibold shadow-lg shadow-brand-600/30 transition-all"
+        disabled={submitting}
+        className="w-full py-3.5 rounded-full bg-brand-600 hover:bg-brand-700 hover:-translate-y-0.5 hover:shadow-xl active:scale-95 disabled:bg-slate-300 disabled:shadow-none disabled:translate-y-0 disabled:cursor-not-allowed text-white uppercase tracking-widest text-sm font-semibold shadow-lg shadow-brand-600/30 transition-all"
       >
         {submitting ? "Odosielam…" : "Odoslať potvrdenie"}
       </button>
@@ -340,25 +297,18 @@ export default function RsvpForm({ invitation }: { invitation: RsvpInvitation })
 
 function Field({
   label,
-  hint,
   required,
   children,
 }: {
   label: string;
-  hint?: string;
   required?: boolean;
   children: ReactNode;
 }) {
   return (
     <div>
-      <label className="block font-serif text-xl text-brand-800 mb-1">
+      <label className="block font-serif text-lg text-brand-800 mb-2">
         {label} {required && <span className="text-brand-400">*</span>}
       </label>
-      {hint ? (
-        <p className="text-sm text-slate-500 mb-3">{hint}</p>
-      ) : (
-        <div className="mb-3" />
-      )}
       {children}
     </div>
   );
@@ -379,7 +329,7 @@ function RadioCard({
 }) {
   return (
     <label
-      className={`flex flex-col items-center justify-center gap-1 p-4 rounded-2xl border-2 cursor-pointer transition-all text-center ${
+      className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all text-center ${
         checked
           ? "border-brand-500 bg-brand-100 shadow-md shadow-brand-500/15 -translate-y-0.5"
           : "border-brand-100 bg-white hover:bg-brand-50 hover:-translate-y-0.5"
@@ -392,7 +342,7 @@ function RadioCard({
         onChange={onChange}
         className="sr-only"
       />
-      <span className="text-2xl">{emoji}</span>
+      <span className="text-xl">{emoji}</span>
       <span
         className={`text-sm ${checked ? "text-brand-800 font-medium" : "text-slate-600"}`}
       >

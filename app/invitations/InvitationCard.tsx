@@ -25,6 +25,36 @@ import InlineText from "./InlineText";
  *  2) scrolluje sa do stredu viewportu
  *  3) na ~2.5s zvýrazní ring okolo seba (potom sa efekt jemne stratí)
  */
+type CardStatus = "notSent" | "sent" | "allYes" | "allNo" | "mixed";
+
+/**
+ * Farby karty: biela = nedoručená, oranžová = doručená (čaká sa na
+ * odpovede), zelená = všetci prídu, červená = nikto nepríde,
+ * žltá = niekto áno, niekto nie.
+ */
+const CARD_TONES: Record<CardStatus, { card: string; footer: string }> = {
+  notSent: {
+    card: "bg-white border-brand-100",
+    footer: "border-slate-100 bg-brand-50/60",
+  },
+  sent: {
+    card: "bg-orange-50 border-orange-200",
+    footer: "border-orange-100 bg-orange-100/50",
+  },
+  allYes: {
+    card: "bg-emerald-50 border-emerald-200",
+    footer: "border-emerald-100 bg-emerald-100/50",
+  },
+  allNo: {
+    card: "bg-rose-50 border-rose-200",
+    footer: "border-rose-100 bg-rose-100/50",
+  },
+  mixed: {
+    card: "bg-yellow-50 border-yellow-200",
+    footer: "border-yellow-100 bg-yellow-100/60",
+  },
+};
+
 export default function InvitationCard({
   invitation,
   allInvitationCodes,
@@ -130,6 +160,20 @@ export default function InvitationCard({
 
   const hasGuests = guestsCount > 0;
 
+  // Farba karty podľa stavu pozvánky. Nedoručená je vždy biela; pri
+  // doručenej rozhodujú odpovede, až keď odpovedali všetci áno/nie.
+  const allAnswered = hasGuests && attending + declined === guestsCount;
+  const status: CardStatus = !sent
+    ? "notSent"
+    : !allAnswered
+      ? "sent"
+      : attending === guestsCount
+        ? "allYes"
+        : declined === guestsCount
+          ? "allNo"
+          : "mixed";
+  const tone = CARD_TONES[status];
+
   return (
     <li
       ref={cardRef}
@@ -138,11 +182,7 @@ export default function InvitationCard({
           ? // Deep-link fokus preváži cez farbu — chceme jasné vizuálne
             // označenie „toto je karta, ktorú si hľadal".
             "bg-white border-brand-400 ring-4 ring-brand-200 shadow-md"
-          : sent
-            ? // Doručená = jemne svetlozelený tint na celej karte, aby admin
-              // pri scrollovaní ihneď rozoznal, ktoré pozvánky sú vybavené.
-              "bg-emerald-50/60 border-emerald-200"
-            : "bg-white border-brand-100"
+          : tone.card
       }`}
     >
       {/* Hlavička karty */}
@@ -256,13 +296,10 @@ export default function InvitationCard({
         </div>
       </div>
 
-      {/* Panel akcií (expand + delete). Podfarbenie zladíme s hlavnou
-          kartou — na doručených pozvánkach ostane jemne zelené, inak sivé. */}
+      {/* Panel akcií (expand + delete). Podfarbenie zladíme s hlavnou kartou. */}
       <div
         className={`flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-t ${
-          sent && !highlightRing
-            ? "border-emerald-100 bg-emerald-100/40"
-            : "border-slate-100 bg-brand-50/60"
+          highlightRing ? CARD_TONES.notSent.footer : tone.footer
         }`}
       >
         <button

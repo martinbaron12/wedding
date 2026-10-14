@@ -18,6 +18,7 @@ import type { Guest, GuestCategory, Invitation } from "@/db/schema";
 import { CATEGORY_META, CATEGORY_ORDER, UNCATEGORIZED_META } from "./categories";
 import ConfirmDialog from "./ConfirmDialog";
 import GuestDetailModal from "./GuestDetailModal";
+import ResetRsvpButton from "./ResetRsvpButton";
 
 /**
  * Kompaktný sortable riadok tabuľky hostí.
@@ -320,11 +321,14 @@ export default function GuestRow({
           </div>
         </td>
 
-        {/* Odoslané (RSVP) — iba read-only */}
+        {/* Odoslané (RSVP) — read-only, admin ho môže resetovať */}
         <td className="px-2 py-2 text-center">
           {guest.submitted ? (
-            <span className="inline-block px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-xs font-medium">
-              ✓ áno
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-xs font-medium">
+                ✓ áno
+              </span>
+              <ResetRsvpButton guestId={guest.id} guestName={guest.name} />
             </span>
           ) : (
             <span className="text-xs text-slate-400">nie</span>

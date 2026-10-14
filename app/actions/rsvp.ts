@@ -7,7 +7,6 @@ import { db } from "@/db";
 import {
   guests,
   invitations,
-  type AccommodationStatus,
   type AttendanceStatus,
 } from "@/db/schema";
 
@@ -22,7 +21,6 @@ export type RsvpGuest = {
   id: number;
   name: string;
   attendance: AttendanceStatus;
-  accommodation: AccommodationStatus | null;
   intolerances: string[];
   dietNote: string;
   song: string;
@@ -38,16 +36,14 @@ export type RsvpInvitation = {
 
 export type RsvpResponse = {
   guestId: number;
-  attendance: Exclude<AttendanceStatus, "pending">;
-  accommodation: AccommodationStatus | null;
+  attendance: Extract<AttendanceStatus, "yes" | "no">;
   intolerances: string[];
   dietNote: string;
   song: string;
   message: string;
 };
 
-const ATTENDANCE: readonly string[] = ["yes", "no", "unsure"];
-const ACCOMMODATION: readonly string[] = ["yes", "no", "unsure"];
+const ATTENDANCE: readonly string[] = ["yes", "no"];
 const TEXT_LIMIT = 1000;
 
 /** Pozvánka podľa kódu (bez ohľadu na veľkosť písmen a medzery okolo). */
@@ -83,7 +79,6 @@ export async function getRsvpInvitation(code: string): Promise<RsvpInvitation | 
       id: g.id,
       name: g.name,
       attendance: g.attendance,
-      accommodation: g.accommodation,
       intolerances: g.intolerances,
       dietNote: g.dietNote,
       song: g.song,
@@ -122,13 +117,9 @@ export async function submitRsvp(code: string, responses: RsvpResponse[]): Promi
 
   const clean = responses.map((r) => {
     if (!ATTENDANCE.includes(r.attendance)) throw new Error("Vyberte prosím účasť.");
-    if (r.accommodation != null && !ACCOMMODATION.includes(r.accommodation)) {
-      throw new Error("Neplatná odpoveď k ubytovaniu.");
-    }
     return {
       id: r.guestId,
       attendance: r.attendance,
-      accommodation: r.accommodation,
       intolerances: Array.isArray(r.intolerances)
         ? [...new Set(r.intolerances.map(text).filter(Boolean))].slice(0, 20)
         : [],

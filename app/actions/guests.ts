@@ -3,6 +3,7 @@
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
+import { requireAdmin } from "@/app/lib/auth";
 import { db } from "@/db";
 import {
   guests,
@@ -162,6 +163,31 @@ export async function updateGuestIsChild(id: number, isChild: boolean) {
 export async function deleteGuest(id: number) {
   await db.delete(guests).where(eq(guests.id, id));
   revalidatePath("/guests");
+}
+
+/**
+ * Admin reset RSVP: vymaže odpovede hosťa a vráti ho do stavu „čaká na
+ * odpoveď", aby mohol formulár na /confirmation vyplniť nanovo.
+ */
+export async function resetGuestRsvp(id: number) {
+  await requireAdmin();
+  await db
+    .update(guests)
+    .set({
+      attendance: "pending",
+      accommodation: null,
+      intolerances: [],
+      dietNote: "",
+      song: "",
+      message: "",
+      submitted: false,
+      submittedAt: null,
+      editedAt: new Date(),
+    })
+    .where(eq(guests.id, id));
+
+  revalidatePath("/guests");
+  revalidatePath("/invitations");
 }
 
 export type CreateGuestInput = {
