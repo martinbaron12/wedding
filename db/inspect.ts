@@ -1,10 +1,12 @@
 import { config } from "dotenv";
 import { neon } from "@neondatabase/serverless";
 
+import { databaseUrl } from "./url";
+
 config({ path: ".env.local" });
 config({ path: ".env" });
 
-const sql = neon(process.env.DATABASE_URL!);
+const sql = neon(databaseUrl());
 
 async function main() {
   console.log("\n=== typy stĺpcov v guests ===");

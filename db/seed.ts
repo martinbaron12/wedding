@@ -3,11 +3,12 @@ import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 
 import { guests, type NewGuest } from "./schema";
+import { databaseUrl } from "./url";
 
 config({ path: ".env.local" });
 config({ path: ".env" });
 
-const sql = neon(process.env.DATABASE_URL!);
+const sql = neon(databaseUrl());
 const db = drizzle(sql);
 
 const NAMES = [

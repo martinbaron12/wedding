@@ -1,6 +1,8 @@
 import { config } from "dotenv";
 import { defineConfig } from "drizzle-kit";
 
+import { databaseUrl } from "./db/url";
+
 // Next.js používa .env.local pre lokálne secrets – načítaj ho ako prvý,
 // s fallbackom na .env
 config({ path: ".env.local" });
@@ -11,7 +13,7 @@ export default defineConfig({
   out: "./db/migrations",
   dialect: "postgresql",
   dbCredentials: {
-    url: process.env.DATABASE_URL!,
+    url: databaseUrl(),
   },
   strict: true,
   verbose: true,
