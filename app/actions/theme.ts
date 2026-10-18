@@ -7,7 +7,7 @@ import { requireAdmin } from "@/app/lib/auth";
 import { customFontId, isPalette, parseTheme, type ThemeSettings } from "@/app/lib/theme";
 import { THEME_TAG } from "@/app/lib/theme-server";
 import { db } from "@/db";
-import { customFonts, savedThemes, siteTheme } from "@/db/schema";
+import { customFonts, savedThemes, siteTheme, DEFAULT_WEDDING_ID } from "@/db/schema";
 
 function invalidateTheme() {
   updateTag(THEME_TAG);
@@ -28,9 +28,9 @@ export async function saveTheme(input: ThemeSettings): Promise<void> {
 
   await db
     .insert(siteTheme)
-    .values({ id: 1, ...theme, updatedAt: new Date() })
+    .values({ weddingId: DEFAULT_WEDDING_ID, ...theme, updatedAt: new Date() })
     .onConflictDoUpdate({
-      target: siteTheme.id,
+      target: siteTheme.weddingId,
       set: { ...theme, updatedAt: new Date() },
     });
 
@@ -40,7 +40,7 @@ export async function saveTheme(input: ThemeSettings): Promise<void> {
 /** Vráti stránku na predvolený dizajn z globals.css. */
 export async function resetTheme(): Promise<void> {
   await requireAdmin();
-  await db.delete(siteTheme).where(eq(siteTheme.id, 1));
+  await db.delete(siteTheme).where(eq(siteTheme.weddingId, DEFAULT_WEDDING_ID));
   invalidateTheme();
 }
 
@@ -105,7 +105,7 @@ export async function addCustomFont(family: string) {
   const [row] = await db
     .insert(customFonts)
     .values({ family: clean, cssUrl })
-    .onConflictDoNothing({ target: customFonts.family })
+    .onConflictDoNothing({ target: [customFonts.weddingId, customFonts.family] })
     .returning();
   if (!row) throw new Error(`Písmo „${clean}" už je pridané.`);
 
@@ -116,7 +116,7 @@ export async function addCustomFont(family: string) {
 
 export async function deleteCustomFont(id: number): Promise<void> {
   await requireAdmin();
-  const [current] = await db.select({ font: siteTheme.font }).from(siteTheme).where(eq(siteTheme.id, 1));
+  const [current] = await db.select({ font: siteTheme.font }).from(siteTheme).where(eq(siteTheme.weddingId, DEFAULT_WEDDING_ID));
   if (current && customFontId(current.font) === id) {
     throw new Error("Toto písmo stránka práve používa. Najprv ulož iné písmo.");
   }

@@ -7,7 +7,7 @@ import { requireAdmin } from "@/app/lib/auth";
 import { sanitizePage, type PageContent } from "@/app/lib/page-blocks";
 import { PAGE_TAG } from "@/app/lib/page-server";
 import { db } from "@/db";
-import { mainPage } from "@/db/schema";
+import { mainPage, DEFAULT_WEDDING_ID } from "@/db/schema";
 
 function invalidatePage() {
   updateTag(PAGE_TAG);
@@ -24,14 +24,14 @@ export async function savePage(content: PageContent): Promise<void> {
 
   await db
     .insert(mainPage)
-    .values({ id: 1, content: clean, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: mainPage.id, set: { content: clean, updatedAt: new Date() } });
+    .values({ weddingId: DEFAULT_WEDDING_ID, content: clean, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: mainPage.weddingId, set: { content: clean, updatedAt: new Date() } });
   invalidatePage();
 }
 
 /** Vráti hlavnú stránku na pôvodný obsah. */
 export async function resetPage(): Promise<void> {
   await requireAdmin();
-  await db.delete(mainPage).where(eq(mainPage.id, 1));
+  await db.delete(mainPage).where(eq(mainPage.weddingId, DEFAULT_WEDDING_ID));
   invalidatePage();
 }

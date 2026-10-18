@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 
 import { db } from "@/db";
-import { mainPage } from "@/db/schema";
+import { mainPage, DEFAULT_WEDDING_ID } from "@/db/schema";
 
 import { defaultPage, sanitizePage, type PageContent } from "./page-blocks";
 
@@ -11,7 +11,7 @@ export const PAGE_TAG = "main-page";
 /** Uložený obsah z DB (cachovaný, invaliduje sa v app/actions/main-page.ts). */
 const getSavedContent = unstable_cache(
   async (): Promise<unknown> => {
-    const [row] = await db.select().from(mainPage).where(eq(mainPage.id, 1));
+    const [row] = await db.select().from(mainPage).where(eq(mainPage.weddingId, DEFAULT_WEDDING_ID));
     return row?.content ?? null;
   },
   [PAGE_TAG],

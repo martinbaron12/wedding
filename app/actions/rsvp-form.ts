@@ -7,7 +7,7 @@ import { requireAdmin } from "@/app/lib/auth";
 import { sanitizeForm, type RsvpFormContent } from "@/app/lib/rsvp-form";
 import { RSVP_FORM_TAG } from "@/app/lib/rsvp-form-server";
 import { db } from "@/db";
-import { rsvpForm } from "@/db/schema";
+import { rsvpForm, DEFAULT_WEDDING_ID } from "@/db/schema";
 
 function invalidateForm() {
   updateTag(RSVP_FORM_TAG);
@@ -24,14 +24,14 @@ export async function saveRsvpForm(content: RsvpFormContent): Promise<void> {
 
   await db
     .insert(rsvpForm)
-    .values({ id: 1, content: clean, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: rsvpForm.id, set: { content: clean, updatedAt: new Date() } });
+    .values({ weddingId: DEFAULT_WEDDING_ID, content: clean, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: rsvpForm.weddingId, set: { content: clean, updatedAt: new Date() } });
   invalidateForm();
 }
 
 /** Vráti formulár na pôvodné nastavenie. */
 export async function resetRsvpForm(): Promise<void> {
   await requireAdmin();
-  await db.delete(rsvpForm).where(eq(rsvpForm.id, 1));
+  await db.delete(rsvpForm).where(eq(rsvpForm.weddingId, DEFAULT_WEDDING_ID));
   invalidateForm();
 }

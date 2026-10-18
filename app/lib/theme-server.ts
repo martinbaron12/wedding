@@ -2,7 +2,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 
 import { db } from "@/db";
-import { customFonts, savedThemes, siteTheme } from "@/db/schema";
+import { customFonts, savedThemes, siteTheme, DEFAULT_WEDDING_ID } from "@/db/schema";
 
 import {
   DEFAULT_THEME,
@@ -24,7 +24,7 @@ export const THEME_TAG = "site-theme";
 export const getTheme = unstable_cache(
   async (): Promise<ThemeSettings> => {
     try {
-      const [row] = await db.select().from(siteTheme).where(eq(siteTheme.id, 1));
+      const [row] = await db.select().from(siteTheme).where(eq(siteTheme.weddingId, DEFAULT_WEDDING_ID));
       return parseTheme(row) ?? DEFAULT_THEME;
     } catch (err) {
       console.error("Načítanie dizajnu zlyhalo", err);

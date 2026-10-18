@@ -134,6 +134,20 @@
       "when": 1791991926415,
       "tag": "0018_rsvp_form",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792310922568,
+      "tag": "0019_weddings",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792310961360,
+      "tag": "0020_singletons_per_wedding",
+      "breakpoints": true
     }
   ]
 }

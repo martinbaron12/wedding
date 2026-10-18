@@ -10,8 +10,36 @@ import {
   integer,
   real,
   uniqueIndex,
+  primaryKey,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+
+/**
+ * Svadby (tenanti). Každý riadok v ostatných tabuľkách patrí práve jednej
+ * svadbe cez `wedding_id`. Svadba s id = 1 je pôvodná (Peťka & Maťko) —
+ * vkladá ju migrácia a zatiaľ je to predvolená hodnota `wedding_id`, kým
+ * appka nevie zistiť svadbu z adresy (krok 2).
+ */
+export const weddings = pgTable("weddings", {
+  id: serial("id").primaryKey(),
+  /** Časť adresy (subdoména / cesta), napr. `peta-mato`. */
+  slug: varchar("slug", { length: 63 }).notNull().unique(),
+  name: varchar("name", { length: 255 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Wedding = typeof weddings.$inferSelect;
+export type NewWedding = typeof weddings.$inferInsert;
+
+/** Zatiaľ jediná svadba, s ktorou appka pracuje (do kroku 2). */
+export const DEFAULT_WEDDING_ID = 1;
+
+/** Stĺpec `wedding_id` — zmazaním svadby sa zmažú aj všetky jej dáta. */
+const weddingId = () =>
+  integer("wedding_id")
+    .notNull()
+    .default(DEFAULT_WEDDING_ID)
+    .references((): AnyPgColumn => weddings.id, { onDelete: "cascade" });
 
 /**
  * Postgres enums — dávajú DB-level validáciu (nie len TS)
@@ -46,6 +74,7 @@ export const guestCategoryEnum = pgEnum("guest_category", [
  */
 export const guests = pgTable("guests", {
   id: serial("id").primaryKey(),
+  weddingId: weddingId(),
   invitationId: varchar("invitation_id", { length: 32 }).notNull(),
   name: varchar("name", { length: 255 }).notNull(),
   attendance: attendanceStatusEnum("attendance").notNull().default("pending"),
@@ -103,18 +132,23 @@ export const guests = pgTable("guests", {
 /**
  * Pozvánky (jeden riadok = jedna rodina / jeden inviteCode).
  */
-export const invitations = pgTable("invitations", {
-  id: serial("id").primaryKey(),
-  inviteCode: varchar("invite_code", { length: 32 }).notNull().unique(),
-  name: varchar("name", { length: 255 }).notNull(),
-  /**
-   * Admin flag: či sme fyzicky doručili pozvánku rodine / skupine.
-   * Prirodzene patrí sem (nie na hosťa) — jedna pozvánka = jedno doručenie,
-   * bez ohľadu na to, koľko ľudí je na nej podpísaných.
-   * Nesúvisí s `guests.submitted`, ktoré nastavuje sám hosť pri RSVP.
-   */
-  invitationSent: boolean("invitation_sent").notNull().default(false),
-});
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: serial("id").primaryKey(),
+    weddingId: weddingId(),
+    inviteCode: varchar("invite_code", { length: 32 }).notNull(),
+    name: varchar("name", { length: 255 }).notNull(),
+    /**
+     * Admin flag: či sme fyzicky doručili pozvánku rodine / skupine.
+     * Prirodzene patrí sem (nie na hosťa) — jedna pozvánka = jedno doručenie,
+     * bez ohľadu na to, koľko ľudí je na nej podpísaných.
+     * Nesúvisí s `guests.submitted`, ktoré nastavuje sám hosť pri RSVP.
+     */
+    invitationSent: boolean("invitation_sent").notNull().default(false),
+  },
+  (t) => [uniqueIndex("invitations_wedding_code_uniq").on(t.weddingId, t.inviteCode)],
+);
 
 /**
  * TypeScript typy odvodené z enum-ov — importuj ich v UI/API,
@@ -152,6 +186,7 @@ export const songStatusEnum = pgEnum("song_status", [
  */
 export const songs = pgTable("songs", {
   id: serial("id").primaryKey(),
+  weddingId: weddingId(),
   title: varchar("title", { length: 255 }).notNull(),
   artist: varchar("artist", { length: 255 }).notNull().default(""),
   /** Kto pesničku pridal — voľné meno / prezývka, len na zobrazenie. */
@@ -175,6 +210,7 @@ export const songVotes = pgTable(
   "song_votes",
   {
     id: serial("id").primaryKey(),
+    weddingId: weddingId(),
     songId: integer("song_id")
       .notNull()
       .references(() => songs.id, { onDelete: "cascade" }),
@@ -219,6 +255,7 @@ export const seatingTableShapeEnum = pgEnum("seating_table_shape", [
  */
 export const seatingTables = pgTable("seating_tables", {
   id: serial("id").primaryKey(),
+  weddingId: weddingId(),
   name: varchar("name", { length: 100 }).notNull(),
   capacity: integer("capacity").notNull().default(8),
   shape: seatingTableShapeEnum("shape").notNull().default("circle"),
@@ -252,31 +289,38 @@ export type NewSeatingTable = typeof seatingTables.$inferInsert;
  * nemajú pozvánku, RSVP ani sa nerátajú do počtov hostí. Slúžia iba na
  * to, aby sa dali v /seating posadiť k stolu ako ktokoľvek iný.
  *
- * Jeden riadok na rolu (PK = rola); oba riadky vkladá migrácia.
+ * Jeden riadok na rolu v rámci svadby (PK = svadba + rola); oba riadky
+ * vkladá migrácia.
  * `seatingTableId` / `seatingOrderIndex` majú rovnaký význam ako
  * pri hosťoch (NULL = pool „Nezasadení").
  */
 export const coupleRoleEnum = pgEnum("couple_role", ["bride", "groom"]);
 
-export const seatingCouple = pgTable("seating_couple", {
-  role: coupleRoleEnum("role").primaryKey(),
-  name: varchar("name", { length: 100 }).notNull(),
-  seatingTableId: integer("seating_table_id").references(
-    () => seatingTables.id,
-    { onDelete: "set null" },
-  ),
-  seatingOrderIndex: integer("seating_order_index").notNull().default(0),
-});
+export const seatingCouple = pgTable(
+  "seating_couple",
+  {
+    role: coupleRoleEnum("role").notNull(),
+    weddingId: weddingId(),
+    name: varchar("name", { length: 100 }).notNull(),
+    seatingTableId: integer("seating_table_id").references(
+      () => seatingTables.id,
+      { onDelete: "set null" },
+    ),
+    seatingOrderIndex: integer("seating_order_index").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.weddingId, t.role] })],
+);
 
 export type CoupleRole = (typeof coupleRoleEnum.enumValues)[number];
 export type SeatingCoupleMember = typeof seatingCouple.$inferSelect;
 
 /**
  * Pôdorys sály pre /seating/mapa — mnohouholník v cm (body po obvode).
- * Jediný riadok (id = 1), vkladá ho migrácia s defaultným obdĺžnikom.
+ * Jeden riadok na svadbu, pre pôvodnú svadbu ho vložila migrácia
+ * s defaultným obdĺžnikom.
  */
 export const seatingRoom = pgTable("seating_room", {
-  id: integer("id").primaryKey(),
+  weddingId: weddingId().primaryKey(),
   points: jsonb("points").$type<[number, number][]>().notNull(),
 });
 
@@ -284,11 +328,11 @@ export type SeatingRoom = typeof seatingRoom.$inferSelect;
 
 /**
  * Dizajn stránky nastavený adminom v /design — 5 farieb palety (roly ako
- * `--palette-1..5` v globals.css) a písmo. Jediný riadok (id = 1); kým
+ * `--palette-1..5` v globals.css) a písmo. Jeden riadok na svadbu; kým
  * neexistuje, platí predvolený dizajn z globals.css.
  */
 export const siteTheme = pgTable("site_theme", {
-  id: integer("id").primaryKey(),
+  weddingId: weddingId().primaryKey(),
   palette: jsonb("palette").$type<string[]>().notNull(),
   font: varchar("font", { length: 32 }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -299,6 +343,7 @@ export type SiteTheme = typeof siteTheme.$inferSelect;
 /** Farebné témy, ktoré si admin uložil v /design (aby sa k nim vedel vrátiť). */
 export const savedThemes = pgTable("saved_themes", {
   id: serial("id").primaryKey(),
+  weddingId: weddingId(),
   name: varchar("name", { length: 60 }).notNull(),
   palette: jsonb("palette").$type<string[]>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -311,33 +356,38 @@ export type SavedTheme = typeof savedThemes.$inferSelect;
  * adresa stylesheetu (fonts.googleapis.com/css2?...). V `site_theme.font`
  * sa na ne odkazuje ako `custom:<id>`.
  */
-export const customFonts = pgTable("custom_fonts", {
-  id: serial("id").primaryKey(),
-  family: varchar("family", { length: 80 }).notNull().unique(),
-  cssUrl: text("css_url").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const customFonts = pgTable(
+  "custom_fonts",
+  {
+    id: serial("id").primaryKey(),
+    weddingId: weddingId(),
+    family: varchar("family", { length: 80 }).notNull(),
+    cssUrl: text("css_url").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("custom_fonts_wedding_family_uniq").on(t.weddingId, t.family)],
+);
 
 export type CustomFont = typeof customFonts.$inferSelect;
 
 /**
  * Obsah hlavnej stránky z editora (/editor) — celý zoznam blokov ako JSON
- * (štruktúra a validácia v app/lib/page-blocks.ts). Jediný riadok
- * (id = 1); kým neexistuje, zobrazí sa pôvodný obsah stránky.
+ * (štruktúra a validácia v app/lib/page-blocks.ts). Jeden riadok
+ * na svadbu; kým neexistuje, zobrazí sa pôvodný obsah stránky.
  */
 export const mainPage = pgTable("main_page", {
-  id: integer("id").primaryKey(),
+  weddingId: weddingId().primaryKey(),
   content: jsonb("content").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**
  * Nastavenie formulára na potvrdenie účasti z /editor/potvrdenie (JSON,
- * štruktúra a validácia v app/lib/rsvp-form.ts). Jediný riadok (id = 1);
+ * štruktúra a validácia v app/lib/rsvp-form.ts). Jeden riadok na svadbu;
  * kým neexistuje, platí pôvodný formulár.
  */
 export const rsvpForm = pgTable("rsvp_form", {
-  id: integer("id").primaryKey(),
+  weddingId: weddingId().primaryKey(),
   content: jsonb("content").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -5,7 +5,7 @@ import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import { getPage } from "@/app/lib/page-server";
 import { db } from "@/db";
-import { mainPage } from "@/db/schema";
+import { mainPage, DEFAULT_WEDDING_ID } from "@/db/schema";
 
 import PageEditor from "./PageEditor";
 
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function EditorPage() {
   const [page, saved] = await Promise.all([
     getPage(),
-    db.select({ id: mainPage.id }).from(mainPage).where(eq(mainPage.id, 1)),
+    db.select({ weddingId: mainPage.weddingId }).from(mainPage).where(eq(mainPage.weddingId, DEFAULT_WEDDING_ID)),
   ]);
 
   return (

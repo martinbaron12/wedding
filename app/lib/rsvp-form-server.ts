@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 
 import { db } from "@/db";
-import { rsvpForm } from "@/db/schema";
+import { rsvpForm, DEFAULT_WEDDING_ID } from "@/db/schema";
 
 import { defaultForm, sanitizeForm, type RsvpFormContent } from "./rsvp-form";
 
@@ -11,7 +11,7 @@ export const RSVP_FORM_TAG = "rsvp-form";
 /** Uložené nastavenie z DB (cachované, invaliduje sa v app/actions/rsvp-form.ts). */
 const getSavedForm = unstable_cache(
   async (): Promise<unknown> => {
-    const [row] = await db.select().from(rsvpForm).where(eq(rsvpForm.id, 1));
+    const [row] = await db.select().from(rsvpForm).where(eq(rsvpForm.weddingId, DEFAULT_WEDDING_ID));
     return row?.content ?? null;
   },
   [RSVP_FORM_TAG],

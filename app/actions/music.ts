@@ -48,6 +48,7 @@ export async function getSongs(voterId: string | null): Promise<SongWithVotes[]>
   const rows = await db
     .select({
       id: songs.id,
+      weddingId: songs.weddingId,
       title: songs.title,
       artist: songs.artist,
       addedBy: songs.addedBy,

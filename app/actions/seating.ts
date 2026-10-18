@@ -9,6 +9,7 @@ import {
   seatingCouple,
   seatingRoom,
   seatingTables,
+  DEFAULT_WEDDING_ID,
   type Guest,
   type SeatingCoupleMember,
   type SeatingTable,
@@ -391,7 +392,7 @@ export async function getSeatingMapData(): Promise<{
       .select()
       .from(seatingTables)
       .orderBy(asc(seatingTables.orderIndex), asc(seatingTables.id)),
-    db.select().from(seatingRoom).where(eq(seatingRoom.id, 1)),
+    db.select().from(seatingRoom).where(eq(seatingRoom.weddingId, DEFAULT_WEDDING_ID)),
   ]);
   return { tables, room: room?.points ?? DEFAULT_ROOM };
 }
@@ -472,7 +473,7 @@ export async function saveSeatingRoom(
   );
   await db
     .insert(seatingRoom)
-    .values({ id: 1, points: clean })
-    .onConflictDoUpdate({ target: seatingRoom.id, set: { points: clean } });
+    .values({ weddingId: DEFAULT_WEDDING_ID, points: clean })
+    .onConflictDoUpdate({ target: seatingRoom.weddingId, set: { points: clean } });
   revalidatePath("/seating/mapa");
 }

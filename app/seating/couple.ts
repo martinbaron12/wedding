@@ -28,6 +28,7 @@ export function coupleIdFromRole(role: CoupleRole): number {
 export function coupleToGuest(m: SeatingCoupleMember): Guest {
   return {
     id: COUPLE_IDS[m.role],
+    weddingId: m.weddingId,
     invitationId: "",
     name: m.name,
     attendance: "yes",
