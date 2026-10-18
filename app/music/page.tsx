@@ -2,15 +2,19 @@ import Link from "next/link";
 
 import { getSongs } from "@/app/actions/music";
 import { getCurrentRole } from "@/app/lib/auth";
+import { getWedding } from "@/app/lib/wedding";
 import PageBackdrop from "@/app/components/PageBackdrop";
 
 import MusicClient from "./MusicClient";
 
-export const metadata = {
-  title: "Playlist · Peťka & Maťko",
-  description:
-    "Verejný svadobný playlist — pridaj svoju obľúbenú pesničku a hlasuj za tie, ktoré chceš počuť.",
-};
+export async function generateMetadata() {
+  const wedding = await getWedding();
+  return {
+    title: wedding ? `Playlist · ${wedding.name}` : "Playlist",
+    description:
+      "Verejný svadobný playlist — pridaj svoju obľúbenú pesničku a hlasuj za tie, ktoré chceš počuť.",
+  };
+}
 
 // Vždy chceme fresh dáta (počty lajkov, statusy) — bez cache.
 export const dynamic = "force-dynamic";

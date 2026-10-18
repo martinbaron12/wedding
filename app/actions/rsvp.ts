@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { isFieldVisible, type CustomAnswers, type FormField } from "@/app/lib/rsvp-form";
 import { getRsvpForm } from "@/app/lib/rsvp-form-server";
+import { requireWedding } from "@/app/lib/wedding";
 import { db } from "@/db";
 import {
   guests,
@@ -51,14 +52,23 @@ export type RsvpResponse = {
 const ATTENDANCE: readonly string[] = ["yes", "no"];
 const TEXT_LIMIT = 1000;
 
-/** Pozvánka podľa kódu (bez ohľadu na veľkosť písmen a medzery okolo). */
+/**
+ * Pozvánka podľa kódu (bez ohľadu na veľkosť písmen a medzery okolo)
+ * v svadbe aktuálnej domény — kód inej svadby sem nepasuje.
+ */
 async function findInvitation(code: string) {
   const normalized = code.trim().toUpperCase();
   if (!normalized) return null;
+  const { id: weddingId } = await requireWedding();
   const [inv] = await db
     .select()
     .from(invitations)
-    .where(sql`upper(${invitations.inviteCode}) = ${normalized}`)
+    .where(
+      and(
+        eq(invitations.weddingId, weddingId),
+        sql`upper(${invitations.inviteCode}) = ${normalized}`,
+      ),
+    )
     .limit(1);
   return inv ?? null;
 }
@@ -74,7 +84,7 @@ export async function getRsvpInvitation(code: string): Promise<RsvpInvitation | 
   const rows = await db
     .select()
     .from(guests)
-    .where(eq(guests.invitationId, inv.inviteCode))
+    .where(and(eq(guests.weddingId, inv.weddingId), eq(guests.invitationId, inv.inviteCode)))
     .orderBy(asc(guests.orderIndex), asc(guests.id));
 
   return {
@@ -118,13 +128,19 @@ export async function submitRsvp(code: string, responses: RsvpResponse[]): Promi
   const allowed = await db
     .select({ id: guests.id })
     .from(guests)
-    .where(and(eq(guests.invitationId, inv.inviteCode), inArray(guests.id, ids)));
+    .where(
+      and(
+        eq(guests.weddingId, inv.weddingId),
+        eq(guests.invitationId, inv.inviteCode),
+        inArray(guests.id, ids),
+      ),
+    );
   if (allowed.length !== ids.length) {
     throw new Error("Niektorá osoba nepatrí k tejto pozvánke. Obnovte prosím stránku.");
   }
 
   // Polia podľa aktuálneho nastavenia formulára (/editor/potvrdenie).
-  const form = await getRsvpForm();
+  const form = await getRsvpForm(inv.weddingId);
   const field = (kind: FormField["kind"]) => form.fields.find((f) => f.kind === kind)!;
 
   const clean = responses.map((r) => {
@@ -171,7 +187,13 @@ export async function submitRsvp(code: string, responses: RsvpResponse[]): Promi
           submittedAt: sql`coalesce(${guests.submittedAt}, ${now.toISOString()}::timestamptz)`,
           editedAt: now,
         })
-        .where(and(eq(guests.id, id), eq(guests.invitationId, inv.inviteCode))),
+        .where(
+          and(
+            eq(guests.weddingId, inv.weddingId),
+            eq(guests.id, id),
+            eq(guests.invitationId, inv.inviteCode),
+          ),
+        ),
     ),
   );
 

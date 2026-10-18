@@ -1,15 +1,15 @@
 "use server";
 
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
+import { requireAdmin } from "@/app/lib/auth";
 import { db } from "@/db";
 import {
   guests,
   seatingCouple,
   seatingRoom,
   seatingTables,
-  DEFAULT_WEDDING_ID,
   type Guest,
   type SeatingCoupleMember,
   type SeatingTable,
@@ -69,6 +69,20 @@ function clampInt(n: number, min: number, max: number): number {
 }
 
 /**
+ * Overí, že všetky (nenullové) stoly patria svadbe — inak by sa hosť
+ * dal posadiť k stolu cudzej svadby (FK to sama nestráži).
+ */
+async function assertOwnTables(weddingId: number, tableIds: (number | null)[]) {
+  const ids = [...new Set(tableIds.filter((id): id is number => id != null))];
+  if (ids.length === 0) return;
+  const rows = await db
+    .select({ id: seatingTables.id })
+    .from(seatingTables)
+    .where(and(eq(seatingTables.weddingId, weddingId), inArray(seatingTables.id, ids)));
+  if (rows.length !== ids.length) throw new Error("Stôl neexistuje.");
+}
+
+/**
  * Zjednotený payload pre /seating stránku:
  *  - všetky stoly zoradené podľa `orderIndex`
  *  - všetci hostia zoradení podľa `seatingOrderIndex` (poradie
@@ -83,16 +97,23 @@ export async function getSeatingData(): Promise<{
   guests: Guest[];
   couple: SeatingCoupleMember[];
 }> {
+  const weddingId = await requireAdmin();
   const [tables, guestRows, couple] = await Promise.all([
     db
       .select()
       .from(seatingTables)
+      .where(eq(seatingTables.weddingId, weddingId))
       .orderBy(asc(seatingTables.orderIndex), asc(seatingTables.id)),
     db
       .select()
       .from(guests)
+      .where(eq(guests.weddingId, weddingId))
       .orderBy(asc(guests.seatingOrderIndex), asc(guests.id)),
-    db.select().from(seatingCouple).orderBy(asc(seatingCouple.role)),
+    db
+      .select()
+      .from(seatingCouple)
+      .where(eq(seatingCouple.weddingId, weddingId))
+      .orderBy(asc(seatingCouple.role)),
   ]);
   return { tables, guests: guestRows, couple };
 }
@@ -111,6 +132,7 @@ export async function createSeatingTable(input: {
   seatsLong?: number | null;
   seatsShort?: number | null;
 }): Promise<SeatingTable> {
+  const weddingId = await requireAdmin();
   const name = input.name.trim().slice(0, 100);
   if (!name) throw new Error("Názov stola je povinný.");
 
@@ -120,11 +142,13 @@ export async function createSeatingTable(input: {
     .select({
       maxOrder: sql<number>`COALESCE(MAX(${seatingTables.orderIndex}), -1)`,
     })
-    .from(seatingTables);
+    .from(seatingTables)
+    .where(eq(seatingTables.weddingId, weddingId));
 
   const [inserted] = await db
     .insert(seatingTables)
     .values({
+      weddingId,
       name,
       capacity: shaped.capacity,
       shape: shaped.shape,
@@ -159,6 +183,7 @@ export async function updateSeatingTable(
     seatsShort?: number | null;
   },
 ): Promise<SeatingTable> {
+  const weddingId = await requireAdmin();
   const values: Partial<{
     name: string;
     shape: SeatingTableShape;
@@ -189,7 +214,7 @@ export async function updateSeatingTable(
         seatsShort: seatingTables.seatsShort,
       })
       .from(seatingTables)
-      .where(eq(seatingTables.id, id));
+      .where(and(eq(seatingTables.weddingId, weddingId), eq(seatingTables.id, id)));
 
     if (!current) throw new Error("Stôl neexistuje.");
 
@@ -215,8 +240,9 @@ export async function updateSeatingTable(
   const [updated] = await db
     .update(seatingTables)
     .set(values)
-    .where(eq(seatingTables.id, id))
+    .where(and(eq(seatingTables.weddingId, weddingId), eq(seatingTables.id, id)))
     .returning();
+  if (!updated) throw new Error("Stôl neexistuje.");
 
   // Ak sa zmenšila kapacita, hostia s `seatingOrderIndex >= nová kapacita`
   // sedia na mieste, ktoré už neexistuje. Najprv ich presadíme na voľné
@@ -227,14 +253,14 @@ export async function updateSeatingTable(
       db
         .select({ id: guests.id, seatingOrderIndex: guests.seatingOrderIndex })
         .from(guests)
-        .where(eq(guests.seatingTableId, id)),
+        .where(and(eq(guests.weddingId, weddingId), eq(guests.seatingTableId, id))),
       db
         .select({
           role: seatingCouple.role,
           seatingOrderIndex: seatingCouple.seatingOrderIndex,
         })
         .from(seatingCouple)
-        .where(eq(seatingCouple.seatingTableId, id)),
+        .where(and(eq(seatingCouple.weddingId, weddingId), eq(seatingCouple.seatingTableId, id))),
     ]);
     const occupants = [
       ...tableGuests,
@@ -257,7 +283,10 @@ export async function updateSeatingTable(
  * k tomuto stolu automaticky vrátia do poolu „Nezasadení".
  */
 export async function deleteSeatingTable(id: number): Promise<void> {
-  await db.delete(seatingTables).where(eq(seatingTables.id, id));
+  const weddingId = await requireAdmin();
+  await db
+    .delete(seatingTables)
+    .where(and(eq(seatingTables.weddingId, weddingId), eq(seatingTables.id, id)));
   revalidatePath("/seating");
 }
 
@@ -274,10 +303,12 @@ export async function assignGuestToTable(
   guestId: number,
   tableId: number | null,
 ): Promise<void> {
+  const weddingId = await requireAdmin();
+  await assertOwnTables(weddingId, [tableId]);
   await db
     .update(guests)
     .set({ seatingTableId: tableId, editedAt: new Date() })
-    .where(eq(guests.id, guestId));
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.id, guestId)));
 
   revalidatePath("/seating");
   // Zmena zasadania sa dotýka aj /guests (v riadku môžeme neskôr zobraziť
@@ -303,7 +334,9 @@ export async function reorderSeating(
     seatingOrderIndex: number;
   }>,
 ): Promise<void> {
+  const weddingId = await requireAdmin();
   if (allUpdates.length === 0) return;
+  await assertOwnTables(weddingId, allUpdates.map((u) => u.seatingTableId));
 
   // Ženích / nevesta (záporné ID, viď app/seating/couple.ts) idú do
   // vlastnej tabuľky — sú najviac dvaja, stačia samostatné UPDATE-y.
@@ -319,7 +352,7 @@ export async function reorderSeating(
           seatingTableId: u.seatingTableId,
           seatingOrderIndex: u.seatingOrderIndex,
         })
-        .where(eq(seatingCouple.role, role));
+        .where(and(eq(seatingCouple.weddingId, weddingId), eq(seatingCouple.role, role)));
     }),
   );
 
@@ -351,7 +384,7 @@ export async function reorderSeating(
       seatingOrderIndex: sql`CASE ${orderCases} ELSE ${guests.seatingOrderIndex} END`,
       editedAt: new Date(),
     })
-    .where(inArray(guests.id, ids));
+    .where(and(eq(guests.weddingId, weddingId), inArray(guests.id, ids)));
 
   revalidatePath("/seating");
   revalidatePath("/guests");
@@ -363,6 +396,7 @@ export async function reorderSeating(
  * — na Neon HTTP driveri nemáme transakcie.
  */
 export async function reorderSeatingTables(orderedIds: number[]): Promise<void> {
+  const weddingId = await requireAdmin();
   if (orderedIds.length === 0) return;
 
   const cases = sql.join(
@@ -375,7 +409,7 @@ export async function reorderSeatingTables(orderedIds: number[]): Promise<void> 
     .set({
       orderIndex: sql`CASE ${cases} ELSE ${seatingTables.orderIndex} END`,
     })
-    .where(inArray(seatingTables.id, orderedIds));
+    .where(and(eq(seatingTables.weddingId, weddingId), inArray(seatingTables.id, orderedIds)));
 
   revalidatePath("/seating");
 }
@@ -387,12 +421,14 @@ export async function getSeatingMapData(): Promise<{
   tables: SeatingTable[];
   room: [number, number][];
 }> {
+  const weddingId = await requireAdmin();
   const [tables, [room]] = await Promise.all([
     db
       .select()
       .from(seatingTables)
+      .where(eq(seatingTables.weddingId, weddingId))
       .orderBy(asc(seatingTables.orderIndex), asc(seatingTables.id)),
-    db.select().from(seatingRoom).where(eq(seatingRoom.weddingId, DEFAULT_WEDDING_ID)),
+    db.select().from(seatingRoom).where(eq(seatingRoom.weddingId, weddingId)),
   ]);
   return { tables, room: room?.points ?? DEFAULT_ROOM };
 }
@@ -420,6 +456,7 @@ export async function updateSeatingTableMap(
   id: number,
   placement: { mapX: number; mapY: number; mapRotation: number },
 ): Promise<void> {
+  const weddingId = await requireAdmin();
   const rotation = Number.isFinite(placement.mapRotation)
     ? ((placement.mapRotation % 360) + 360) % 360
     : 0;
@@ -430,7 +467,7 @@ export async function updateSeatingTableMap(
       mapY: mapCoord(placement.mapY),
       mapRotation: Math.round(rotation * 10) / 10,
     })
-    .where(eq(seatingTables.id, id));
+    .where(and(eq(seatingTables.weddingId, weddingId), eq(seatingTables.id, id)));
   revalidatePath("/seating/mapa");
 }
 
@@ -452,10 +489,11 @@ export async function updateSeatingTableSize(
   id: number,
   size: { mapWidth: number | null; mapHeight: number | null },
 ): Promise<void> {
+  const weddingId = await requireAdmin();
   await db
     .update(seatingTables)
     .set({ mapWidth: tableSize(size.mapWidth), mapHeight: tableSize(size.mapHeight) })
-    .where(eq(seatingTables.id, id));
+    .where(and(eq(seatingTables.weddingId, weddingId), eq(seatingTables.id, id)));
   revalidatePath("/seating/mapa");
 }
 
@@ -465,6 +503,7 @@ export async function updateSeatingTableSize(
 export async function saveSeatingRoom(
   points: [number, number][],
 ): Promise<void> {
+  const weddingId = await requireAdmin();
   if (!Array.isArray(points) || points.length < 3 || points.length > 100) {
     throw new Error("Miestnosť musí mať 3 až 100 rohov.");
   }
@@ -473,7 +512,7 @@ export async function saveSeatingRoom(
   );
   await db
     .insert(seatingRoom)
-    .values({ weddingId: DEFAULT_WEDDING_ID, points: clean })
+    .values({ weddingId, points: clean })
     .onConflictDoUpdate({ target: seatingRoom.weddingId, set: { points: clean } });
   revalidatePath("/seating/mapa");
 }

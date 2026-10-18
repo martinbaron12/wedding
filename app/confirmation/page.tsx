@@ -1,9 +1,11 @@
 import { getRsvpForm } from "@/app/lib/rsvp-form-server";
+import { requireWedding } from "@/app/lib/wedding";
 
 import ConfirmationFlow from "./ConfirmationFlow";
 
 export default async function ConfirmationPage() {
   // Texty a polia formulára sú nastaviteľné v /editor/potvrdenie.
-  const form = await getRsvpForm();
+  const wedding = await requireWedding();
+  const form = await getRsvpForm(wedding.id);
   return <ConfirmationFlow form={form} />;
 }

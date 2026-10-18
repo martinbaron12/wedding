@@ -8,8 +8,9 @@ import {
   Playfair_Display,
 } from "next/font/google";
 
-import { customFontId, themeCss } from "./lib/theme";
+import { DEFAULT_THEME, customFontId, themeCss } from "./lib/theme";
 import { getCustomFonts, getTheme } from "./lib/theme-server";
+import { getWedding } from "./lib/wedding";
 import "./globals.css";
 
 /**
@@ -52,15 +53,22 @@ const fontVariables = [playfair, cormorant, lora, ebGaramond, montserrat, nunito
   .map((f) => f.variable)
   .join(" ");
 
-export const metadata: Metadata = {
-  title: "Peťka & Maťko — Naša svadba",
-  description: "Svadobná stránka — všetky informácie na jednom mieste.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const wedding = await getWedding();
+  return {
+    title: wedding ? `${wedding.name} — Naša svadba` : "Svadobná stránka",
+    description: "Svadobná stránka — všetky informácie na jednom mieste.",
+  };
+}
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Dizajn nastavený adminom (farby + písmo) prepíše predvolené
   // :root premenné z globals.css.
-  const [theme, customFonts] = await Promise.all([getTheme(), getCustomFonts()]);
+  // Neznáma svadba (404) → predvolený dizajn.
+  const wedding = await getWedding();
+  const [theme, customFonts] = wedding
+    ? await Promise.all([getTheme(wedding.id), getCustomFonts(wedding.id)])
+    : [DEFAULT_THEME, []];
   // Vlastné písmo z Google Fonts treba načítať stylesheetom.
   const activeCustomFont = customFonts.find((f) => f.id === customFontId(theme.font));
 

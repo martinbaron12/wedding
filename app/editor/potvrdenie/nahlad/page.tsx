@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/app/lib/auth";
 import { getRsvpForm } from "@/app/lib/rsvp-form-server";
 
 import FormPreview from "./FormPreview";
@@ -6,5 +7,6 @@ export const dynamic = "force-dynamic";
 
 /** Náhľad formulára v iframe editora (/editor/potvrdenie). */
 export default async function FormPreviewPage() {
-  return <FormPreview initialForm={await getRsvpForm()} />;
+  const weddingId = await requireAdmin();
+  return <FormPreview initialForm={await getRsvpForm(weddingId)} />;
 }

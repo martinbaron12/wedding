@@ -1,6 +1,6 @@
 "use server";
 
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/app/lib/auth";
@@ -18,9 +18,11 @@ import {
  * (drag & drop v admin tabuľke), pri rovnakom orderIndex podľa `id`.
  */
 export async function getGuests(): Promise<Guest[]> {
+  const weddingId = await requireAdmin();
   return db
     .select()
     .from(guests)
+    .where(eq(guests.weddingId, weddingId))
     .orderBy(asc(guests.orderIndex), asc(guests.id));
 }
 
@@ -52,6 +54,7 @@ export type UpdateGuestInput = {
  * `setInvitationSent()` v app/actions/invitations.ts.
  */
 export async function updateGuest(id: number, input: UpdateGuestInput) {
+  const weddingId = await requireAdmin();
   const [updated] = await db
     .update(guests)
     .set({
@@ -69,7 +72,7 @@ export async function updateGuest(id: number, input: UpdateGuestInput) {
       isChild: input.isChild,
       editedAt: new Date(),
     })
-    .where(eq(guests.id, id))
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)))
     .returning();
 
   revalidatePath("/guests");
@@ -87,6 +90,7 @@ export async function updateGuest(id: number, input: UpdateGuestInput) {
  * a zároveň rýchly.
  */
 export async function reorderGuests(orderedIds: number[]) {
+  const weddingId = await requireAdmin();
   if (orderedIds.length === 0) return;
 
   const cases = sql.join(
@@ -101,7 +105,7 @@ export async function reorderGuests(orderedIds: number[]) {
     .set({
       orderIndex: sql`CASE ${cases} ELSE ${guests.orderIndex} END`,
     })
-    .where(inArray(guests.id, orderedIds));
+    .where(and(eq(guests.weddingId, weddingId), inArray(guests.id, orderedIds)));
 
   revalidatePath("/guests");
 }
@@ -113,10 +117,11 @@ export async function updateGuestCategory(
   id: number,
   category: GuestCategory | null,
 ) {
+  const weddingId = await requireAdmin();
   await db
     .update(guests)
     .set({ category, editedAt: new Date() })
-    .where(eq(guests.id, id));
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)));
 
   revalidatePath("/guests");
 }
@@ -125,10 +130,11 @@ export async function updateGuestCategory(
  * Rýchly single-field update mena — inline edit v riadku.
  */
 export async function updateGuestName(id: number, name: string) {
+  const weddingId = await requireAdmin();
   await db
     .update(guests)
     .set({ name, editedAt: new Date() })
-    .where(eq(guests.id, id));
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)));
 
   revalidatePath("/guests");
 }
@@ -137,10 +143,11 @@ export async function updateGuestName(id: number, name: string) {
  * Rýchly single-field update invitationId — inline edit v riadku.
  */
 export async function updateGuestInvitationId(id: number, invitationId: string) {
+  const weddingId = await requireAdmin();
   await db
     .update(guests)
     .set({ invitationId, editedAt: new Date() })
-    .where(eq(guests.id, id));
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)));
 
   revalidatePath("/guests");
 }
@@ -149,10 +156,11 @@ export async function updateGuestInvitationId(id: number, invitationId: string) 
  * Rýchly single-field toggle admin flagu „dieťa" — používaný priamo z riadku.
  */
 export async function updateGuestIsChild(id: number, isChild: boolean) {
+  const weddingId = await requireAdmin();
   await db
     .update(guests)
     .set({ isChild, editedAt: new Date() })
-    .where(eq(guests.id, id));
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)));
 
   revalidatePath("/guests");
 }
@@ -161,7 +169,8 @@ export async function updateGuestIsChild(id: number, isChild: boolean) {
  * Vymaže hosťa z DB (permanentne — nie soft delete).
  */
 export async function deleteGuest(id: number) {
-  await db.delete(guests).where(eq(guests.id, id));
+  const weddingId = await requireAdmin();
+  await db.delete(guests).where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)));
   revalidatePath("/guests");
 }
 
@@ -170,7 +179,7 @@ export async function deleteGuest(id: number) {
  * odpoveď", aby mohol formulár na /confirmation vyplniť nanovo.
  */
 export async function resetGuestRsvp(id: number) {
-  await requireAdmin();
+  const weddingId = await requireAdmin();
   await db
     .update(guests)
     .set({
@@ -185,7 +194,7 @@ export async function resetGuestRsvp(id: number) {
       submittedAt: null,
       editedAt: new Date(),
     })
-    .where(eq(guests.id, id));
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)));
 
   revalidatePath("/guests");
   revalidatePath("/invitations");
@@ -202,15 +211,18 @@ export type CreateGuestInput = {
  * pristane na koniec zoznamu). Ostatné polia dostanú DB defaulty.
  */
 export async function createGuest(input: CreateGuestInput) {
+  const weddingId = await requireAdmin();
   const [{ maxOrder }] = await db
     .select({
       maxOrder: sql<number>`COALESCE(MAX(${guests.orderIndex}), -1)`,
     })
-    .from(guests);
+    .from(guests)
+    .where(eq(guests.weddingId, weddingId));
 
   const [inserted] = await db
     .insert(guests)
     .values({
+      weddingId,
       name: input.name,
       invitationId: input.invitationId,
       category: input.category,

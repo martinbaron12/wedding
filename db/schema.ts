@@ -16,9 +16,9 @@ import {
 
 /**
  * Svadby (tenanti). Každý riadok v ostatných tabuľkách patrí práve jednej
- * svadbe cez `wedding_id`. Svadba s id = 1 je pôvodná (Peťka & Maťko) —
- * vkladá ju migrácia a zatiaľ je to predvolená hodnota `wedding_id`, kým
- * appka nevie zistiť svadbu z adresy (krok 2).
+ * svadbe cez `wedding_id`. Ktorá svadba sa zobrazuje, určuje host
+ * (subdoména), viď app/lib/wedding.ts. Svadba s id = 1 je pôvodná
+ * (Peťka & Maťko), vložila ju migrácia 0019.
  */
 export const weddings = pgTable("weddings", {
   id: serial("id").primaryKey(),
@@ -31,14 +31,15 @@ export const weddings = pgTable("weddings", {
 export type Wedding = typeof weddings.$inferSelect;
 export type NewWedding = typeof weddings.$inferInsert;
 
-/** Zatiaľ jediná svadba, s ktorou appka pracuje (do kroku 2). */
-export const DEFAULT_WEDDING_ID = 1;
-
-/** Stĺpec `wedding_id` — zmazaním svadby sa zmažú aj všetky jej dáta. */
+/**
+ * Stĺpec `wedding_id` — zmazaním svadby sa zmažú aj všetky jej dáta.
+ * Zámerne bez defaultu: každý zápis musí svadbu uviesť (TypeScript to
+ * vynúti pri `insert`), filtrovanie pri čítaní/úprave rieši app/lib/auth.ts
+ * (`requireAdmin`) a app/lib/wedding.ts (`requireWedding`).
+ */
 const weddingId = () =>
   integer("wedding_id")
     .notNull()
-    .default(DEFAULT_WEDDING_ID)
     .references((): AnyPgColumn => weddings.id, { onDelete: "cascade" });
 
 /**

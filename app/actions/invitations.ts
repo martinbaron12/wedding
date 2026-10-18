@@ -1,8 +1,9 @@
 "use server";
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
+import { requireAdmin } from "@/app/lib/auth";
 import { db } from "@/db";
 import {
   guests,
@@ -30,7 +31,12 @@ export type InvitationWithGuests = Invitation & {
  * hostí bolo zbytočná záťaž.
  */
 export async function getInvitations(): Promise<Invitation[]> {
-  return db.select().from(invitations).orderBy(asc(invitations.id));
+  const weddingId = await requireAdmin();
+  return db
+    .select()
+    .from(invitations)
+    .where(eq(invitations.weddingId, weddingId))
+    .orderBy(asc(invitations.id));
 }
 
 /**
@@ -47,11 +53,17 @@ export async function getInvitationsWithGuests(): Promise<{
   invitations: InvitationWithGuests[];
   orphanGuests: Guest[];
 }> {
+  const weddingId = await requireAdmin();
   const [invRows, guestRows] = await Promise.all([
-    db.select().from(invitations).orderBy(asc(invitations.id)),
+    db
+      .select()
+      .from(invitations)
+      .where(eq(invitations.weddingId, weddingId))
+      .orderBy(asc(invitations.id)),
     db
       .select()
       .from(guests)
+      .where(eq(guests.weddingId, weddingId))
       .orderBy(asc(guests.orderIndex), asc(guests.id)),
   ]);
 
@@ -93,6 +105,7 @@ export type CreateInvitationInput = {
 export async function createInvitation(
   input: CreateInvitationInput,
 ): Promise<Invitation> {
+  const weddingId = await requireAdmin();
   const inviteCode = input.inviteCode.trim().slice(0, 32);
   const name = (input.name ?? "").trim().slice(0, 255);
 
@@ -105,7 +118,7 @@ export async function createInvitation(
   const existing = await db
     .select({ id: invitations.id })
     .from(invitations)
-    .where(eq(invitations.inviteCode, inviteCode))
+    .where(and(eq(invitations.weddingId, weddingId), eq(invitations.inviteCode, inviteCode)))
     .limit(1);
 
   if (existing.length > 0) {
@@ -114,7 +127,7 @@ export async function createInvitation(
 
   const [inserted] = await db
     .insert(invitations)
-    .values({ inviteCode, name })
+    .values({ weddingId, inviteCode, name })
     .returning();
 
   revalidatePath("/invitations");
@@ -134,6 +147,7 @@ export async function updateInvitation(
   id: number,
   patch: { inviteCode?: string; name?: string },
 ): Promise<Invitation> {
+  const weddingId = await requireAdmin();
   const values: { inviteCode?: string; name?: string } = {};
   let oldCode: string | null = null;
   let newCode: string | null = null;
@@ -146,7 +160,7 @@ export async function updateInvitation(
     const [current] = await db
       .select()
       .from(invitations)
-      .where(eq(invitations.id, id))
+      .where(and(eq(invitations.weddingId, weddingId), eq(invitations.id, id)))
       .limit(1);
     if (!current) throw new Error("Pozvánka neexistuje.");
 
@@ -154,7 +168,7 @@ export async function updateInvitation(
       const collision = await db
         .select({ id: invitations.id })
         .from(invitations)
-        .where(eq(invitations.inviteCode, trimmed))
+        .where(and(eq(invitations.weddingId, weddingId), eq(invitations.inviteCode, trimmed)))
         .limit(1);
       if (collision.length > 0) {
         throw new Error(`Kód „${trimmed}" už používa iná pozvánka.`);
@@ -177,7 +191,7 @@ export async function updateInvitation(
   const [updated] = await db
     .update(invitations)
     .set(values)
-    .where(eq(invitations.id, id))
+    .where(and(eq(invitations.weddingId, weddingId), eq(invitations.id, id)))
     .returning();
 
   // Ak sa menil kód, premigruj hostí na nový kód.
@@ -185,7 +199,7 @@ export async function updateInvitation(
     await db
       .update(guests)
       .set({ invitationId: newCode, editedAt: new Date() })
-      .where(eq(guests.invitationId, oldCode));
+      .where(and(eq(guests.weddingId, weddingId), eq(guests.invitationId, oldCode)));
   }
 
   revalidatePath("/invitations");
@@ -201,10 +215,11 @@ export async function setInvitationSent(
   id: number,
   sent: boolean,
 ): Promise<void> {
+  const weddingId = await requireAdmin();
   await db
     .update(invitations)
     .set({ invitationSent: sent })
-    .where(eq(invitations.id, id));
+    .where(and(eq(invitations.weddingId, weddingId), eq(invitations.id, id)));
 
   revalidatePath("/invitations");
   revalidatePath("/guests");
@@ -220,10 +235,11 @@ export async function deleteInvitation(
   id: number,
   options?: { reassignToInviteCode?: string | null },
 ): Promise<void> {
+  const weddingId = await requireAdmin();
   const [current] = await db
     .select()
     .from(invitations)
-    .where(eq(invitations.id, id))
+    .where(and(eq(invitations.weddingId, weddingId), eq(invitations.id, id)))
     .limit(1);
 
   if (!current) return;
@@ -231,7 +247,7 @@ export async function deleteInvitation(
   const linkedGuests = await db
     .select({ id: guests.id })
     .from(guests)
-    .where(eq(guests.invitationId, current.inviteCode));
+    .where(and(eq(guests.weddingId, weddingId), eq(guests.invitationId, current.inviteCode)));
 
   if (linkedGuests.length > 0) {
     const target = options?.reassignToInviteCode?.trim();
@@ -244,7 +260,7 @@ export async function deleteInvitation(
     const [targetInv] = await db
       .select({ id: invitations.id })
       .from(invitations)
-      .where(eq(invitations.inviteCode, target))
+      .where(and(eq(invitations.weddingId, weddingId), eq(invitations.inviteCode, target)))
       .limit(1);
     if (!targetInv) {
       throw new Error(`Cieľová pozvánka „${target}" neexistuje.`);
@@ -252,10 +268,10 @@ export async function deleteInvitation(
     await db
       .update(guests)
       .set({ invitationId: target, editedAt: new Date() })
-      .where(eq(guests.invitationId, current.inviteCode));
+      .where(and(eq(guests.weddingId, weddingId), eq(guests.invitationId, current.inviteCode)));
   }
 
-  await db.delete(invitations).where(eq(invitations.id, id));
+  await db.delete(invitations).where(and(eq(invitations.weddingId, weddingId), eq(invitations.id, id)));
 
   revalidatePath("/invitations");
   revalidatePath("/guests");

@@ -4,6 +4,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { requireAdminOrDj } from "@/app/lib/auth";
+import { requireWedding } from "@/app/lib/wedding";
 import { db } from "@/db";
 import {
   songs,
@@ -42,6 +43,7 @@ export type SongWithVotes = Song & {
  * len jeden SELECT namiesto troch.
  */
 export async function getSongs(voterId: string | null): Promise<SongWithVotes[]> {
+  const { id: weddingId } = await requireWedding();
   // COUNT lajkov ako agregát v hlavnom SELECTe.
   // MAX(...) trik na "existence" flag: ak existuje riadok s daným voterom,
   // MAX vráti 1, inak NULL → prevedieme na boolean v JS.
@@ -63,6 +65,7 @@ export async function getSongs(voterId: string | null): Promise<SongWithVotes[]>
     })
     .from(songs)
     .leftJoin(songVotes, eq(songVotes.songId, songs.id))
+    .where(eq(songs.weddingId, weddingId))
     .groupBy(songs.id)
     // Základné poradie z DB — v aplikácii ešte pretriedime podľa statusu.
     .orderBy(desc(sql`COUNT(${songVotes.id})`), asc(songs.createdAt));
@@ -92,6 +95,7 @@ export async function addSong(input: {
   addedBy: string;
   note?: string;
 }): Promise<{ song: Song; created: boolean }> {
+  const { id: weddingId } = await requireWedding();
   const title = clean(input.title, 255);
   const artist = clean(input.artist, 255);
   const addedBy = clean(input.addedBy, 100);
@@ -106,6 +110,7 @@ export async function addSong(input: {
     .from(songs)
     .where(
       and(
+        eq(songs.weddingId, weddingId),
         sql`LOWER(${songs.title}) = LOWER(${title})`,
         sql`LOWER(${songs.artist}) = LOWER(${artist})`,
       ),
@@ -120,6 +125,7 @@ export async function addSong(input: {
   const [inserted] = await db
     .insert(songs)
     .values({
+      weddingId,
       title,
       artist,
       addedBy,
@@ -146,6 +152,12 @@ export async function toggleVote(
   if (!voterId || voterId.length > 64) {
     throw new Error("Neplatné voter ID.");
   }
+  const { id: weddingId } = await requireWedding();
+  const [song] = await db
+    .select({ id: songs.id })
+    .from(songs)
+    .where(and(eq(songs.weddingId, weddingId), eq(songs.id, songId)));
+  if (!song) throw new Error("Pesnička neexistuje.");
 
   const existing = await db
     .select({ id: songVotes.id })
@@ -164,7 +176,7 @@ export async function toggleVote(
     // ktoré oba prešli cez read-check hore).
     await db
       .insert(songVotes)
-      .values({ songId, voterId })
+      .values({ weddingId, songId, voterId })
       .onConflictDoNothing();
     likedByMe = true;
   }
@@ -189,7 +201,7 @@ export async function setSongStatus(
   songId: number,
   status: SongStatus,
 ): Promise<void> {
-  await requireAdminOrDj();
+  const weddingId = await requireAdminOrDj();
 
   await db
     .update(songs)
@@ -197,14 +209,14 @@ export async function setSongStatus(
       status,
       statusChangedAt: new Date(),
     })
-    .where(eq(songs.id, songId));
+    .where(and(eq(songs.weddingId, weddingId), eq(songs.id, songId)));
 
   revalidatePath("/music");
 }
 
 /** Admin: úplné odstránenie pesničky (aj s lajkami — cascade). */
 export async function deleteSong(songId: number): Promise<void> {
-  await requireAdminOrDj();
-  await db.delete(songs).where(eq(songs.id, songId));
+  const weddingId = await requireAdminOrDj();
+  await db.delete(songs).where(and(eq(songs.weddingId, weddingId), eq(songs.id, songId)));
   revalidatePath("/music");
 }

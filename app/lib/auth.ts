@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 
+import { requireWedding } from "./wedding";
+
 /**
  * Auth model pre /admin časť svadobnej appky.
  *
@@ -58,25 +60,28 @@ export async function getCurrentRole(): Promise<Role | null> {
 }
 
 /**
- * Vyhodí Error ak volajúci nie je admin. Použi v server actions
- * pre /guests, /invitations, /seating mutácie. Error sa propaguje
- * do klienta ako prirodzená odpoveď server action.
+ * Vyhodí Error ak volajúci nie je admin a vráti ID svadby, s ktorou
+ * pracuje (podľa hostu, viď app/lib/wedding.ts). Volaj na začiatku každej
+ * admin server action / načítania admin dát a ID použi v každom dotaze.
+ *
+ * Pozn.: heslo je zatiaľ spoločné (env), účty per svadba prídu v kroku 3.
  */
-export async function requireAdmin(): Promise<void> {
+export async function requireAdmin(): Promise<number> {
   const role = await getCurrentRole();
   if (role !== "admin") {
     throw new Error("Nemáš oprávnenie na túto akciu (vyžaduje sa admin).");
   }
+  return (await requireWedding()).id;
 }
 
 /**
  * Admin aj DJ. Používa sa pre music admin akcie — DJ smie meniť statusy
- * pesničiek, admin smie navyše všetko ostatné.
+ * pesničiek, admin smie navyše všetko ostatné. Vracia ID svadby.
  */
-export async function requireAdminOrDj(): Promise<Role> {
+export async function requireAdminOrDj(): Promise<number> {
   const role = await getCurrentRole();
   if (role !== "admin" && role !== "dj") {
     throw new Error("Nemáš oprávnenie na túto akciu (vyžaduje sa admin alebo DJ).");
   }
-  return role;
+  return (await requireWedding()).id;
 }

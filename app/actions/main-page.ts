@@ -5,33 +5,33 @@ import { revalidatePath, updateTag } from "next/cache";
 
 import { requireAdmin } from "@/app/lib/auth";
 import { sanitizePage, type PageContent } from "@/app/lib/page-blocks";
-import { PAGE_TAG } from "@/app/lib/page-server";
+import { pageTag } from "@/app/lib/page-server";
 import { db } from "@/db";
-import { mainPage, DEFAULT_WEDDING_ID } from "@/db/schema";
+import { mainPage } from "@/db/schema";
 
-function invalidatePage() {
-  updateTag(PAGE_TAG);
+function invalidatePage(weddingId: number) {
+  updateTag(pageTag(weddingId));
   revalidatePath("/");
   revalidatePath("/editor");
 }
 
 /** Uloží obsah hlavnej stránky z /editor. */
 export async function savePage(content: PageContent): Promise<void> {
-  await requireAdmin();
+  const weddingId = await requireAdmin();
   if (JSON.stringify(content).length > 500_000) throw new Error("Stránka je príliš veľká.");
   const clean = sanitizePage(content);
   if (!clean) throw new Error("Neplatný obsah stránky.");
 
   await db
     .insert(mainPage)
-    .values({ weddingId: DEFAULT_WEDDING_ID, content: clean, updatedAt: new Date() })
+    .values({ weddingId, content: clean, updatedAt: new Date() })
     .onConflictDoUpdate({ target: mainPage.weddingId, set: { content: clean, updatedAt: new Date() } });
-  invalidatePage();
+  invalidatePage(weddingId);
 }
 
 /** Vráti hlavnú stránku na pôvodný obsah. */
 export async function resetPage(): Promise<void> {
-  await requireAdmin();
-  await db.delete(mainPage).where(eq(mainPage.weddingId, DEFAULT_WEDDING_ID));
-  invalidatePage();
+  const weddingId = await requireAdmin();
+  await db.delete(mainPage).where(eq(mainPage.weddingId, weddingId));
+  invalidatePage(weddingId);
 }

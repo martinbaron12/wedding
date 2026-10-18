@@ -1,21 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Middleware chráni admin stránky — ak návštevník nemá platné admin
- * cookie, presmerujeme ho na `/login?next=<pôvodná cesta>`.
+ * Proxy (v Next 16 nový názov pre middleware) chráni admin stránky —
+ * ak návštevník nemá platné admin cookie, presmerujeme ho na
+ * `/login?next=<pôvodná cesta>`.
  *
- * Prečo vlastný porovnávanie hesla v middleware a nie reuse `getCurrentRole`?
- *  - middleware beží v Edge Runtime (vlastný JS kontext, bez `next/headers`)
+ * Prečo vlastné porovnávanie hesla v proxy a nie reuse `getCurrentRole`?
+ *  - proxy beží pred renderom, oddelene od kódu stránok (bez `next/headers`)
  *  - musí byť rýchla a bez db dotazov
  *  - string compare s env premennou je bezpečný (konštantný v tele requestu;
- *    timing attack na heslo cez middleware je bezvýznamný pri svadobnom
+ *    timing attack na heslo cez proxy je bezvýznamný pri svadobnom
  *    adminovi — útočník by potreboval milióny requestov na náš server
  *    a aj tak by sa dozvedel iba to, či heslo začína písmenom)
  *
  * DJ cookie **nedáva prístup** k admin stránkam — DJ sa dostane len na
  * verejné stránky a /music. Preto porovnávame iba s ADMIN_PASSWORD.
  */
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const cookie = req.cookies.get("wedding_auth")?.value;
   const adminPassword = process.env.ADMIN_PASSWORD;
 
@@ -38,6 +39,9 @@ export function middleware(req: NextRequest) {
  * Matcher: chránené sú iba admin stránky. `/music` zámerne nie je
  * tu — je verejná (len prezeranie), admin akcie si overujú rolu
  * v samotných server actions.
+ *
+ * Ktorú svadbu admin spravuje, rozhoduje host (app/lib/wedding.ts) —
+ * cesty sú pre všetky svadby rovnaké, takže matcher sa nemení.
  *
  * Pozn.: Next.js matcher syntax nepodporuje regex alternative, musíme
  * vymenovať cesty explicitne. Sub-cesty (ak by niekedy pribudli) sú

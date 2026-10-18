@@ -4,6 +4,7 @@ import PageBlocks from "./components/PageBlocks";
 import { getCurrentRole } from "./lib/auth";
 import { blockAnchor } from "./lib/page-blocks";
 import { getPage } from "./lib/page-server";
+import { requireWedding } from "./lib/wedding";
 
 export default async function Home() {
   // Odkazy do admin panelu vidí iba prihlásený admin —
@@ -11,7 +12,8 @@ export default async function Home() {
   const isAdmin = (await getCurrentRole()) === "admin";
 
   // Obsah stránky je poskladaný z blokov v admin editore (/editor).
-  const page = await getPage();
+  const wedding = await requireWedding();
+  const page = await getPage(wedding.id);
   const sections = [
     ...page.blocks
       .filter((b) => !b.hidden && b.navLabel)

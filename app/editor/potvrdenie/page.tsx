@@ -3,9 +3,10 @@ import { eq } from "drizzle-orm";
 
 import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
+import { requireAdmin } from "@/app/lib/auth";
 import { getRsvpForm } from "@/app/lib/rsvp-form-server";
 import { db } from "@/db";
-import { rsvpForm, DEFAULT_WEDDING_ID } from "@/db/schema";
+import { rsvpForm } from "@/db/schema";
 
 import FormEditor from "./FormEditor";
 
@@ -16,9 +17,10 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function FormEditorPage() {
+  const weddingId = await requireAdmin();
   const [form, saved] = await Promise.all([
-    getRsvpForm(),
-    db.select({ weddingId: rsvpForm.weddingId }).from(rsvpForm).where(eq(rsvpForm.weddingId, DEFAULT_WEDDING_ID)),
+    getRsvpForm(weddingId),
+    db.select({ weddingId: rsvpForm.weddingId }).from(rsvpForm).where(eq(rsvpForm.weddingId, weddingId)),
   ]);
 
   return (
