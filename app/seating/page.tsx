@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { getSeatingData } from "@/app/actions/seating";
 import LogoutButton from "@/app/components/LogoutButton";
+import { requireAdminPage } from "@/app/lib/auth";
 import PageBackdrop from "@/app/components/PageBackdrop";
 
 import { coupleToGuest } from "./couple";
@@ -15,6 +16,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function SeatingPage() {
+  await requireAdminPage();
   const { tables, guests, couple } = await getSeatingData();
   // Ženích a nevesta sa v boarde správajú ako hostia, ale do počtov
   // hostí v nadpise sa nerátajú (viď app/seating/couple.ts).

@@ -55,8 +55,8 @@ export default async function LoginPage({
               Prihlásenie
             </h1>
             <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              Zadaj heslo. Admin má prístup všade, DJ len k ovládaniu
-              playlistu.
+              Prihlás sa e-mailom a heslom organizátora. DJ sa
+              prihlasuje priamo na stránke playlistu.
             </p>
           </div>
 
@@ -64,7 +64,7 @@ export default async function LoginPage({
         </div>
 
         <p className="mt-4 text-center text-xs text-slate-400">
-          Heslá dostaneš od organizátorov svadby.
+          Prístup ti pridá organizátor svadby.
         </p>
       </div>
     </main>

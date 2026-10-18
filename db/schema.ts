@@ -10,6 +10,7 @@ import {
   integer,
   real,
   uniqueIndex,
+  index,
   primaryKey,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -25,6 +26,11 @@ export const weddings = pgTable("weddings", {
   /** Časť adresy (subdoména / cesta), napr. `peta-mato`. */
   slug: varchar("slug", { length: 63 }).notNull().unique(),
   name: varchar("name", { length: 255 }).notNull(),
+  /**
+   * Heslo pre DJ-a (scrypt hash, app/lib/password.ts) — DJ nemá účet,
+   * prihlási sa iba týmto heslom na /music. NULL = DJ prístup vypnutý.
+   */
+  djPasswordHash: text("dj_password_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -391,4 +397,68 @@ export const rsvpForm = pgTable("rsvp_form", {
   weddingId: weddingId().primaryKey(),
   content: jsonb("content").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Používateľské účty (organizátori svadieb). E-mail ukladáme malými
+ * písmenami, heslo ako scrypt hash (app/lib/password.ts).
+ */
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: varchar("email", { length: 255 }).notNull().unique(),
+  name: varchar("name", { length: 255 }).notNull().default(""),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type User = typeof users.$inferSelect;
+
+/**
+ * Rola používateľa v jednej svadbe:
+ *  - owner – zakladateľ (neskôr platby, mazanie svadby)
+ *  - admin – plný prístup k administrácii svadby
+ *  - dj    – iba ovládanie playlistu (DJ bez účtu sa hlási DJ heslom)
+ */
+export const memberRoleEnum = pgEnum("member_role", ["owner", "admin", "dj"]);
+
+export const weddingMembers = pgTable(
+  "wedding_members",
+  {
+    weddingId: weddingId(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: memberRoleEnum("role").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.weddingId, t.userId] })],
+);
+
+export type MemberRole = (typeof memberRoleEnum.enumValues)[number];
+
+/**
+ * Prihlásenia. Cookie nesie náhodný token, v DB je iba jeho SHA-256
+ * (únik DB neumožní prihlásenie). Session platí iba pre jednu svadbu —
+ * cookie je aj tak viazaná na host. `userId` NULL = DJ prihlásený DJ heslom.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    weddingId: weddingId(),
+    userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+/**
+ * Počítadlo neúspešných prihlásení (ochrana proti hádaniu hesla).
+ * Kľúč napr. `login:<email>` alebo `dj:<weddingId>`.
+ */
+export const loginAttempts = pgTable("login_attempts", {
+  key: varchar("key", { length: 255 }).primaryKey(),
+  count: integer("count").notNull().default(0),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
 });

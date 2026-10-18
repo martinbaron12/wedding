@@ -1,0 +1,162 @@
+"use client";
+
+import { useState, useTransition } from "react";
+
+import { changePassword, setDjPassword } from "@/app/actions/settings";
+
+const inputClass =
+  "w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300";
+const buttonClass =
+  "px-4 py-2.5 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors";
+
+type Status = { kind: "ok" | "error"; text: string } | null;
+
+function StatusLine({ status }: { status: Status }) {
+  if (!status) return null;
+  return (
+    <div
+      role={status.kind === "error" ? "alert" : "status"}
+      className={`text-xs rounded-lg px-3 py-2 border ${
+        status.kind === "error"
+          ? "text-red-700 bg-red-50 border-red-200"
+          : "text-emerald-700 bg-emerald-50 border-emerald-200"
+      }`}
+    >
+      {status.text}
+    </div>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="bg-white rounded-3xl shadow-xl border border-brand-100 p-6 space-y-4">
+      <h2 className="font-serif text-2xl text-brand-900">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function errorText(err: unknown) {
+  return err instanceof Error ? err.message : "Niečo sa pokazilo.";
+}
+
+/** Zmena vlastného hesla + DJ heslo svadby (/nastavenia). */
+export default function SettingsForms({
+  email,
+  djEnabled,
+}: {
+  email: string | null;
+  djEnabled: boolean;
+}) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [passwordStatus, setPasswordStatus] = useState<Status>(null);
+
+  const [djPassword, setDjPasswordValue] = useState("");
+  const [djStatus, setDjStatus] = useState<Status>(null);
+
+  const [isPending, startTransition] = useTransition();
+
+  function submitPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPasswordStatus(null);
+    startTransition(async () => {
+      try {
+        await changePassword(current, next);
+        setCurrent("");
+        setNext("");
+        setPasswordStatus({ kind: "ok", text: "Heslo je zmenené. Ostatné zariadenia sú odhlásené." });
+      } catch (err) {
+        setPasswordStatus({ kind: "error", text: errorText(err) });
+      }
+    });
+  }
+
+  function saveDj(password: string | null) {
+    setDjStatus(null);
+    startTransition(async () => {
+      try {
+        await setDjPassword(password);
+        setDjPasswordValue("");
+        setDjStatus({
+          kind: "ok",
+          text: password === null ? "DJ prístup je vypnutý." : "DJ heslo je uložené.",
+        });
+      } catch (err) {
+        setDjStatus({ kind: "error", text: errorText(err) });
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      {email && (
+        <Card title="Moje heslo">
+          <p className="text-sm text-slate-500">Prihlásený ako {email}</p>
+          <form onSubmit={submitPassword} className="space-y-3">
+            <input
+              type="password"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+              autoComplete="current-password"
+              placeholder="Súčasné heslo"
+              className={inputClass}
+            />
+            <input
+              type="password"
+              value={next}
+              onChange={(e) => setNext(e.target.value)}
+              autoComplete="new-password"
+              placeholder="Nové heslo (aspoň 8 znakov)"
+              className={inputClass}
+            />
+            <StatusLine status={passwordStatus} />
+            <button type="submit" disabled={isPending || !current || !next} className={buttonClass}>
+              Zmeniť heslo
+            </button>
+          </form>
+        </Card>
+      )}
+
+      <Card title="DJ prístup">
+        <p className="text-sm text-slate-500 leading-relaxed">
+          DJ sa prihlási týmto heslom na stránke playlistu (tlačidlo 🎛 vpravo dole) a môže
+          označovať pesničky ako zahrané. Inam sa nedostane.{" "}
+          <strong className="text-slate-700">{djEnabled ? "Teraz zapnutý." : "Teraz vypnutý."}</strong>
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveDj(djPassword);
+          }}
+          className="space-y-3"
+        >
+          <input
+            type="text"
+            value={djPassword}
+            onChange={(e) => setDjPasswordValue(e.target.value)}
+            autoComplete="off"
+            placeholder={djEnabled ? "Nové DJ heslo" : "DJ heslo (aspoň 8 znakov)"}
+            className={inputClass}
+          />
+          <StatusLine status={djStatus} />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={isPending || !djPassword} className={buttonClass}>
+              {djEnabled ? "Zmeniť DJ heslo" : "Zapnúť DJ prístup"}
+            </button>
+            {djEnabled && (
+              <button
+                type="button"
+                onClick={() => saveDj(null)}
+                disabled={isPending}
+                className="px-4 py-2.5 rounded-lg bg-white border border-rose-200 text-rose-700 text-sm font-medium hover:bg-rose-50 disabled:opacity-50 transition-colors"
+              >
+                Vypnúť DJ prístup
+              </button>
+            )}
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}

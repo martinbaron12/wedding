@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 
 import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
-import { requireAdmin } from "@/app/lib/auth";
+import { requireAdminPage } from "@/app/lib/auth";
 import { getPage } from "@/app/lib/page-server";
 import { db } from "@/db";
 import { mainPage } from "@/db/schema";
@@ -17,7 +17,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function EditorPage() {
-  const weddingId = await requireAdmin();
+  const weddingId = await requireAdminPage();
   const [page, saved] = await Promise.all([
     getPage(weddingId),
     db.select({ weddingId: mainPage.weddingId }).from(mainPage).where(eq(mainPage.weddingId, weddingId)),

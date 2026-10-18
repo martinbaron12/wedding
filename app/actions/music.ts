@@ -193,9 +193,9 @@ export async function toggleVote(
 /**
  * Admin: presunutie pesničky do zvoleného stavu (played / rejected / queued).
  *
- * Autentikácia cez cookie (`requireAdminOrDj` prečíta `wedding_auth`
- * cookie a overí voči env premenným). Prihlasuje sa cez `/login`,
- * cookie je httpOnly → žiadne heslo v localStorage ani v parametroch.
+ * Autentikácia cez session (`requireAdminOrDj` overí session cookie
+ * a rolu v svadbe). Admin sa prihlasuje cez `/login`, DJ DJ heslom
+ * priamo na /music.
  */
 export async function setSongStatus(
   songId: number,

@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { getSeatingMapData } from "@/app/actions/seating";
 import LogoutButton from "@/app/components/LogoutButton";
+import { requireAdminPage } from "@/app/lib/auth";
 import PageBackdrop from "@/app/components/PageBackdrop";
 
 import RoomMap from "./RoomMap";
@@ -14,6 +15,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function SeatingMapPage() {
+  await requireAdminPage();
   const { tables, room } = await getSeatingMapData();
 
   return (

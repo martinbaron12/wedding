@@ -1,32 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+// Iba konštanta — proxy nesmie ťahať DB ani next/headers z app/lib/auth.ts.
+const SESSION_COOKIE = "wedding_session";
+
 /**
  * Proxy (v Next 16 nový názov pre middleware) chráni admin stránky —
- * ak návštevník nemá platné admin cookie, presmerujeme ho na
- * `/login?next=<pôvodná cesta>`.
+ * bez session cookie presmeruje na `/login?next=<pôvodná cesta>`.
  *
- * Prečo vlastné porovnávanie hesla v proxy a nie reuse `getCurrentRole`?
- *  - proxy beží pred renderom, oddelene od kódu stránok (bez `next/headers`)
- *  - musí byť rýchla a bez db dotazov
- *  - string compare s env premennou je bezpečný (konštantný v tele requestu;
- *    timing attack na heslo cez proxy je bezvýznamný pri svadobnom
- *    adminovi — útočník by potreboval milióny requestov na náš server
- *    a aj tak by sa dozvedel iba to, či heslo začína písmenom)
- *
- * DJ cookie **nedáva prístup** k admin stránkam — DJ sa dostane len na
- * verejné stránky a /music. Preto porovnávame iba s ADMIN_PASSWORD.
+ * Je to iba rýchla (optimistická) kontrola bez DB: či session platí a či
+ * má prihlásený v tejto svadbe rolu admin, overuje `requireAdminPage` /
+ * `requireAdmin` (app/lib/auth.ts) na stránke aj v každej server action.
  */
 export function proxy(req: NextRequest) {
-  const cookie = req.cookies.get("wedding_auth")?.value;
-  const adminPassword = process.env.ADMIN_PASSWORD;
-
-  const isAdmin = Boolean(adminPassword && cookie && cookie === adminPassword);
-
-  if (isAdmin) {
+  if (req.cookies.has(SESSION_COOKIE)) {
     return NextResponse.next();
   }
 
-  // Nie je admin → redirect na login so sprievodným `next` parametrom.
   const url = req.nextUrl.clone();
   const nextPath = req.nextUrl.pathname + req.nextUrl.search;
   url.pathname = "/login";
@@ -54,5 +43,6 @@ export const config = {
     "/seating/:path*",
     "/design/:path*",
     "/editor/:path*",
+    "/nastavenia/:path*",
   ],
 };

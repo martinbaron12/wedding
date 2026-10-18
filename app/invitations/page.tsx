@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { getInvitationsWithGuests } from "@/app/actions/invitations";
 import LogoutButton from "@/app/components/LogoutButton";
+import { requireAdminPage } from "@/app/lib/auth";
 import PageBackdrop from "@/app/components/PageBackdrop";
 
 import AddInvitationButton from "./AddInvitationButton";
@@ -15,6 +16,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function InvitationsPage() {
+  await requireAdminPage();
   const { invitations, orphanGuests } = await getInvitationsWithGuests();
 
   const totalGuests = invitations.reduce(

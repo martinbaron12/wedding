@@ -1,76 +1,139 @@
-import { cookies } from "next/headers";
+import { createHash, randomBytes } from "node:crypto";
 
-import { requireWedding } from "./wedding";
+import { and, eq, gt, ne } from "drizzle-orm";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+
+import { db } from "@/db";
+import { sessions, users, weddingMembers, type User } from "@/db/schema";
+
+import { getWedding, requireWedding } from "./wedding";
 
 /**
- * Auth model pre /admin časť svadobnej appky.
+ * Auth model:
  *
- *   admin → plný prístup (hostia / pozvánky / seating / music admin)
- *   dj    → iba music admin akcie (presuny statusu, mazanie pesničiek)
+ *   admin → plný prístup k administrácii svadby (rola owner/admin v
+ *           `wedding_members`)
+ *   dj    → iba music admin akcie (rola dj, alebo DJ heslo svadby)
  *   null  → verejný návštevník (home, confirmation, /music len na čítanie)
  *
- * Dôvod shared-secret modelu (nie JWT / Auth.js / externý IdP):
- *  - svadobný admin tool, 2 „používatelia" (my dvaja + DJ), žiadne PII
- *  - env premenné sú jediný zdroj pravdy pre heslo
- *  - cookie je httpOnly + sameSite=strict + secure (v produkcii) →
- *    bezpečné aj pri XSS v inom tabe
- *  - minimum závislostí, nula migrácií, nula sessions tabuliek
- *
- * Cookie hodnota je **samotné heslo** (jednoduchá, revokovateľná zmenou
- * env). Vďaka httpOnly ju JS v klientovi nikdy nevidí, takže sa k nej
- * nedá dostať cez XSS v inom nenbezpečnom skripte.
+ * Prihlásenie = riadok v `sessions` viazaný na jednu svadbu. Cookie nesie
+ * náhodný token, v DB je iba jeho SHA-256. Cookie je httpOnly a viazaná
+ * na host, takže prihlásenie na jednej svadbe neplatí na inej.
  */
 
 export type Role = "admin" | "dj";
 
-export const AUTH_COOKIE = "wedding_auth";
+export const SESSION_COOKIE = "wedding_session";
+const SESSION_DAYS = 30;
 
-/**
- * Pre dané heslo zistí rolu — porovnáva s env premennými. Vracia `null`
- * ak heslo nie je ani admin ani dj (resp. ak príslušná env nie je
- * nastavená).
- *
- * Prečo oddelené porovnania a nie jedno zjednotené pole hesiel? Lebo
- * chceme vedieť **ktorá** rola bola rozpoznaná a vracať ju volajúcemu.
- */
-export function resolveRoleFromPassword(password: string): Role | null {
-  if (!password) return null;
-  const admin = process.env.ADMIN_PASSWORD;
-  const dj = process.env.DJ_PASSWORD;
-  if (admin && password === admin) return "admin";
-  if (dj && password === dj) return "dj";
-  return null;
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 /**
- * Prečítaj aktuálnu rolu z cookies (server-side only — používa next/headers).
- * Vracia `null` ak cookie chýba alebo nesedí so žiadnym heslom v env.
- *
- * Toto je **jediný zdroj pravdy** o tom, kto je prihlásený. Volaj z:
- *  - server components (napr. `/music/page.tsx` zisťuje či ukázať admin UI)
- *  - server actions (mutácie overujú rolu pred úpravou DB)
- *  - middleware (NIE — middleware beží na edge a používa iný `cookies()`,
- *    tam parsujeme ručne; viď `middleware.ts`).
+ * Vytvorí session pre svadbu a nastaví cookie. `userId = null` = DJ
+ * prihlásený DJ heslom. Volať iba zo server actions.
  */
-export async function getCurrentRole(): Promise<Role | null> {
+export async function startSession(weddingId: number, userId: number | null): Promise<void> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await db.insert(sessions).values({ id: hashToken(token), weddingId, userId, expiresAt });
+
   const store = await cookies();
-  const value = store.get(AUTH_COOKIE)?.value;
-  if (!value) return null;
-  return resolveRoleFromPassword(value);
+  store.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    expires: expiresAt,
+  });
 }
+
+/** Zruší aktuálnu session v DB aj cookie. */
+export async function endSession(): Promise<void> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (token) await db.delete(sessions).where(eq(sessions.id, hashToken(token)));
+  store.delete(SESSION_COOKIE);
+}
+
+/** Zruší ostatné prihlásenia používateľa (napr. po zmene hesla), aktuálne nechá. */
+export async function endOtherSessions(userId: number): Promise<void> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const current = token ? hashToken(token) : "";
+  await db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, current)));
+}
+
+/** Platná session aktuálnej svadby (raz za request). */
+const getSession = cache(async () => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const wedding = await getWedding();
+  if (!wedding) return null;
+  const [session] = await db
+    .select()
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.id, hashToken(token)),
+        eq(sessions.weddingId, wedding.id),
+        gt(sessions.expiresAt, new Date()),
+      ),
+    );
+  return session ?? null;
+});
+
+/** Prihlásený používateľ (DJ prihlásený DJ heslom účet nemá → null). */
+export const getCurrentUser = cache(async (): Promise<User | null> => {
+  const session = await getSession();
+  if (!session?.userId) return null;
+  const [user] = await db.select().from(users).where(eq(users.id, session.userId));
+  return user ?? null;
+});
+
+/**
+ * Rola prihláseného v aktuálnej svadbe. Členstvo sa číta pri každom
+ * requeste, takže odobratie člena platí hneď, aj s otvorenou session.
+ *
+ * Toto je **jediný zdroj pravdy** o tom, kto je prihlásený. Volaj zo
+ * server components a server actions; proxy.ts kontroluje iba to, či
+ * cookie existuje (bez DB).
+ */
+export const getCurrentRole = cache(async (): Promise<Role | null> => {
+  const session = await getSession();
+  if (!session) return null;
+  if (!session.userId) return "dj";
+  const [member] = await db
+    .select({ role: weddingMembers.role })
+    .from(weddingMembers)
+    .where(
+      and(eq(weddingMembers.weddingId, session.weddingId), eq(weddingMembers.userId, session.userId)),
+    );
+  if (!member) return null;
+  return member.role === "dj" ? "dj" : "admin";
+});
 
 /**
  * Vyhodí Error ak volajúci nie je admin a vráti ID svadby, s ktorou
  * pracuje (podľa hostu, viď app/lib/wedding.ts). Volaj na začiatku každej
  * admin server action / načítania admin dát a ID použi v každom dotaze.
- *
- * Pozn.: heslo je zatiaľ spoločné (env), účty per svadba prídu v kroku 3.
  */
 export async function requireAdmin(): Promise<number> {
   const role = await getCurrentRole();
   if (role !== "admin") {
     throw new Error("Nemáš oprávnenie na túto akciu (vyžaduje sa admin).");
   }
+  return (await requireWedding()).id;
+}
+
+/**
+ * Pre admin stránky (server components): kto nie je admin tejto svadby,
+ * ide na prihlásenie namiesto chybovej stránky. Vracia ID svadby.
+ */
+export async function requireAdminPage(): Promise<number> {
+  if ((await getCurrentRole()) !== "admin") redirect("/login");
   return (await requireWedding()).id;
 }
 

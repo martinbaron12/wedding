@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import { loginAction, logoutAction } from "@/app/actions/auth";
+import { djLoginAction, logoutAction } from "@/app/actions/auth";
 
 /**
  * Diskrétny DJ login panel v pravom dolnom rohu /music stránky.
@@ -14,15 +14,14 @@ import { loginAction, logoutAction } from "@/app/actions/auth";
  * na /music a hneď vidí admin tlačidlá pri pesničkách.
  *
  * Autentikácia:
- *  - `loginAction(password)` validuje heslo voči env (DJ_PASSWORD
- *    alebo ADMIN_PASSWORD) a nastaví httpOnly cookie `wedding_auth`
+ *  - `djLoginAction(password)` overí DJ heslo svadby (nastavuje ho
+ *    admin v /nastavenia) a nastaví httpOnly session cookie
  *  - po úspechu `router.refresh()` → server component `/music/page.tsx`
  *    znova prečíta cookie a predá `isDj=true` do MusicClient
  *  - admin tlačidlá pri pesničkách sa objavia bez full-page navigácie
  *
- * Rovnaká cookie sa dá použiť aj na admin stránky (ak heslo = admin),
- * takže ten istý panel vlastne slúži aj ako „admin quick-login", keby
- * organizátor zabudol otvoriť /login.
+ * Organizátor sa prihlasuje cez /login (e-mail + heslo) — admin má na
+ * /music DJ tlačidlá automaticky.
  */
 export default function DjPanel({ isDj }: { isDj: boolean }) {
   const router = useRouter();
@@ -37,7 +36,7 @@ export default function DjPanel({ isDj }: { isDj: boolean }) {
 
     startTransition(async () => {
       try {
-        const result = await loginAction(password.trim());
+        const result = await djLoginAction(password.trim());
         if (result.ok) {
           setPassword("");
           setOpen(false);

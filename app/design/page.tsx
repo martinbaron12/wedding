@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
-import { requireAdmin } from "@/app/lib/auth";
+import { requireAdminPage } from "@/app/lib/auth";
 import { getCustomFonts, getSavedThemes, getTheme } from "@/app/lib/theme-server";
 
 import DesignEditor from "./DesignEditor";
@@ -14,7 +14,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function DesignPage() {
-  const weddingId = await requireAdmin();
+  const weddingId = await requireAdminPage();
   const [theme, savedThemes, customFonts] = await Promise.all([
     getTheme(weddingId),
     getSavedThemes(weddingId),

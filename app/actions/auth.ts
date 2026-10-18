@@ -1,86 +1,117 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 
+import { endSession, startSession, type Role } from "@/app/lib/auth";
+import { hashPassword, verifyPassword } from "@/app/lib/password";
 import {
-  AUTH_COOKIE,
-  resolveRoleFromPassword,
-  type Role,
-} from "@/app/lib/auth";
+  RATE_LIMIT_MESSAGE,
+  clearFailures,
+  isRateLimited,
+  recordFailure,
+} from "@/app/lib/rate-limit";
+import { requireWedding } from "@/app/lib/wedding";
+import { db } from "@/db";
+import { users, weddingMembers } from "@/db/schema";
+
+type LoginResult = { ok: true; role: Role; redirectTo: string } | { ok: false; error: string };
 
 /**
- * Pokus o prihlásenie zadaným heslom.
+ * Hash na porovnanie, keď e-mail neexistuje — overenie hesla tak trvá
+ * rovnako dlho a podľa času odpovede sa nedá zistiť, ktoré e-maily
+ * máme v DB.
+ */
+let dummyHash: Promise<string> | null = null;
+
+/**
+ * Prihlásenie organizátora (e-mail + heslo) do svadby aktuálnej domény.
  *
- * Vracia:
- *  - `{ ok: true, role, redirectTo }` ak heslo sedí (nastavilo sa cookie)
- *  - `{ ok: false, error }` ak heslo nesedí (cookie sa nenastavilo)
- *
- * Dôležité: `redirect(...)` tu nevoláme — necháme to na klientskú stranu
- * (useRouter.push), aby sme mohli zobraziť error state v tej istej
- * stránke bez full reloadu v prípade zlého hesla.
- *
- * `redirectTo` dedujeme z role: admin → /guests (hlavný admin dashboard),
- * dj → /music (jediná stránka, kde DJ niečo spravuje).
+ * `redirect(...)` tu nevoláme — necháme to na klienta (router.push), aby
+ * sa pri zlom hesle dala zobraziť chyba bez reloadu. `redirectTo` podľa
+ * role: admin → /guests (alebo bezpečný `nextPath`), dj → /music.
  */
 export async function loginAction(
+  email: string,
   password: string,
   nextPath?: string,
-): Promise<
-  | { ok: true; role: Role; redirectTo: string }
-  | { ok: false; error: string }
-> {
-  const role = resolveRoleFromPassword(password);
-  if (!role) {
-    return { ok: false, error: "Nesprávne heslo." };
+): Promise<LoginResult> {
+  const wedding = await requireWedding();
+  const normalized = String(email ?? "").trim().toLowerCase();
+  if (!normalized || !password) return { ok: false, error: "Zadaj e-mail aj heslo." };
+
+  const limitKey = `login:${normalized}`;
+  if (await isRateLimited(limitKey)) return { ok: false, error: RATE_LIMIT_MESSAGE };
+
+  const [user] = await db.select().from(users).where(eq(users.email, normalized));
+  dummyHash ??= hashPassword("timing-equalizer");
+  const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
+  if (!user || !valid) {
+    await recordFailure(limitKey);
+    return { ok: false, error: "Nesprávny e-mail alebo heslo." };
   }
+  await clearFailures(limitKey);
 
-  const store = await cookies();
-  store.set(AUTH_COOKIE, password, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/",
-    // 30 dní — pre svadobný tool stačí; zároveň to nie je „večné",
-    // takže opustený laptop v kaviarni sa po mesiaci sám odhlási.
-    maxAge: 60 * 60 * 24 * 30,
-  });
+  const [member] = await db
+    .select({ role: weddingMembers.role })
+    .from(weddingMembers)
+    .where(and(eq(weddingMembers.weddingId, wedding.id), eq(weddingMembers.userId, user.id)));
+  if (!member) return { ok: false, error: "Tento účet nemá prístup k tejto svadbe." };
 
-  // Admin má default /guests (najčastejší vstupný bod), DJ len /music.
-  // `nextPath` z query-stringu použijeme len ak je rozumný a dovolený
-  // pre danú rolu (admin má všetky stránky, DJ len /music).
+  await startSession(wedding.id, user.id);
+
+  const role: Role = member.role === "dj" ? "dj" : "admin";
   const defaultForRole = role === "admin" ? "/guests" : "/music";
-  const redirectTo =
-    nextPath && isSafeNextPath(nextPath, role) ? nextPath : defaultForRole;
-
+  const redirectTo = nextPath && isSafeNextPath(nextPath, role) ? nextPath : defaultForRole;
   return { ok: true, role, redirectTo };
 }
 
 /**
- * Zmaže auth cookie a presmeruje na home. Volá sa z tlačidla „Odhlásiť"
- * v admin pages.
+ * Prihlásenie DJ-a heslom svadby (nastavuje ho admin v /nastavenia).
+ * DJ nemá účet — session bez používateľa, iba s rolou dj.
+ */
+export async function djLoginAction(password: string): Promise<LoginResult> {
+  const wedding = await requireWedding();
+  if (!wedding.djPasswordHash) {
+    return { ok: false, error: "DJ prístup nie je zapnutý. Heslo nastaví organizátor." };
+  }
+  const limitKey = `dj:${wedding.id}`;
+  if (await isRateLimited(limitKey)) return { ok: false, error: RATE_LIMIT_MESSAGE };
+
+  if (!password || !(await verifyPassword(password, wedding.djPasswordHash))) {
+    await recordFailure(limitKey);
+    return { ok: false, error: "Nesprávne heslo." };
+  }
+  await clearFailures(limitKey);
+
+  await startSession(wedding.id, null);
+  return { ok: true, role: "dj", redirectTo: "/music" };
+}
+
+/**
+ * Zruší session a presmeruje na home. Volá sa z tlačidla „Odhlásiť"
+ * v admin pages a z DJ panelu.
  *
  * `redirect` tu voláme priamo (nie z klienta), aby po logoute bola nová
  * server-render stránka hneď bez cookie.
  */
 export async function logoutAction(): Promise<never> {
-  const store = await cookies();
-  store.delete(AUTH_COOKIE);
+  await endSession();
   redirect("/");
 }
 
 /**
  * Whitelist kontrola `next` parametra, aby sa dalo bezpečne presmerovať:
  *  - musí začínať "/" (žiadne externé URL)
- *  - nesmie začínať "//" (ochrana proti protocol-relative URL)
+ *  - nesmie začínať "//" ani "/\" (protocol-relative URL)
  *  - DJ nesmie ísť na admin-only cesty (iba /music a verejné stránky)
  */
 function isSafeNextPath(path: string, role: Role): boolean {
   if (!path.startsWith("/")) return false;
-  if (path.startsWith("//")) return false;
+  if (path.startsWith("//") || path.startsWith("/\\")) return false;
 
   if (role === "dj") {
-    const adminOnly = ["/guests", "/invitations", "/seating"];
+    const adminOnly = ["/guests", "/invitations", "/seating", "/design", "/editor", "/nastavenia"];
     if (adminOnly.some((p) => path === p || path.startsWith(p + "/"))) {
       return false;
     }

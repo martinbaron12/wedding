@@ -23,7 +23,7 @@ import SongList from "./SongList";
  * pridala fotogaléria s vlastným local statom).
  *
  * DJ heslo tu už NIE JE — autentikácia pre DJ sa deje cez /login
- * stránku (nastaví httpOnly cookie `wedding_auth`). SSR z `/music/page.tsx`
+ * stránku (nastaví httpOnly session cookie). SSR z `/music/page.tsx`
  * zistí rolu z cookie a cez `isDj` prop povie klientovi, či ukázať
  * admin UI.
  */

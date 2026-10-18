@@ -6,13 +6,14 @@ import { useState, useTransition } from "react";
 import { loginAction } from "@/app/actions/auth";
 
 /**
- * Login form. Volá server action `loginAction`, ktorá overí heslo
- * a nastaví httpOnly cookie. Pri úspechu robíme `router.push` na
+ * Login form. Volá server action `loginAction`, ktorá overí e-mail a heslo
+ * a nastaví httpOnly session cookie. Pri úspechu robíme `router.push` na
  * cieľovú stránku a `router.refresh()`, aby server components videli
  * novú rolu z cookie.
  */
 export default function LoginForm({ nextPath }: { nextPath?: string }) {
   const router = useRouter();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -23,7 +24,7 @@ export default function LoginForm({ nextPath }: { nextPath?: string }) {
 
     startTransition(async () => {
       try {
-        const result = await loginAction(password.trim(), nextPath);
+        const result = await loginAction(email, password, nextPath);
         if (result.ok) {
           // Zavoláme refresh, aby server components (napr. music/page.tsx)
           // znova prečítali cookie a zobrazili admin UI.
@@ -44,13 +45,27 @@ export default function LoginForm({ nextPath }: { nextPath?: string }) {
     <form onSubmit={handleSubmit} className="p-6 space-y-4">
       <label className="block">
         <span className="block text-xs uppercase tracking-wider text-slate-500 mb-1">
+          E-mail
+        </span>
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoFocus
+          autoComplete="username"
+          placeholder="meno@example.com"
+          className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
+        />
+      </label>
+
+      <label className="block">
+        <span className="block text-xs uppercase tracking-wider text-slate-500 mb-1">
           Heslo
         </span>
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          autoFocus
           autoComplete="current-password"
           placeholder="••••••••"
           className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
@@ -68,7 +83,7 @@ export default function LoginForm({ nextPath }: { nextPath?: string }) {
 
       <button
         type="submit"
-        disabled={isPending || !password.trim()}
+        disabled={isPending || !email.trim() || !password}
         className="w-full px-4 py-2.5 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {isPending ? "Overujem…" : "Prihlásiť sa"}
