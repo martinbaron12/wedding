@@ -17,6 +17,7 @@ import type { Guest, Invitation } from "@/db/schema";
 
 import { useCategories } from "./CategoriesContext";
 import { categoryMeta } from "./categories";
+import CategorySelect from "./CategorySelect";
 import ConfirmDialog from "./ConfirmDialog";
 import GuestDetailModal from "./GuestDetailModal";
 import ResetRsvpButton from "./ResetRsvpButton";
@@ -316,23 +317,13 @@ export default function GuestRow({
 
         {/* Kategória (dropdown) */}
         <td className="px-2 py-2.5">
-          <div
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${meta.chipBg} ${meta.chipBorder} pointer-events-none md:pointer-events-auto`}
-          >
-            <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
-            <select
-              value={categories.some((c) => c.id === categoryId) ? String(categoryId) : ""}
-              onChange={(e) => saveCategory(e.target.value === "" ? null : Number(e.target.value))}
-              className={`text-xs font-medium bg-transparent border-0 focus:outline-none cursor-pointer ${meta.chipText}`}
-            >
-              <option value="">Bez kategórie</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CategorySelect
+            variant="chip"
+            value={categoryId}
+            onChange={saveCategory}
+            ariaLabel={`Kategória — ${guest.name}`}
+            className="pointer-events-none md:pointer-events-auto"
+          />
         </td>
 
         {/* Odoslané (RSVP) — read-only, admin ho môže resetovať */}

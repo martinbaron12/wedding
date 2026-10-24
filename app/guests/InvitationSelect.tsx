@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { Invitation } from "@/db/schema";
 
 import { formatInvitationLabel } from "@/app/invitations/formatInvitation";
+
+import { useAnchoredPopover } from "./useAnchoredPopover";
 
 /** Lowercase bez diakritiky — „žuž" nájde aj „zuz". */
 function normalize(s: string): string {
@@ -60,9 +62,6 @@ export default function InvitationSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(
-    null,
-  );
 
   const options = useMemo<Option[]>(() => {
     const list: Option[] = invitations.map((inv) => ({
@@ -97,47 +96,15 @@ export default function InvitationSelect({
     if (focusTrigger) triggerRef.current?.focus();
   }
 
+  const closeSilently = useCallback(() => setOpen(false), []);
+
   function choose(o: Option | undefined) {
     if (!o) return;
     if (o.value !== value) onChange(o.value);
     close();
   }
 
-  // Poloha zoznamu pod (alebo nad) tlačidlom; prepočet pri skrolovaní / zmene okna.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const r = triggerRef.current?.getBoundingClientRect();
-      if (!r) return;
-      const width = Math.min(Math.max(r.width, 300), window.innerWidth - 16);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-      const below = window.innerHeight - r.bottom - 12;
-      const above = r.top - 12;
-      if (below >= 240 || below >= above) {
-        setPos({ left, width, top: r.bottom + 6, maxHeight: Math.min(360, below) });
-      } else {
-        setPos({ left, width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(360, above) });
-      }
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open]);
-
-  // Klik mimo zatvorí.
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!popRef.current?.contains(t) && !triggerRef.current?.contains(t)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+  const pos = useAnchoredPopover(open, triggerRef, popRef, closeSilently);
 
   // Aktívna položka vždy viditeľná.
   useEffect(() => {

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { createGuest } from "@/app/actions/guests";
 import type { Invitation } from "@/db/schema";
 
-import { useCategories } from "./CategoriesContext";
+import CategorySelect from "./CategorySelect";
 import InvitationSelect from "./InvitationSelect";
 import { useIsClient } from "./useIsClient";
 
@@ -25,7 +25,6 @@ type Props = {
 export default function AddGuestModal({ open, onClose, invitations }: Props) {
   const [name, setName] = useState("");
   const [invitationId, setInvitationId] = useState("");
-  const categories = useCategories();
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -191,25 +190,12 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
             </span>
           </label>
 
-          <label className="block">
+          <div>
             <span className="block text-xs uppercase tracking-wider text-slate-500 mb-1">
               Kategória
             </span>
-            <select
-              value={categoryId ?? ""}
-              onChange={(e) =>
-                setCategoryId(e.target.value === "" ? null : Number(e.target.value))
-              }
-              className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
-            >
-              <option value="">Bez kategórie</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
+            <CategorySelect value={categoryId} onChange={setCategoryId} />
+          </div>
         </div>
 
         {/* Footer */}
