@@ -1,0 +1,72 @@
+import Link from "next/link";
+
+import PageBackdrop from "./PageBackdrop";
+
+const FEATURES = [
+  { icon: "💌", title: "Pozvánky a RSVP", text: "Každá pozvánka má vlastný kód, hostia potvrdia účasť online." },
+  { icon: "📋", title: "Zoznam hostí", text: "Kategórie, stravovanie, poznámky — všetko na jednom mieste." },
+  { icon: "🪑", title: "Zasadací poriadok", text: "Stoly a miesta ťahaním myšou, aj s mapou sály." },
+  { icon: "🎵", title: "Playlist", text: "Hostia navrhujú a hlasujú za pesničky, DJ má vlastný prístup." },
+  { icon: "🎨", title: "Vlastný dizajn", text: "Farby, písmo a obsah stránky si upravíte v editore." },
+  { icon: "🔗", title: "Vlastná adresa", text: "Stránka na adrese vasa-svadba.<doména>, pripravená na zdieľanie." },
+];
+
+/**
+ * Úvodná stránka hlavnej domény (bez svadby) — predstavenie produktu
+ * a vstup do registrácie / účtu.
+ */
+export default function Landing({ loggedIn }: { loggedIn: boolean }) {
+  const primary = loggedIn
+    ? { href: "/moje-svadby", label: "Moje svadby" }
+    : { href: "/registracia", label: "Vytvoriť svadobnú stránku" };
+
+  return (
+    <main className="relative isolate flex-1">
+      <PageBackdrop />
+
+      <nav className="max-w-5xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
+        <span className="font-serif text-xl tracking-wide text-brand-900">Svadobná stránka</span>
+        {!loggedIn && (
+          <Link
+            href="/login"
+            className="inline-flex items-center min-h-11 px-4 py-2 rounded-full bg-white/80 border border-brand-200 text-brand-800 text-sm font-medium shadow-sm hover:bg-white transition-colors"
+          >
+            Prihlásiť sa
+          </Link>
+        )}
+      </nav>
+
+      <section className="max-w-3xl mx-auto px-6 pt-16 pb-20 text-center">
+        <p className="text-xs uppercase tracking-[0.3em] text-brand-700">Pre snúbencov</p>
+        <h1 className="font-serif text-5xl md:text-6xl text-brand-900 mt-4 leading-tight">
+          Vaša svadba na jednom mieste
+        </h1>
+        <p className="mt-6 text-lg text-slate-600 leading-relaxed">
+          Svadobná stránka pre hostí, potvrdzovanie účasti, zoznam hostí, zasadací poriadok
+          aj playlist. Založíte ju za pár minút.
+        </p>
+        <Link
+          href={primary.href}
+          className="mt-10 inline-flex items-center gap-2 px-6 py-3 rounded-full bg-brand-600 text-white font-medium shadow-lg shadow-brand-500/20 hover:bg-brand-700 active:scale-95 transition-all"
+        >
+          {primary.label} <span aria-hidden="true">→</span>
+        </Link>
+      </section>
+
+      <section className="max-w-5xl mx-auto px-6 pb-24 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {FEATURES.map((f) => (
+          <div
+            key={f.title}
+            className="bg-white/80 backdrop-blur rounded-2xl border border-brand-100 shadow-sm p-5"
+          >
+            <p className="text-2xl" aria-hidden="true">
+              {f.icon}
+            </p>
+            <h2 className="font-serif text-xl text-brand-900 mt-2">{f.title}</h2>
+            <p className="text-sm text-slate-600 mt-1 leading-relaxed">{f.text}</p>
+          </div>
+        ))}
+      </section>
+    </main>
+  );
+}

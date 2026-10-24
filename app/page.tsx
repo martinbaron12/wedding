@@ -1,12 +1,16 @@
 import Link from "next/link";
 
+import Landing from "./components/Landing";
 import PageBlocks from "./components/PageBlocks";
-import { getCurrentRole } from "./lib/auth";
+import { getCurrentRole, getCurrentUser } from "./lib/auth";
 import { blockAnchor } from "./lib/page-blocks";
 import { getPage } from "./lib/page-server";
-import { requireWedding } from "./lib/wedding";
+import { isPlatformHost, requireWedding } from "./lib/wedding";
 
 export default async function Home() {
+  // Hlavná doména (bez svadby) → predstavenie produktu.
+  if (await isPlatformHost()) return <Landing loggedIn={Boolean(await getCurrentUser())} />;
+
   // Odkazy do admin panelu vidí iba prihlásený admin —
   // bežní hostia ich nemajú. Admin sa prihlási cez /login.
   const isAdmin = (await getCurrentRole()) === "admin";

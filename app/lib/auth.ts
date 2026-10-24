@@ -1,16 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { and, eq, gt, ne } from "drizzle-orm";
+import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { db } from "@/db";
-import { sessions, users, weddingMembers, type User } from "@/db/schema";
+import { loginTokens, sessions, users, weddingMembers, type User } from "@/db/schema";
 
 import { hashPassword, verifyPassword } from "./password";
 import { RATE_LIMIT_MESSAGE, clearFailures, isRateLimited, recordFailure } from "./rate-limit";
-import { getWedding, requireWedding } from "./wedding";
+import { getWedding, isPlatformHost, requireWedding } from "./wedding";
 
 /**
  * Auth model:
@@ -23,6 +23,10 @@ import { getWedding, requireWedding } from "./wedding";
  * Prihlásenie = riadok v `sessions` viazaný na jednu svadbu. Cookie nesie
  * náhodný token, v DB je iba jeho SHA-256. Cookie je httpOnly a viazaná
  * na host, takže prihlásenie na jednej svadbe neplatí na inej.
+ *
+ * Na hlavnej doméne je session bez svadby (`weddingId` NULL) — iba účet
+ * (/moje-svadby). Do administrácie svadby sa z nej prechádza jednorazovým
+ * tokenom (`createLoginToken` → app/prechod/route.ts).
  */
 
 export type Role = "admin" | "dj";
@@ -36,9 +40,10 @@ function hashToken(token: string): string {
 
 /**
  * Vytvorí session pre svadbu a nastaví cookie. `userId = null` = DJ
- * prihlásený DJ heslom. Volať iba zo server actions.
+ * prihlásený DJ heslom, `weddingId = null` = účet na hlavnej doméne.
+ * Volať iba zo server actions / route handlerov.
  */
-export async function startSession(weddingId: number, userId: number | null): Promise<void> {
+export async function startSession(weddingId: number | null, userId: number | null): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await db.insert(sessions).values({ id: hashToken(token), weddingId, userId, expiresAt });
@@ -68,19 +73,22 @@ export async function endOtherSessions(userId: number): Promise<void> {
   await db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, current)));
 }
 
-/** Platná session aktuálnej svadby (raz za request). */
+/**
+ * Platná session aktuálnej svadby, na hlavnej doméne session účtu
+ * (raz za request).
+ */
 const getSession = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const wedding = await getWedding();
-  if (!wedding) return null;
+  if (!wedding && !(await isPlatformHost())) return null;
   const [session] = await db
     .select()
     .from(sessions)
     .where(
       and(
         eq(sessions.id, hashToken(token)),
-        eq(sessions.weddingId, wedding.id),
+        wedding ? eq(sessions.weddingId, wedding.id) : isNull(sessions.weddingId),
         gt(sessions.expiresAt, new Date()),
       ),
     );
@@ -151,6 +159,20 @@ export async function requireAdminOrDj(): Promise<number> {
   return (await requireWedding()).id;
 }
 
+/** Pre stránky účtu na hlavnej doméne: neprihlásený ide na /login. */
+export async function requireAccountPage(nextPath: string): Promise<User> {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  return user;
+}
+
+/** Pre server actions účtu na hlavnej doméne. */
+export async function requireAccount(): Promise<User> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Nie si prihlásený.");
+  return user;
+}
+
 /**
  * Hash na porovnanie, keď e-mail neexistuje — overenie hesla tak trvá
  * rovnako dlho a podľa času odpovede sa nedá zistiť, ktoré e-maily
@@ -181,4 +203,36 @@ export async function verifyCredentials(
   }
   await clearFailures(limitKey);
   return { ok: true, user };
+}
+
+const LOGIN_TOKEN_MS = 60 * 1000;
+
+/** Jednorazový token na prechod z hlavnej domény do administrácie svadby. */
+export async function createLoginToken(weddingId: number, userId: number): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await db.insert(loginTokens).values({
+    id: hashToken(token),
+    weddingId,
+    userId,
+    expiresAt: new Date(Date.now() + LOGIN_TOKEN_MS),
+  });
+  return token;
+}
+
+/**
+ * Použije token (zmaže ho, takže platí iba raz) a vráti ID používateľa,
+ * ak je platný pre danú svadbu.
+ */
+export async function consumeLoginToken(weddingId: number, token: string): Promise<number | null> {
+  const [row] = await db
+    .delete(loginTokens)
+    .where(
+      and(
+        eq(loginTokens.id, hashToken(token)),
+        eq(loginTokens.weddingId, weddingId),
+        gt(loginTokens.expiresAt, new Date()),
+      ),
+    )
+    .returning({ userId: loginTokens.userId });
+  return row?.userId ?? null;
 }

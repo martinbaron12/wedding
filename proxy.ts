@@ -25,7 +25,8 @@ export function proxy(req: NextRequest) {
 }
 
 /**
- * Matcher: chránené sú iba admin stránky. `/music` zámerne nie je
+ * Matcher: chránené sú iba admin stránky (a /moje-svadby — účet na
+ * hlavnej doméne). `/music` zámerne nie je
  * tu — je verejná (len prezeranie), admin akcie si overujú rolu
  * v samotných server actions.
  *
@@ -44,5 +45,6 @@ export const config = {
     "/design/:path*",
     "/editor/:path*",
     "/nastavenia/:path*",
+    "/moje-svadby/:path*",
   ],
 };

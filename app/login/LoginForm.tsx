@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
+import { accountLoginAction } from "@/app/actions/account";
 import { loginAction } from "@/app/actions/auth";
 
 /**
@@ -10,8 +11,17 @@ import { loginAction } from "@/app/actions/auth";
  * a nastaví httpOnly session cookie. Pri úspechu robíme `router.push` na
  * cieľovú stránku a `router.refresh()`, aby server components videli
  * novú rolu z cookie.
+ *
+ * `account` = prihlásenie do účtu na hlavnej doméne (/moje-svadby),
+ * inak do svadby aktuálnej domény.
  */
-export default function LoginForm({ nextPath }: { nextPath?: string }) {
+export default function LoginForm({
+  nextPath,
+  account = false,
+}: {
+  nextPath?: string;
+  account?: boolean;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,7 +34,11 @@ export default function LoginForm({ nextPath }: { nextPath?: string }) {
 
     startTransition(async () => {
       try {
-        const result = await loginAction(email, password, nextPath);
+        const result = await (account ? accountLoginAction : loginAction)(
+          email,
+          password,
+          nextPath,
+        );
         if (result.ok) {
           // Zavoláme refresh, aby server components (napr. music/page.tsx)
           // znova prečítali cookie a zobrazili admin UI.

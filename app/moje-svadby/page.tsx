@@ -1,0 +1,102 @@
+import { desc, eq } from "drizzle-orm";
+import { headers } from "next/headers";
+
+import LogoutButton from "@/app/components/LogoutButton";
+import PageBackdrop from "@/app/components/PageBackdrop";
+import { openWeddingAction } from "@/app/actions/account";
+import { requireAccountPage } from "@/app/lib/auth";
+import { requirePlatformHost, weddingOrigin } from "@/app/lib/wedding";
+import { db } from "@/db";
+import { weddingMembers, weddings } from "@/db/schema";
+
+import CreateWeddingForm from "./CreateWeddingForm";
+
+export const metadata = {
+  title: "Moje svadby",
+};
+
+export const dynamic = "force-dynamic";
+
+const ROLE_LABEL = { owner: "vlastník", admin: "organizátor", dj: "DJ" } as const;
+
+/** Účet na hlavnej doméne: zoznam svadieb používateľa a založenie novej. */
+export default async function MyWeddingsPage() {
+  await requirePlatformHost();
+  const user = await requireAccountPage("/moje-svadby");
+
+  const rows = await db
+    .select({
+      id: weddings.id,
+      slug: weddings.slug,
+      name: weddings.name,
+      role: weddingMembers.role,
+    })
+    .from(weddingMembers)
+    .innerJoin(weddings, eq(weddings.id, weddingMembers.weddingId))
+    .where(eq(weddingMembers.userId, user.id))
+    .orderBy(desc(weddings.createdAt));
+  const list = await Promise.all(
+    rows.map(async (w) => ({ ...w, origin: await weddingOrigin(w.slug) })),
+  );
+  // Doména, pod ktorou dostane svadba subdoménu (na náhľad adresy vo formulári).
+  const baseHost = ((await headers()).get("host") ?? "").replace(/^www\./, "");
+
+  return (
+    <main className="relative isolate min-h-screen py-16 px-6">
+      <PageBackdrop />
+      <div className="max-w-2xl mx-auto space-y-6">
+        <header className="flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="font-serif text-4xl md:text-5xl text-brand-900">Moje svadby</h1>
+            <p className="text-sm text-slate-500 mt-1">{user.email}</p>
+          </div>
+          <LogoutButton />
+        </header>
+
+        {list.length > 0 && (
+          <ul className="space-y-3">
+            {list.map((w) => (
+              <li
+                key={w.id}
+                className="bg-white rounded-2xl border border-brand-100 shadow-sm p-5 flex items-center justify-between gap-4 flex-wrap"
+              >
+                <div className="min-w-0">
+                  <p className="font-serif text-2xl text-brand-900 truncate">{w.name}</p>
+                  <a
+                    href={w.origin}
+                    className="text-sm text-slate-500 hover:text-brand-700 break-all"
+                  >
+                    {w.origin.replace(/^https?:\/\//, "")}
+                  </a>
+                  <span className="ml-2 text-[11px] uppercase tracking-wider text-slate-400">
+                    {ROLE_LABEL[w.role]}
+                  </span>
+                </div>
+                <form action={openWeddingAction.bind(null, w.id)}>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-full bg-brand-600 text-white text-sm font-medium shadow-sm hover:bg-brand-700 transition-colors"
+                  >
+                    {w.role === "dj" ? "Otvoriť playlist" : "Administrácia"} →
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <section className="bg-white rounded-3xl shadow-xl border border-brand-100 overflow-hidden">
+          <div className="px-6 pt-6 pb-4 border-b border-slate-100">
+            <h2 className="font-serif text-2xl text-brand-900">
+              {list.length ? "Nová svadba" : "Vytvor svoju prvú svadbu"}
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Svadba dostane vlastnú adresu, ktorú pošleš hosťom.
+            </p>
+          </div>
+          <CreateWeddingForm baseHost={baseHost} />
+        </section>
+      </div>
+    </main>
+  );
+}
