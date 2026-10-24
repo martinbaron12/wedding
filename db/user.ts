@@ -7,6 +7,8 @@ import { parseArgs } from "node:util";
  *
  *   npm run user:add -- --email meno@example.com --wedding peta-mato [--role owner|admin|dj] [--name "Meno"]
  *   npm run user:add:prod -- ...   (to isté na produkčnej DB)
+ *   npm run user:add -- --email meno@example.com --reset-password
+ *                                  (nové heslo pre existujúci účet, odhlási ho všade)
  *
  * Heslo sa pri novom účte pýta skryto v termináli (alebo z env
  * NEW_USER_PASSWORD pre automatizáciu), nikdy nie ako argument.
@@ -37,10 +39,12 @@ async function main() {
       wedding: { type: "string" },
       role: { type: "string", default: "owner" },
       name: { type: "string", default: "" },
+      "reset-password": { type: "boolean", default: false },
     },
   });
   const email = values.email?.trim().toLowerCase();
   const role = values.role as "owner" | "admin" | "dj";
+  if (email && values["reset-password"]) return resetPassword(email);
   if (!email || !values.wedding || !["owner", "admin", "dj"].includes(role)) {
     throw new Error("Použitie: --email <e-mail> --wedding <slug> [--role owner|admin|dj] [--name <meno>]");
   }
@@ -49,7 +53,7 @@ async function main() {
   const { db } = await import("./index");
   const { users, weddingMembers, weddings } = await import("./schema");
   const { databaseLabel } = await import("./url");
-  const { hashPassword, passwordProblem } = await import("../app/lib/password");
+  const { hashPassword } = await import("../app/lib/password");
 
   console.log(`Databáza: ${databaseLabel()}`);
   const [wedding] = await db.select().from(weddings).where(eq(weddings.slug, values.wedding));
@@ -59,12 +63,7 @@ async function main() {
   if (user) {
     console.log(`Účet ${email} už existuje — iba ho pridám do svadby.`);
   } else {
-    const password = process.env.NEW_USER_PASSWORD ?? (await askHidden(`Heslo pre ${email}: `));
-    const problem = passwordProblem(password);
-    if (problem) throw new Error(problem);
-    if (!process.env.NEW_USER_PASSWORD && (await askHidden("Zopakuj heslo: ")) !== password) {
-      throw new Error("Heslá sa nezhodujú.");
-    }
+    const password = await askNewPassword(email);
     [user] = await db
       .insert(users)
       .values({ email, name: values.name, passwordHash: await hashPassword(password) })
@@ -80,6 +79,35 @@ async function main() {
       set: { role },
     });
   console.log(`✅ ${email} je ${role} svadby „${wedding.name}" (${wedding.slug}).`);
+  process.exit(0);
+}
+
+async function askNewPassword(email: string): Promise<string> {
+  const { passwordProblem } = await import("../app/lib/password");
+  const password = process.env.NEW_USER_PASSWORD ?? (await askHidden(`Heslo pre ${email}: `));
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(problem);
+  if (!process.env.NEW_USER_PASSWORD && (await askHidden("Zopakuj heslo: ")) !== password) {
+    throw new Error("Heslá sa nezhodujú.");
+  }
+  return password;
+}
+
+async function resetPassword(email: string) {
+  const { eq } = await import("drizzle-orm");
+  const { db } = await import("./index");
+  const { sessions, users } = await import("./schema");
+  const { databaseLabel } = await import("./url");
+  const { hashPassword } = await import("../app/lib/password");
+
+  console.log(`Databáza: ${databaseLabel()}`);
+  const [user] = await db.select().from(users).where(eq(users.email, email));
+  if (!user) throw new Error(`Účet ${email} neexistuje.`);
+
+  const passwordHash = await hashPassword(await askNewPassword(email));
+  await db.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+  await db.delete(sessions).where(eq(sessions.userId, user.id));
+  console.log(`✅ Heslo pre ${email} zmenené, staré prihlásenia zrušené.`);
   process.exit(0);
 }
 

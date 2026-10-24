@@ -8,6 +8,8 @@ import { cache } from "react";
 import { db } from "@/db";
 import { sessions, users, weddingMembers, type User } from "@/db/schema";
 
+import { hashPassword, verifyPassword } from "./password";
+import { RATE_LIMIT_MESSAGE, clearFailures, isRateLimited, recordFailure } from "./rate-limit";
 import { getWedding, requireWedding } from "./wedding";
 
 /**
@@ -147,4 +149,36 @@ export async function requireAdminOrDj(): Promise<number> {
     throw new Error("Nemáš oprávnenie na túto akciu (vyžaduje sa admin alebo DJ).");
   }
   return (await requireWedding()).id;
+}
+
+/**
+ * Hash na porovnanie, keď e-mail neexistuje — overenie hesla tak trvá
+ * rovnako dlho a podľa času odpovede sa nedá zistiť, ktoré e-maily
+ * máme v DB.
+ */
+let dummyHash: Promise<string> | null = null;
+
+/**
+ * Overí e-mail a heslo (s limitom neúspešných pokusov). Spoločné pre
+ * prihlásenie do svadby aj do účtu na hlavnej doméne.
+ */
+export async function verifyCredentials(
+  email: string,
+  password: string,
+): Promise<{ ok: true; user: User } | { ok: false; error: string }> {
+  const normalized = String(email ?? "").trim().toLowerCase();
+  if (!normalized || !password) return { ok: false, error: "Zadaj e-mail aj heslo." };
+
+  const limitKey = `login:${normalized}`;
+  if (await isRateLimited(limitKey)) return { ok: false, error: RATE_LIMIT_MESSAGE };
+
+  const [user] = await db.select().from(users).where(eq(users.email, normalized));
+  dummyHash ??= hashPassword("timing-equalizer");
+  const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
+  if (!user || !valid) {
+    await recordFailure(limitKey);
+    return { ok: false, error: "Nesprávny e-mail alebo heslo." };
+  }
+  await clearFailures(limitKey);
+  return { ok: true, user };
 }

@@ -3,8 +3,8 @@
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 
-import { endSession, startSession, type Role } from "@/app/lib/auth";
-import { hashPassword, verifyPassword } from "@/app/lib/password";
+import { endSession, startSession, verifyCredentials, type Role } from "@/app/lib/auth";
+import { verifyPassword } from "@/app/lib/password";
 import {
   RATE_LIMIT_MESSAGE,
   clearFailures,
@@ -13,16 +13,9 @@ import {
 } from "@/app/lib/rate-limit";
 import { requireWedding } from "@/app/lib/wedding";
 import { db } from "@/db";
-import { users, weddingMembers } from "@/db/schema";
+import { weddingMembers } from "@/db/schema";
 
 type LoginResult = { ok: true; role: Role; redirectTo: string } | { ok: false; error: string };
-
-/**
- * Hash na porovnanie, keď e-mail neexistuje — overenie hesla tak trvá
- * rovnako dlho a podľa času odpovede sa nedá zistiť, ktoré e-maily
- * máme v DB.
- */
-let dummyHash: Promise<string> | null = null;
 
 /**
  * Prihlásenie organizátora (e-mail + heslo) do svadby aktuálnej domény.
@@ -37,20 +30,9 @@ export async function loginAction(
   nextPath?: string,
 ): Promise<LoginResult> {
   const wedding = await requireWedding();
-  const normalized = String(email ?? "").trim().toLowerCase();
-  if (!normalized || !password) return { ok: false, error: "Zadaj e-mail aj heslo." };
-
-  const limitKey = `login:${normalized}`;
-  if (await isRateLimited(limitKey)) return { ok: false, error: RATE_LIMIT_MESSAGE };
-
-  const [user] = await db.select().from(users).where(eq(users.email, normalized));
-  dummyHash ??= hashPassword("timing-equalizer");
-  const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
-  if (!user || !valid) {
-    await recordFailure(limitKey);
-    return { ok: false, error: "Nesprávny e-mail alebo heslo." };
-  }
-  await clearFailures(limitKey);
+  const result = await verifyCredentials(email, password);
+  if (!result.ok) return result;
+  const { user } = result;
 
   const [member] = await db
     .select({ role: weddingMembers.role })
