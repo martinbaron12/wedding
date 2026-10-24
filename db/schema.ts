@@ -440,18 +440,33 @@ export type MemberRole = (typeof memberRoleEnum.enumValues)[number];
  * Prihlásenia. Cookie nesie náhodný token, v DB je iba jeho SHA-256
  * (únik DB neumožní prihlásenie). Session platí iba pre jednu svadbu —
  * cookie je aj tak viazaná na host. `userId` NULL = DJ prihlásený DJ heslom.
+ * `weddingId` NULL = prihlásenie do účtu na hlavnej doméne (/moje-svadby).
  */
 export const sessions = pgTable(
   "sessions",
   {
     id: varchar("id", { length: 64 }).primaryKey(),
-    weddingId: weddingId(),
+    weddingId: integer("wedding_id").references(() => weddings.id, { onDelete: "cascade" }),
     userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
+
+/**
+ * Jednorazové tokeny na prechod z hlavnej domény do administrácie svadby
+ * (subdoména má vlastné cookies, viď app/prechod/route.ts). Platia minútu,
+ * v DB je iba SHA-256 tokenu, použitím sa zmažú.
+ */
+export const loginTokens = pgTable("login_tokens", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  weddingId: weddingId(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
 
 /**
  * Počítadlo neúspešných prihlásení (ochrana proti hádaniu hesla).

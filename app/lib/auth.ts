@@ -103,7 +103,7 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
  */
 export const getCurrentRole = cache(async (): Promise<Role | null> => {
   const session = await getSession();
-  if (!session) return null;
+  if (!session?.weddingId) return null;
   if (!session.userId) return "dj";
   const [member] = await db
     .select({ role: weddingMembers.role })
