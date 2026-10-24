@@ -36,7 +36,7 @@ export default async function GuestsPage() {
       <AdminNav />
       <main className="relative isolate min-h-screen pt-8 pb-16 px-6">
         <PageBackdrop />
-        <div className="max-w-5xl mx-auto">
+        <div className="max-w-7xl mx-auto">
           <header className="mb-6 flex items-center justify-between gap-4 flex-wrap">
             <h1 className="font-serif text-4xl md:text-5xl text-brand-900">
               Hostia{" "}

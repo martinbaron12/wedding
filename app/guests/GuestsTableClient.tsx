@@ -93,8 +93,8 @@ export default function GuestsTableClient({
   }, [initialGuests, filter, active]);
 
   return (
-    <>
-      <div className="mb-4">
+    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6 lg:items-start">
+      <aside className="mb-4 lg:mb-0 lg:sticky lg:top-6">
         <GuestsFilterBar
           filter={filter}
           onChange={setFilter}
@@ -102,19 +102,21 @@ export default function GuestsTableClient({
           visibleCount={filteredGuests.length}
           invitations={invitations}
         />
+      </aside>
+
+      <div className="min-w-0">
+        <SortableGuestsTable
+          initialGuests={filteredGuests}
+          invitations={invitations}
+          dragDisabled={active}
+        />
+
+        {active && filteredGuests.length === 0 && (
+          <p className="text-center text-slate-500 mt-6 text-sm">
+            Žiadni hostia nespĺňajú zvolený filter.
+          </p>
+        )}
       </div>
-
-      <SortableGuestsTable
-        initialGuests={filteredGuests}
-        invitations={invitations}
-        dragDisabled={active}
-      />
-
-      {active && filteredGuests.length === 0 && (
-        <p className="text-center text-slate-500 mt-6 text-sm">
-          Žiadni hostia nespĺňajú zvolený filter.
-        </p>
-      )}
-    </>
+    </div>
   );
 }

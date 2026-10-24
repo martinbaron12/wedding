@@ -38,7 +38,13 @@ export default async function AdminNav() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 pb-2 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <p className="min-w-0 truncate">
-            <span className="font-serif text-xl text-brand-900">{wedding.name}</span>
+            <Link
+              href="/"
+              title="Hlavná stránka svadby"
+              className="font-serif text-xl text-brand-900 hover:text-brand-600 transition-colors"
+            >
+              {wedding.name}
+            </Link>
             <span className="ml-2 text-[11px] uppercase tracking-wider text-slate-400">
               {role === "dj" ? "DJ" : "administrácia"}
             </span>

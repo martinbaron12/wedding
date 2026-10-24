@@ -80,9 +80,8 @@ type Props = {
 /**
  * Panel filtrov pre admin tabuľku hostí.
  *
- * Layout je rozdelený do dvoch riadkov:
- *   1) textové hľadanie ID + tri-stavové toggly (pozvánka / RSVP)
- *   2) chipy kategórií + „iba deti" + counter / vyčistiť
+ * Zvislý panel — na širokej obrazovke stojí vľavo vedľa tabuľky
+ * (GuestsTableClient), na mobile nad ňou.
  */
 export default function GuestsFilterBar({
   filter,
@@ -102,133 +101,111 @@ export default function GuestsFilterBar({
   }
 
   return (
-    <div className="space-y-3">
-      {/* ── Riadok 1: text search ───────────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        {/* Meno – substring, diakritiky-insenzitívne */}
-        <label className="inline-flex items-center gap-2">
-          <span className="text-slate-500 uppercase tracking-wider">Meno</span>
-          <SearchInput
-            value={filter.nameQuery}
-            onChange={(v) => onChange({ ...filter, nameQuery: v })}
-            placeholder="hľadať… (napr. „zuz“)"
-            mono={false}
-            minWidthClass="min-w-44"
-          />
-        </label>
-
-        {/* Pozvánka – presná zhoda cez dropdown */}
-        <label className="inline-flex items-center gap-2">
-          <span className="text-slate-500 uppercase tracking-wider">
-            Pozvánka
-          </span>
-          <InvitationSelect
-            value={filter.invitationIdQuery}
-            onChange={(v) =>
-              onChange({ ...filter, invitationIdQuery: v })
-            }
-            invitations={invitations}
-            allowEmpty
-            emptyLabel="— všetky —"
-            className="min-w-40 max-w-[16rem] pl-3 pr-2 py-1.5 rounded-full border border-brand-100 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300 focus:border-brand-300"
-          />
-        </label>
-      </div>
-
-      {/* ── Riadok 2: stavové tri-state toggly ──────────────────── */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        <TriStateToggle
-          label="Potvrdené"
-          value={filter.submitted}
-          onChange={(v) => onChange({ ...filter, submitted: v })}
-        />
-      </div>
-
-      {/* ── Riadok 3: chipy kategórií + iba deti + reset ────────── */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-slate-500 uppercase tracking-wider mr-1">
-          Kategórie
-        </span>
-
-        {categories.map(({ id }) => {
-          const m = categoryMeta(categories, id);
-          const on = filter.categories.has(id);
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => toggleCategory(id)}
-              aria-pressed={on}
-              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
-                on
-                  ? `${m.chipBg} ${m.chipBorder} ${m.chipText} shadow-sm shadow-brand-500/10`
-                  : "bg-white border-brand-100 text-slate-500 hover:bg-brand-50"
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${on ? m.dot : "bg-slate-300"}`}
-              />
-              {m.label}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() =>
-            onChange({ ...filter, uncategorized: !filter.uncategorized })
-          }
-          aria-pressed={filter.uncategorized}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
-            filter.uncategorized
-              ? `${UNCATEGORIZED_META.chipBg} border-slate-400 text-slate-700 shadow-sm shadow-brand-500/10`
-              : "bg-white border-brand-100 border-dashed text-slate-400 hover:bg-brand-50"
-          }`}
-        >
-          <span
-            className={`w-2 h-2 rounded-full ${
-              filter.uncategorized ? "bg-slate-500" : "bg-slate-300"
-            }`}
-          />
-          {UNCATEGORIZED_META.label}
-        </button>
-
-        <span
-          className="mx-1 h-4 w-px bg-slate-300 hidden sm:inline-block"
-          aria-hidden="true"
-        />
-
-        <button
-          type="button"
-          onClick={() =>
-            onChange({ ...filter, onlyChildren: !filter.onlyChildren })
-          }
-          aria-pressed={filter.onlyChildren}
-          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
-            filter.onlyChildren
-              ? "bg-amber-100 border-amber-300 text-amber-800 shadow-sm shadow-brand-500/10"
-              : "bg-white border-brand-100 text-slate-500 hover:bg-brand-50"
-          }`}
-        >
-          <span aria-hidden="true">🧒</span>
-          Iba deti
-        </button>
-
+    <div className="rounded-3xl border border-white bg-white/90 backdrop-blur shadow-xl shadow-brand-500/10 p-4 space-y-5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-serif text-lg text-brand-900">Filtre</span>
         {active && (
-          <>
-            <button
-              type="button"
-              onClick={() => onChange(makeEmptyFilter())}
-              className="ml-1 inline-flex items-center gap-1 px-2 py-1 rounded-full text-brand-700 hover:bg-brand-50 border border-transparent hover:border-brand-200"
-            >
-              <span aria-hidden="true">✕</span> Vyčistiť
-            </button>
-            <span className="text-slate-500 ml-1 tabular-nums">
-              {visibleCount} / {totalCount}
-            </span>
-          </>
+          <button
+            type="button"
+            onClick={() => onChange(makeEmptyFilter())}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-brand-700 hover:bg-brand-50 border border-transparent hover:border-brand-200"
+          >
+            <span aria-hidden="true">✕</span> Vyčistiť
+          </button>
         )}
       </div>
+
+      {/* Meno – substring, diakritiky-insenzitívne */}
+      <label className="block space-y-1.5">
+        <span className="block text-slate-500 uppercase tracking-wider">Meno</span>
+        <SearchInput
+          value={filter.nameQuery}
+          onChange={(v) => onChange({ ...filter, nameQuery: v })}
+          placeholder="hľadať… (napr. „zuz“)"
+          mono={false}
+          minWidthClass="w-full"
+        />
+      </label>
+
+      {/* Pozvánka – presná zhoda cez dropdown */}
+      <label className="block space-y-1.5">
+        <span className="block text-slate-500 uppercase tracking-wider">Pozvánka</span>
+        <InvitationSelect
+          value={filter.invitationIdQuery}
+          onChange={(v) => onChange({ ...filter, invitationIdQuery: v })}
+          invitations={invitations}
+          allowEmpty
+          emptyLabel="— všetky —"
+          className="w-full pl-3 pr-2 py-1.5 rounded-full border border-brand-100 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300 focus:border-brand-300"
+        />
+      </label>
+
+      <TriStateToggle
+        label="Potvrdené"
+        value={filter.submitted}
+        onChange={(v) => onChange({ ...filter, submitted: v })}
+      />
+
+      {/* Kategórie */}
+      <div className="space-y-1.5">
+        <span className="block text-slate-500 uppercase tracking-wider">Kategórie</span>
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map(({ id }) => {
+            const m = categoryMeta(categories, id);
+            const on = filter.categories.has(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => toggleCategory(id)}
+                aria-pressed={on}
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
+                  on
+                    ? `${m.chipBg} ${m.chipBorder} ${m.chipText} shadow-sm shadow-brand-500/10`
+                    : "bg-white border-brand-100 text-slate-500 hover:bg-brand-50"
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${on ? m.dot : "bg-slate-300"}`} />
+                {m.label}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => onChange({ ...filter, uncategorized: !filter.uncategorized })}
+            aria-pressed={filter.uncategorized}
+            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
+              filter.uncategorized
+                ? `${UNCATEGORIZED_META.chipBg} border-slate-400 text-slate-700 shadow-sm shadow-brand-500/10`
+                : "bg-white border-brand-100 border-dashed text-slate-400 hover:bg-brand-50"
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${filter.uncategorized ? "bg-slate-500" : "bg-slate-300"}`} />
+            {UNCATEGORIZED_META.label}
+          </button>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onChange({ ...filter, onlyChildren: !filter.onlyChildren })}
+        aria-pressed={filter.onlyChildren}
+        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
+          filter.onlyChildren
+            ? "bg-amber-100 border-amber-300 text-amber-800 shadow-sm shadow-brand-500/10"
+            : "bg-white border-brand-100 text-slate-500 hover:bg-brand-50"
+        }`}
+      >
+        <span aria-hidden="true">🧒</span>
+        Iba deti
+      </button>
+
+      {active && (
+        <p className="pt-3 border-t border-brand-100 text-slate-500 tabular-nums">
+          Zobrazených {visibleCount} z {totalCount}
+        </p>
+      )}
     </div>
   );
 }
@@ -249,8 +226,8 @@ function TriStateToggle({
   onChange: (v: TriState) => void;
 }) {
   return (
-    <div className="inline-flex items-center gap-2">
-      <span className="text-slate-500 uppercase tracking-wider">{label}</span>
+    <div className="space-y-1.5">
+      <span className="block text-slate-500 uppercase tracking-wider">{label}</span>
       <div
         className="inline-flex rounded-full border border-brand-100 bg-white overflow-hidden"
         role="group"
@@ -300,7 +277,7 @@ function SearchInput({
   minWidthClass: string;
 }) {
   return (
-    <div className="relative">
+    <div className="relative w-full">
       <span
         className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400"
         aria-hidden="true"
