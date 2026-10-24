@@ -75,6 +75,8 @@ type Props = {
   visibleCount: number;
   /** Zoznam všetkých pozvánok pre dropdown filter. */
   invitations: Invitation[];
+  /** Počet hostí podľa kódu pozvánky (zobrazí sa vo výbere pozvánky). */
+  invitationCounts: Record<string, number>;
 };
 
 /**
@@ -89,6 +91,7 @@ export default function GuestsFilterBar({
   totalCount,
   visibleCount,
   invitations,
+  invitationCounts,
 }: Props) {
   const categories = useCategories();
   const active = isFilterActive(filter);
@@ -134,6 +137,7 @@ export default function GuestsFilterBar({
           value={filter.invitationIdQuery}
           onChange={(v) => onChange({ ...filter, invitationIdQuery: v })}
           invitations={invitations}
+          counts={invitationCounts}
           allowEmpty
           emptyLabel="— všetky —"
           className="w-full pl-3 pr-2 py-1.5 rounded-full border border-brand-100 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300 focus:border-brand-300"

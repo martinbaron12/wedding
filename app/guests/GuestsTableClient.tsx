@@ -92,6 +92,12 @@ export default function GuestsTableClient({
     });
   }, [initialGuests, filter, active]);
 
+  const invitationCounts = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const g of initialGuests) m[g.invitationId] = (m[g.invitationId] ?? 0) + 1;
+    return m;
+  }, [initialGuests]);
+
   return (
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6 lg:items-start">
       <aside className="mb-4 lg:mb-0 lg:sticky lg:top-6">
@@ -101,6 +107,7 @@ export default function GuestsTableClient({
           totalCount={initialGuests.length}
           visibleCount={filteredGuests.length}
           invitations={invitations}
+          invitationCounts={invitationCounts}
         />
       </aside>
 
