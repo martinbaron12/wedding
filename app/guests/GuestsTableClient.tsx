@@ -27,7 +27,7 @@ import GuestsFilterBar, {
 const SortableGuestsTable = dynamic(() => import("./SortableGuestsTable"), {
   ssr: false,
   loading: () => (
-    <div className="overflow-x-auto rounded-xl border border-brand-100 bg-white shadow-sm shadow-brand-500/10">
+    <div className="overflow-x-auto rounded-3xl border border-white bg-white/90 backdrop-blur shadow-xl shadow-brand-500/10">
       <table className="w-full text-sm">
         <tbody>
           <tr>
@@ -68,9 +68,9 @@ export default function GuestsTableClient({
     return initialGuests.filter((g) => {
       // Kategórie (whitelist)
       if (catFilterActive) {
-        if (g.category === null) {
+        if (g.categoryId === null) {
           if (!filter.uncategorized) return false;
-        } else if (!filter.categories.has(g.category)) {
+        } else if (!filter.categories.has(g.categoryId)) {
           return false;
         }
       }

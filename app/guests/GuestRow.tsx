@@ -13,12 +13,23 @@ import {
   updateGuestName,
 } from "@/app/actions/guests";
 import { formatInvitationLabelByCode } from "@/app/invitations/formatInvitation";
-import type { Guest, GuestCategory, Invitation } from "@/db/schema";
+import type { Guest, Invitation } from "@/db/schema";
 
-import { CATEGORY_META, CATEGORY_ORDER, UNCATEGORIZED_META } from "./categories";
+import { useCategories } from "./CategoriesContext";
+import { categoryMeta } from "./categories";
 import ConfirmDialog from "./ConfirmDialog";
 import GuestDetailModal from "./GuestDetailModal";
 import ResetRsvpButton from "./ResetRsvpButton";
+
+/** „Mamina Majka" → „MM", „Kubo" → „K" */
+function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 /**
  * Kompaktný sortable riadok tabuľky hostí.
@@ -63,7 +74,8 @@ export default function GuestRow({
 
   // Lokálny stav pre inline editovateľné polia. Inicializuje sa z `guest`.
   const [name, setName] = useState(guest.name);
-  const [category, setCategory] = useState<GuestCategory | null>(guest.category);
+  const categories = useCategories();
+  const [categoryId, setCategoryId] = useState<number | null>(guest.categoryId);
   const [isChild, setIsChild] = useState(guest.isChild);
 
   // Sync z `guest` prop, keď sa zmení (napr. po router.refresh() z modalu
@@ -75,14 +87,14 @@ export default function GuestRow({
   if (prevGuest !== guest) {
     setPrevGuest(guest);
     setName(guest.name);
-    setCategory(guest.category);
+    setCategoryId(guest.categoryId);
     setIsChild(guest.isChild);
   }
 
-  // Farby počítame z lokálneho `category` (nie z prop `guest.category`),
+  // Farby počítame z lokálneho `categoryId` (nie z prop `guest.categoryId`),
   // aby sa vzhľad zmenil okamžite po prepnutí dropdownu — bez čakania
   // na revalidáciu z DB.
-  const meta = category ? CATEGORY_META[category] : UNCATEGORIZED_META;
+  const meta = categoryMeta(categories, categoryId);
 
   const [, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -120,8 +132,8 @@ export default function GuestRow({
     });
   }
 
-  function saveCategory(next: GuestCategory | null) {
-    setCategory(next);
+  function saveCategory(next: number | null) {
+    setCategoryId(next);
     setError(null);
     startTransition(async () => {
       try {
@@ -129,7 +141,7 @@ export default function GuestRow({
       } catch (e) {
         console.error(e);
         setError(e instanceof Error ? e.message : "Chyba pri ukladaní");
-        setCategory(guest.category);
+        setCategoryId(guest.categoryId);
       }
     });
   }
@@ -155,12 +167,12 @@ export default function GuestRow({
       <tr
         ref={setNodeRef}
         style={style}
-        className={`border-t border-slate-100 align-middle border-l-4 ${meta.rowBar} ${meta.rowBg} cursor-pointer md:cursor-default active:bg-slate-100/60 md:active:bg-transparent transition-colors ${
-          isDragging ? "opacity-60 shadow-lg z-10 relative" : ""
+        className={`group border-t border-brand-50 first:border-t-0 align-middle hover:bg-brand-50/40 cursor-pointer md:cursor-default transition-colors ${
+          isDragging ? "opacity-70 bg-white shadow-lg z-10 relative" : ""
         }`}
       >
         {/* Drag handle */}
-        <td className="pl-3 pr-1 py-2 w-8">
+        <td className="pl-4 pr-1 py-2.5 w-8">
           <button
             type="button"
             data-row-action
@@ -183,8 +195,8 @@ export default function GuestRow({
             style={{ touchAction: dragDisabled ? "auto" : "none" }}
             className={`w-8 h-10 md:w-6 md:h-8 flex items-center justify-center select-none text-lg ${
               dragDisabled
-                ? "text-slate-300 cursor-not-allowed"
-                : "text-slate-400 hover:text-slate-700 cursor-grab active:cursor-grabbing"
+                ? "text-slate-200 cursor-not-allowed"
+                : "text-slate-300 hover:text-brand-500 cursor-grab active:cursor-grabbing"
             }`}
             title={
               dragDisabled
@@ -197,8 +209,14 @@ export default function GuestRow({
         </td>
 
         {/* Meno (inline edit) + prípadný „dieťa" badge */}
-        <td className="px-2 py-2">
-          <div className="flex items-center gap-1.5">
+        <td className="px-2 py-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-[11px] font-semibold tracking-wide ${meta.avatar}`}
+            >
+              {initials(name)}
+            </span>
             <input
               type="text"
               value={name}
@@ -216,7 +234,7 @@ export default function GuestRow({
                * na mobile tap prejde cez input priamo na <tr>
                * (klik otvorí detail), na desktop input funguje normálne.
                */
-              className="flex-1 min-w-36 px-2 py-1 rounded border border-transparent hover:border-slate-200 focus:border-brand-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent pointer-events-none md:pointer-events-auto"
+              className="flex-1 min-w-36 px-2 py-1 rounded-lg border border-transparent hover:border-brand-100 focus:border-brand-300 focus:bg-white focus:outline-none text-sm font-medium text-slate-800 bg-transparent pointer-events-none md:pointer-events-auto"
             />
             {isChild && (
               <span
@@ -233,7 +251,7 @@ export default function GuestRow({
               type="button"
               data-row-action
               onClick={() => setDetailOpen(true)}
-              className="md:hidden shrink-0 px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-xs font-medium hover:bg-brand-50 bg-white"
+              className="md:hidden shrink-0 px-3 py-1.5 rounded-full bg-brand-50 text-brand-700 text-xs font-medium hover:bg-brand-100"
             >
               Detail
             </button>
@@ -248,7 +266,7 @@ export default function GuestRow({
             pozadie + malú ikonku 📬 pred menom (rovnako ako na /invitations
             je celá karta doručenej pozvánky zelená). Pre orphan hostí
             (neznáma pozvánka) chip zostáva neutrálny. */}
-        <td className="px-2 py-2">
+        <td className="px-2 py-2.5">
           {(() => {
             const currentInvitation = invitations.find(
               (i) => i.inviteCode === guest.invitationId,
@@ -297,24 +315,20 @@ export default function GuestRow({
         </td>
 
         {/* Kategória (dropdown) */}
-        <td className="px-2 py-2">
+        <td className="px-2 py-2.5">
           <div
-            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border ${meta.chipBg} ${meta.chipBorder} pointer-events-none md:pointer-events-auto`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${meta.chipBg} ${meta.chipBorder} pointer-events-none md:pointer-events-auto`}
           >
             <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
             <select
-              value={category ?? ""}
-              onChange={(e) =>
-                saveCategory(
-                  e.target.value === "" ? null : (e.target.value as GuestCategory),
-                )
-              }
+              value={categories.some((c) => c.id === categoryId) ? String(categoryId) : ""}
+              onChange={(e) => saveCategory(e.target.value === "" ? null : Number(e.target.value))}
               className={`text-xs font-medium bg-transparent border-0 focus:outline-none cursor-pointer ${meta.chipText}`}
             >
               <option value="">Bez kategórie</option>
-              {CATEGORY_ORDER.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_META[c].label}
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
                 </option>
               ))}
             </select>
@@ -322,22 +336,24 @@ export default function GuestRow({
         </td>
 
         {/* Odoslané (RSVP) — read-only, admin ho môže resetovať */}
-        <td className="px-2 py-2 text-center">
+        <td className="px-2 py-2.5 text-center">
           {guest.submitted ? (
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block px-2 py-0.5 rounded-full bg-brand-100 text-brand-700 text-xs font-medium">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 ring-1 ring-emerald-200 text-emerald-700 text-xs font-medium">
                 ✓ áno
               </span>
               <ResetRsvpButton guestId={guest.id} guestName={guest.name} />
             </span>
           ) : (
-            <span className="text-xs text-slate-400">nie</span>
+            <span className="inline-block px-2.5 py-0.5 rounded-full ring-1 ring-slate-200 text-slate-400 text-xs">
+              nie
+            </span>
           )}
         </td>
 
         {/* Akcie */}
-        <td className="px-3 py-2 text-right">
-          <div className="inline-flex items-center gap-1.5">
+        <td className="px-4 py-2.5 text-right">
+          <div className="inline-flex items-center gap-1">
             <button
               type="button"
               data-row-action
@@ -349,10 +365,10 @@ export default function GuestRow({
                   : `Označiť ${guest.name} ako dieťa`
               }
               title={isChild ? "Označené ako dieťa – klikni na zrušenie" : "Označiť ako dieťa"}
-              className={`w-8 h-8 flex items-center justify-center rounded-lg border text-base leading-none transition-colors ${
+              className={`w-8 h-8 flex items-center justify-center rounded-full text-base leading-none transition-all ${
                 isChild
-                  ? "bg-amber-100 border-amber-300 text-amber-700 hover:bg-amber-200"
-                  : "bg-white border-brand-100 text-slate-400 hover:bg-brand-50 hover:text-slate-600"
+                  ? "bg-amber-100 hover:bg-amber-200"
+                  : "grayscale opacity-40 hover:opacity-100 hover:grayscale-0 hover:bg-brand-50"
               }`}
             >
               <span aria-hidden="true">🧒</span>
@@ -361,7 +377,7 @@ export default function GuestRow({
               type="button"
               data-row-action
               onClick={() => setDetailOpen(true)}
-              className="hidden md:inline-flex px-3 py-1.5 rounded-lg border border-brand-300 text-brand-700 text-xs font-medium hover:bg-brand-50 bg-white"
+              className="hidden md:inline-flex px-3 py-1.5 rounded-full bg-brand-50 text-brand-700 text-xs font-medium hover:bg-brand-100 transition-colors"
             >
               Detail
             </button>
@@ -371,7 +387,7 @@ export default function GuestRow({
               onClick={() => setDeleteOpen(true)}
               aria-label={`Vymazať hosťa ${guest.name}`}
               title="Vymazať"
-              className="w-8 h-8 flex items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50 bg-white"
+              className="w-8 h-8 flex items-center justify-center rounded-full text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"

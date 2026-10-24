@@ -62,6 +62,26 @@ html {
   scroll-behavior: smooth;
 }
 
+/*
+ * Tailwind v4 dáva tlačidlám obyčajný kurzor — všetko klikateľné má mať
+ * „ručičku“. V base vrstve, takže triedy ako cursor-grab / cursor-not-allowed
+ * na konkrétnom prvku stále vyhrajú. Neaktívne (disabled) prvky ručičku nemajú.
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary,
+  label:has(input:is([type="checkbox"], [type="radio"], [type="color"], [type="file"]):not(:disabled)),
+  input:is([type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="range"]):not(:disabled) {
+    cursor: pointer;
+  }
+
+  :is(button, select, input):disabled {
+    cursor: not-allowed;
+  }
+}
+
 /* ---------- main page: jemný pohyb ---------- */
 
 @keyframes float-slow {

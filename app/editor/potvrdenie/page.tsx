@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { eq } from "drizzle-orm";
 
-import LogoutButton from "@/app/components/LogoutButton";
+import AdminNav from "@/app/components/AdminNav";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import { requireAdminPage } from "@/app/lib/auth";
 import { getRsvpForm } from "@/app/lib/rsvp-form-server";
@@ -24,31 +23,18 @@ export default async function FormEditorPage() {
   ]);
 
   return (
-    <main className="relative isolate min-h-screen py-10 px-4 sm:px-6">
-      <PageBackdrop />
-      <div className="max-w-[1600px] mx-auto">
-        <header className="mb-6 flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
-            <Link
-              href="/guests"
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-brand-100 text-slate-600 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition-colors"
-            >
-              <span aria-hidden="true">←</span>
-              <span>Admin panel</span>
-            </Link>
-            <Link
-              href="/editor"
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-full bg-white border border-brand-100 text-slate-600 text-sm font-medium shadow-sm shadow-brand-500/10 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition-colors"
-            >
-              ✏️ Hlavná stránka
-            </Link>
-            <LogoutButton />
-          </div>
-          <h1 className="font-serif text-4xl md:text-5xl text-brand-900">Formulár potvrdenia</h1>
-        </header>
+    <>
+      <AdminNav />
+      <main className="relative isolate min-h-screen pt-8 pb-10 px-4 sm:px-6">
+        <PageBackdrop />
+        <div className="max-w-[1600px] mx-auto">
+          <header className="mb-6 flex items-center justify-between gap-4 flex-wrap">
+            <h1 className="font-serif text-4xl md:text-5xl text-brand-900">Formulár potvrdenia</h1>
+          </header>
 
-        <FormEditor initialForm={form} hasSavedForm={saved.length > 0} />
-      </div>
-    </main>
+          <FormEditor initialForm={form} hasSavedForm={saved.length > 0} />
+        </div>
+      </main>
+    </>
   );
 }

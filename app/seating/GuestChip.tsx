@@ -3,7 +3,8 @@
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 
-import { CATEGORY_META, UNCATEGORIZED_META } from "@/app/guests/categories";
+import { categoryMeta } from "@/app/guests/categories";
+import { useCategories } from "@/app/guests/CategoriesContext";
 import type { Guest } from "@/db/schema";
 
 import { isCoupleId } from "./couple";
@@ -19,7 +20,7 @@ const COUPLE_META = {
  * Malý farebný „chip" s menom hosťa — základná jednotka drag & dropu
  * na /seating stránke.
  *
- * Prečo re-usujeme farebnú paletu z /guests `CATEGORY_META`?
+ * Prečo re-usujeme farebnú paletu z /guests `CATEGORY_COLORS`?
  * Konzistencia — admin má v hlave, že „rose = rodina nevesty",
  * a chce túto asociáciu vidieť aj v zasadacom pláne. Nevystavujeme
  * mu druhú farebnú mapu, ktorú by si musel zapamätať.
@@ -42,12 +43,9 @@ export default function GuestChip({
   /** Dlhé meno sa zalomí do ďalšieho riadka namiesto „…" (okrúhle stoly). */
   wrap?: boolean;
 }) {
+  const categories = useCategories();
   const isCouple = isCoupleId(guest.id);
-  const meta = isCouple
-    ? COUPLE_META
-    : guest.category
-      ? CATEGORY_META[guest.category]
-      : UNCATEGORIZED_META;
+  const meta = isCouple ? COUPLE_META : categoryMeta(categories, guest.categoryId);
 
   // `dragging` prop (z overlay) → nepoužívame useDraggable. Inak áno.
   // ESLint conditional-hook warning je tu OK, lebo `dragging` sa

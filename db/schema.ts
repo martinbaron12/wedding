@@ -77,6 +77,22 @@ export const guestCategoryEnum = pgEnum("guest_category", [
 ]);
 
 /**
+ * Kategórie hostí — každá svadba si ich nastaví sama (názov, farba,
+ * poradie). Farba je kľúč z palety v app/guests/categories.ts.
+ */
+export const guestCategories = pgTable(
+  "guest_categories",
+  {
+    id: serial("id").primaryKey(),
+    weddingId: weddingId(),
+    label: varchar("label", { length: 60 }).notNull(),
+    color: varchar("color", { length: 20 }).notNull(),
+    orderIndex: integer("order_index").notNull().default(0),
+  },
+  (t) => [index("guest_categories_wedding_idx").on(t.weddingId)],
+);
+
+/**
  * Hostia (jeden riadok = jeden človek na pozvánke).
  */
 export const guests = pgTable("guests", {
@@ -99,10 +115,18 @@ export const guests = pgTable("guests", {
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   editedAt: timestamp("edited_at", { withTimezone: true }),
   /**
-   * Kategória hosťa (rodina nevesty / ženícha, priatelia, kolegovia…).
-   * Slúži na organizáciu + farebné odlíšenie v admin tabuľke.
+   * ZASTARANÉ — pevné kategórie spred 0024. Appka ich už nečíta ani
+   * nepíše (viď `categoryId`); stĺpec ostáva, kým beží staršie nasadenie,
+   * zmaže ho ďalšia migrácia.
    */
   category: guestCategoryEnum("category"),
+  /**
+   * Kategória hosťa — vlastné kategórie svadby (`guest_categories`).
+   * NULL = bez kategórie. Zmazaním kategórie hostia ostanú bez nej.
+   */
+  categoryId: integer("category_id").references((): AnyPgColumn => guestCategories.id, {
+    onDelete: "set null",
+  }),
   /**
    * Poradie hosťa v admin tabuľke (drag & drop reordering).
    * Menšie číslo = vyššie v zozname.
@@ -171,6 +195,7 @@ export type GuestCategory = (typeof guestCategoryEnum.enumValues)[number];
 // Row / insert typy pre tabuľky
 export type Guest = typeof guests.$inferSelect;
 export type NewGuest = typeof guests.$inferInsert;
+export type GuestCategoryRow = typeof guestCategories.$inferSelect;
 export type Invitation = typeof invitations.$inferSelect;
 export type NewInvitation = typeof invitations.$inferInsert;
 

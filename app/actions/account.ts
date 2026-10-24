@@ -10,6 +10,7 @@ import {
   startSession,
   verifyCredentials,
 } from "@/app/lib/auth";
+import { seedDefaultCategories } from "@/app/lib/guest-categories-server";
 import { hashPassword, passwordProblem } from "@/app/lib/password";
 import { RATE_LIMIT_MESSAGE, isRateLimited, recordFailure } from "@/app/lib/rate-limit";
 import { slugProblem } from "@/app/lib/slug";
@@ -125,6 +126,7 @@ export async function createWeddingAction(
     RETURNING wedding_id AS id
   `);
   if (!rows[0]) return { ok: false, error: "Táto adresa je už obsadená, vyber si inú." };
+  await seedDefaultCategories(rows[0].id);
 
   redirect(await adminHandoffUrl(rows[0].id, cleanSlug, user.id));
 }

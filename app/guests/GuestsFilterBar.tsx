@@ -1,8 +1,9 @@
 "use client";
 
-import type { GuestCategory, Invitation } from "@/db/schema";
+import type { Invitation } from "@/db/schema";
 
-import { CATEGORY_META, CATEGORY_ORDER, UNCATEGORIZED_META } from "./categories";
+import { UNCATEGORIZED_META, categoryMeta } from "./categories";
+import { useCategories } from "./CategoriesContext";
 import InvitationSelect from "./InvitationSelect";
 
 /** Tri-stav (áno / nie / bez filtra) pre boolean stĺpce. */
@@ -10,7 +11,7 @@ export type TriState = "any" | "yes" | "no";
 
 export type GuestsFilterState = {
   /** Množina kategórií, ktoré chceme zobraziť. Prázdna + !uncat = „všetky". */
-  categories: Set<GuestCategory>;
+  categories: Set<number>;
   /** Zahrnúť aj hostí bez kategórie. */
   uncategorized: boolean;
   /** Zobraziť iba hostí označených ako dieťa. */
@@ -90,9 +91,10 @@ export default function GuestsFilterBar({
   visibleCount,
   invitations,
 }: Props) {
+  const categories = useCategories();
   const active = isFilterActive(filter);
 
-  function toggleCategory(cat: GuestCategory) {
+  function toggleCategory(cat: number) {
     const next = new Set(filter.categories);
     if (next.has(cat)) next.delete(cat);
     else next.add(cat);
@@ -148,14 +150,14 @@ export default function GuestsFilterBar({
           Kategórie
         </span>
 
-        {CATEGORY_ORDER.map((cat) => {
-          const m = CATEGORY_META[cat];
-          const on = filter.categories.has(cat);
+        {categories.map(({ id }) => {
+          const m = categoryMeta(categories, id);
+          const on = filter.categories.has(id);
           return (
             <button
-              key={cat}
+              key={id}
               type="button"
-              onClick={() => toggleCategory(cat)}
+              onClick={() => toggleCategory(id)}
               aria-pressed={on}
               className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border transition-colors ${
                 on

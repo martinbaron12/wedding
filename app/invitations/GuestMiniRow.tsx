@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 
-import { CATEGORY_META } from "@/app/guests/categories";
+import { UNCATEGORIZED_META, categoryMeta } from "@/app/guests/categories";
+import { useCategories } from "@/app/guests/CategoriesContext";
 import ResetRsvpButton from "@/app/guests/ResetRsvpButton";
 import type { Guest } from "@/db/schema";
 
@@ -18,13 +19,14 @@ export default function GuestMiniRow({
   guest: Guest;
   highlight?: string;
 }) {
-  const catMeta = guest.category ? CATEGORY_META[guest.category] : null;
+  const meta = categoryMeta(useCategories(), guest.categoryId);
+  const catMeta = meta === UNCATEGORIZED_META ? null : meta;
 
   return (
     <li className="flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-brand-50/40 transition-colors">
       {/* Attendance ikona */}
       <span
-        className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm ${attendanceClasses(guest.attendance)}`}
+        className={`shrink-0 w-8 h-8 rounded-full ring-2 ring-white flex items-center justify-center text-sm ${attendanceClasses(guest.attendance)}`}
         title={attendanceLabel(guest.attendance)}
         aria-label={attendanceLabel(guest.attendance)}
       >
@@ -37,32 +39,38 @@ export default function GuestMiniRow({
           <Highlight text={guest.name} query={highlight} />
           {guest.isChild && (
             <span
-              className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 border border-amber-200 text-amber-800 text-[10px] uppercase tracking-wider align-middle"
+              className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-800 text-[10px] font-semibold uppercase tracking-wider align-middle"
               title="Dieťa"
             >
-              🧒
+              <span aria-hidden="true">🧒</span>
+              dieťa
             </span>
           )}
         </p>
-        <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500 mt-0.5">
+        <div className="flex items-center gap-1.5 flex-wrap text-xs mt-1">
           {catMeta && (
             <span
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${catMeta.chipBg} ${catMeta.chipText} ${catMeta.chipBorder}`}
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-medium ${catMeta.chipBg} ${catMeta.chipText} ${catMeta.chipBorder}`}
             >
+              <span className={`w-1.5 h-1.5 rounded-full ${catMeta.dot}`} aria-hidden="true" />
               {catMeta.label}
             </span>
           )}
           {guest.submitted && (
-            <span className="text-emerald-700 flex items-center gap-1">
-              ✅ RSVP odoslané
+            <span className="inline-flex items-center gap-1">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 ring-1 ring-emerald-200 text-emerald-700 font-medium">
+                ✓ RSVP odoslané
+              </span>
               <ResetRsvpButton guestId={guest.id} guestName={guest.name} />
             </span>
           )}
           {guest.accommodation === "yes" && (
-            <span className="text-brand-700">🛏 chce nocľah</span>
+            <span className="px-2 py-0.5 rounded-full bg-brand-50 ring-1 ring-brand-100 text-brand-700">
+              🛏 chce nocľah
+            </span>
           )}
           {guest.intolerances.length > 0 && (
-            <span className="text-amber-700">
+            <span className="px-2 py-0.5 rounded-full bg-amber-50 ring-1 ring-amber-200 text-amber-700">
               ⚠ {guest.intolerances.length} intolerancií
             </span>
           )}
@@ -72,9 +80,12 @@ export default function GuestMiniRow({
       {/* Link do detailu v /guests */}
       <Link
         href={`/guests?guest=${guest.id}`}
-        className="shrink-0 text-xs text-slate-500 hover:text-brand-700 underline underline-offset-2"
+        className="group shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white ring-1 ring-brand-100 text-brand-700 text-xs font-medium shadow-sm shadow-brand-500/5 hover:bg-brand-50 hover:ring-brand-200 transition-colors"
       >
-        detail →
+        Detail
+        <span aria-hidden="true" className="text-brand-400 group-hover:translate-x-0.5 transition-transform">
+          →
+        </span>
       </Link>
     </li>
   );
@@ -118,7 +129,7 @@ function attendanceClasses(status: Guest["attendance"]): string {
       return "bg-amber-100 text-amber-800";
     case "pending":
     default:
-      return "bg-slate-100 text-slate-500";
+      return "bg-brand-50 text-slate-500";
   }
 }
 

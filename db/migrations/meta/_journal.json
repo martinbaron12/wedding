@@ -169,6 +169,13 @@
       "when": 1792695056857,
       "tag": "0023_platform_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792847005917,
+      "tag": "0024_guest_categories",
+      "breakpoints": true
     }
   ]
 }

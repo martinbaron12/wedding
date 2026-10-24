@@ -110,18 +110,16 @@ export default function SortableGuestsTable({
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
     >
-      <div className="overflow-x-auto rounded-xl border border-brand-100 bg-white shadow-sm shadow-brand-500/10">
+      <div className="overflow-x-auto rounded-3xl border border-white bg-white/90 backdrop-blur shadow-xl shadow-brand-500/10">
         <table className="w-full text-sm">
-          <thead className="bg-slate-100 text-slate-700 text-left">
+          <thead className="text-left text-[11px] uppercase tracking-wider text-slate-400 border-b border-brand-100">
             <tr>
-              <th className="pl-3 pr-1 py-2 w-8"></th>
-              <th className="px-2 py-2 text-xs">Meno</th>
-              <th className="px-2 py-2 text-xs">Pozvánka</th>
-              <th className="px-2 py-2 text-xs">Kategória</th>
-              <th className="px-2 py-2 text-xs text-center">
-                Potvrdené
-              </th>
-              <th className="px-3 py-2 text-xs text-right">Akcie</th>
+              <th className="pl-4 pr-1 pt-5 pb-3 w-8 font-medium"></th>
+              <th className="px-2 pt-5 pb-3 font-medium">Meno</th>
+              <th className="px-2 pt-5 pb-3 font-medium">Pozvánka</th>
+              <th className="px-2 pt-5 pb-3 font-medium">Kategória</th>
+              <th className="px-2 pt-5 pb-3 font-medium text-center">Potvrdené</th>
+              <th className="px-4 pt-5 pb-3 font-medium text-right">Akcie</th>
             </tr>
           </thead>
           <SortableContext

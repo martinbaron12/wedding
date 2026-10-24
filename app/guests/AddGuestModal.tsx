@@ -5,9 +5,9 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import { createGuest } from "@/app/actions/guests";
-import type { GuestCategory, Invitation } from "@/db/schema";
+import type { Invitation } from "@/db/schema";
 
-import { CATEGORY_META, CATEGORY_ORDER } from "./categories";
+import { useCategories } from "./CategoriesContext";
 import InvitationSelect from "./InvitationSelect";
 import { useIsClient } from "./useIsClient";
 
@@ -25,7 +25,8 @@ type Props = {
 export default function AddGuestModal({ open, onClose, invitations }: Props) {
   const [name, setName] = useState("");
   const [invitationId, setInvitationId] = useState("");
-  const [category, setCategory] = useState<GuestCategory | null>(null);
+  const categories = useCategories();
+  const [categoryId, setCategoryId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Client-only marker cez useSyncExternalStore — nahrádza pôvodný
@@ -44,7 +45,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
     if (open) {
       setName("");
       setInvitationId("");
-      setCategory(null);
+      setCategoryId(null);
       setError(null);
     }
   }
@@ -92,7 +93,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
         await createGuest({
           name: trimmedName,
           invitationId: trimmedInvitationId,
-          category,
+          categoryId,
         });
         onClose();
         router.refresh();
@@ -195,20 +196,16 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
               Kategória
             </span>
             <select
-              value={category ?? ""}
+              value={categoryId ?? ""}
               onChange={(e) =>
-                setCategory(
-                  e.target.value === ""
-                    ? null
-                    : (e.target.value as GuestCategory),
-                )
+                setCategoryId(e.target.value === "" ? null : Number(e.target.value))
               }
               className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
             >
               <option value="">Bez kategórie</option>
-              {CATEGORY_ORDER.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_META[c].label}
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
                 </option>
               ))}
             </select>
