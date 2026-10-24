@@ -14,6 +14,7 @@ const ADMIN_TABS: AdminTab[] = [
   { href: "/editor/potvrdenie", label: "Formulár potvrdenia" },
   { href: "/design", label: "Dizajn" },
   { href: "/music", label: "Hudba" },
+  { href: "/fotky", label: "Fotky" },
   { href: "/nastavenia", label: "Nastavenia" },
 ];
 

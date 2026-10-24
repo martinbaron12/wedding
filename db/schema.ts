@@ -31,6 +31,12 @@ export const weddings = pgTable("weddings", {
    * prihlási sa iba týmto heslom na /music. NULL = DJ prístup vypnutý.
    */
   djPasswordHash: text("dj_password_hash"),
+  /**
+   * Tajný kľúč v QR odkaze na nahrávanie fotiek (`/fotky?k=…`) — kto ho má,
+   * nahrá fotky aj bez kódu z pozvánky. Vytvorí sa pri prvom zobrazení
+   * v admine, zmenou sa starý QR kód zneplatní.
+   */
+  photoKey: varchar("photo_key", { length: 32 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -502,3 +508,62 @@ export const loginAttempts = pgTable("login_attempts", {
   count: integer("count").notNull().default(0),
   resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
 });
+
+/**
+ * Albumy oficiálnych fotiek (kategórie, napr. „Obrad", „Párty") — iba
+ * admin, fotky od hostí sú bez albumu.
+ */
+export const photoAlbums = pgTable(
+  "photo_albums",
+  {
+    id: serial("id").primaryKey(),
+    weddingId: weddingId(),
+    name: varchar("name", { length: 80 }).notNull(),
+    orderIndex: integer("order_index").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("photo_albums_wedding_idx").on(t.weddingId)],
+);
+
+export type PhotoAlbum = typeof photoAlbums.$inferSelect;
+
+/** `official` = nahral admin do albumu, `guest` = nahral hosť. */
+export const photoKindEnum = pgEnum("photo_kind", ["official", "guest"]);
+export type PhotoKind = (typeof photoKindEnum.enumValues)[number];
+
+/**
+ * Fotky — súbory sú vo Vercel Blob (verejné URL s náhodnou príponou),
+ * tu sú iba odkazy a údaje o nich. Cesta v Blobe začína `w<weddingId>/`.
+ */
+export const photos = pgTable(
+  "photos",
+  {
+    id: serial("id").primaryKey(),
+    weddingId: weddingId(),
+    kind: photoKindEnum("kind").notNull(),
+    /** Iba oficiálne fotky; zmazaním albumu sa zmažú aj jeho fotky. */
+    albumId: integer("album_id").references(() => photoAlbums.id, { onDelete: "cascade" }),
+    /** Zmenšená verzia na zobrazenie (max ~2500 px). */
+    url: text("url").notNull(),
+    /** Malý náhľad do mriežky galérie. */
+    thumbUrl: text("thumb_url").notNull(),
+    /** Originál na stiahnutie (iba oficiálne fotky, inak NULL). */
+    originalUrl: text("original_url"),
+    width: integer("width"),
+    height: integer("height"),
+    /** Kto fotku nahral — meno hosťa / pozvánky (pri admine NULL). */
+    uploaderName: varchar("uploader_name", { length: 120 }),
+    /** Pozvánka hosťa, ak nahrával s kódom (zmazaním pozvánky ostane fotka). */
+    invitationId: integer("invitation_id").references(() => invitations.id, { onDelete: "set null" }),
+    /** Admin fotku skryl z verejnej galérie. */
+    hidden: boolean("hidden").notNull().default(false),
+    orderIndex: integer("order_index").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("photos_wedding_kind_idx").on(t.weddingId, t.kind),
+    index("photos_album_idx").on(t.albumId),
+  ],
+);
+
+export type Photo = typeof photos.$inferSelect;
