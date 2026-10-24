@@ -223,7 +223,7 @@ export function newElement(type: ElementType): PageElement {
         items: [{ title: "Názov", text: "Text karty.", note: "", variant: "accent" }],
       };
     case "swatches":
-      return { id, type, items: [{ color: "brand-200", name: "Nebeská" }] };
+      return { id, type, items: [{ color: "#b3d1ee", name: "Nebeská" }] };
     case "image":
       return { id, type, url: "", alt: "" };
     case "spacer":
@@ -417,7 +417,7 @@ export function defaultPage(): PageContent {
             items: [
               {
                 title: "Formálne, s nádychom modrej",
-                text: "Prosíme Vás o slávnostné oblečenie v jemných, pastelových farbách — ideálne odtiene **svetlomodrej**, púdrovej, béžovej či šedej. Chceme, aby fotky ladili s atmosférou dňa.",
+                text: "Prosíme Vás o slávnostné oblečenie v odtieňoch **modrej** — od ľadovej a svetlomodrej cez púdrovú až po dusty blue. Chceme, aby fotky ladili s atmosférou dňa.",
                 note: "",
                 variant: "filled",
               },
@@ -434,11 +434,11 @@ export function defaultPage(): PageContent {
           el({
             type: "swatches",
             items: [
-              { color: "brand-200", name: "Nebeská" },
-              { color: "brand-300", name: "Nezábudka" },
-              { color: "#e2e8f0", name: "Perla" },
-              { color: "#e7e5e4", name: "Piesočná" },
-              { color: "#ffe4e6", name: "Púdrová" },
+              { color: "#e3f0fa", name: "Ice blue" },
+              { color: "#c6e0f5", name: "Light blue" },
+              { color: "#b3d1ee", name: "Powder blue" },
+              { color: "#7aa5e0", name: "Sky blue" },
+              { color: "#5e88ba", name: "Dusty blue" },
             ],
           }),
         ],

@@ -22,6 +22,7 @@ import {
   type Palette,
   type ThemeSettings,
 } from "@/app/lib/theme";
+import ColorInput from "@/app/components/ColorInput";
 import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import type { SavedThemeRef } from "@/app/lib/theme-server";
 
@@ -244,7 +245,7 @@ export default function DesignEditor({
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
           {theme.palette.map((c, i) => (
-            <label
+            <div
               key={i}
               className="flex md:flex-col items-center md:items-stretch gap-3 md:gap-2 p-3 rounded-2xl border border-slate-100 bg-white"
             >
@@ -252,13 +253,19 @@ export default function DesignEditor({
                 type="color"
                 value={c}
                 onChange={(e) => setColor(i, e.target.value)}
-                className="w-12 h-10 md:w-full md:h-12 rounded-lg cursor-pointer border-0 bg-transparent p-0"
+                aria-label={PALETTE_ROLES[i]}
+                className="w-12 h-10 md:w-full md:h-12 shrink-0 rounded-lg cursor-pointer border-0 bg-transparent p-0"
               />
-              <span className="flex flex-col">
+              <span className="flex flex-col flex-1 min-w-0 gap-1">
                 <span className="text-sm text-slate-700">{PALETTE_ROLES[i]}</span>
-                <span className="text-xs text-slate-400 font-mono">{c}</span>
+                <ColorInput
+                  value={c}
+                  onChange={(hex) => setColor(i, hex)}
+                  showRgb
+                  className="w-full px-2.5 py-1 rounded-lg border border-brand-100 bg-white text-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-300"
+                />
               </span>
-            </label>
+            </div>
           ))}
         </div>
 

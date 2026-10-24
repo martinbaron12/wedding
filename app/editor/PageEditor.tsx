@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition, type MouseEvent } from "rea
 import { useRouter } from "next/navigation";
 
 import { resetPage, savePage } from "@/app/actions/main-page";
+import ColorInput from "@/app/components/ColorInput";
 import PageBlocks from "@/app/components/PageBlocks";
 import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import {
@@ -885,20 +886,20 @@ function CardsFields({ items, onChange }: { items: CardItem[]; onChange: (items:
   );
 }
 
-const SWATCH_TOKENS = ["brand-100", "brand-200", "brand-300", "brand-400", "brand-500", "brand-700"];
-
 function SwatchFields({ items, onChange }: { items: Swatch[]; onChange: (items: Swatch[]) => void }) {
   return (
     <div className="space-y-2">
       {items.map((sw, i) => {
         const set = (patch: Partial<Swatch>) => onChange(replaceAt(items, i, { ...sw, ...patch }));
+        // Staršie uložené palety môžu mať farbu témy (`brand-…`) — zobrazí
+        // sa, kým ju admin neprepíše vlastnou.
         const isHex = sw.color.startsWith("#");
         return (
-          <div key={i} className="flex items-center gap-1.5">
+          <div key={i} className="flex items-start gap-1.5">
             <label
               className="relative w-9 h-9 shrink-0 rounded-full border-2 border-white shadow ring-1 ring-slate-200 overflow-hidden cursor-pointer"
               style={{ background: isHex ? sw.color : `var(--color-${sw.color})` }}
-              title="Vlastná farba"
+              title="Vybrať farbu"
             >
               <input
                 type="color"
@@ -907,18 +908,11 @@ function SwatchFields({ items, onChange }: { items: Swatch[]; onChange: (items: 
                 className="absolute inset-0 opacity-0 cursor-pointer"
               />
             </label>
-            <select
-              value={isHex ? "custom" : sw.color}
-              onChange={(e) => e.target.value !== "custom" && set({ color: e.target.value })}
-              className={`${inputClass} !w-28`}
-            >
-              {SWATCH_TOKENS.map((t) => (
-                <option key={t} value={t}>
-                  Téma {t.replace("brand-", "")}
-                </option>
-              ))}
-              <option value="custom">Vlastná</option>
-            </select>
+            <ColorInput
+              value={isHex ? sw.color : ""}
+              onChange={(color) => set({ color })}
+              className={`${inputClass} !w-40`}
+            />
             <input
               type="text"
               value={sw.name}
@@ -935,10 +929,12 @@ function SwatchFields({ items, onChange }: { items: Swatch[]; onChange: (items: 
           </div>
         );
       })}
-      <button type="button" className={addButton} onClick={() => onChange([...items, { color: "brand-200", name: "" }])}>
+      <button type="button" className={addButton} onClick={() => onChange([...items, { color: "#b3d1ee", name: "" }])}>
         + Farba
       </button>
-      <p className="text-xs text-slate-500">„Téma“ farby sa menia spolu s dizajnom stránky, vlastné ostanú.</p>
+      <p className="text-xs text-slate-500">
+        Klikni na koliesko alebo zadaj farbu ako HEX (#5e88ba) či RGB (94, 136, 186). Dizajn stránky ich nemení.
+      </p>
     </div>
   );
 }
