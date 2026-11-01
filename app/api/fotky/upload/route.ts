@@ -46,6 +46,8 @@ export async function POST(request: Request): Promise<Response> {
           if (!album) throw new Error("Album neexistuje.");
         } else if (payload.kind === "guest") {
           await resolveGuestUploader(wedding.id, payload.identity);
+        } else if (payload.kind === "page") {
+          if ((await getCurrentRole()) !== "admin") throw new Error("Fotky na stránku môže nahrávať iba admin.");
         } else {
           throw new Error("Neplatná požiadavka.");
         }

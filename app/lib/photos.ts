@@ -12,7 +12,9 @@ export type GuestIdentity =
 /** Payload, ktorý klient posiela do /api/fotky/upload pri žiadosti o token. */
 export type UploadPayload =
   | { kind: "official"; albumId: number }
-  | { kind: "guest"; identity: GuestIdentity };
+  | { kind: "guest"; identity: GuestIdentity }
+  /** Fotky hlavnej stránky (/editor) — mimo galérie. */
+  | { kind: "page" };
 
 /** Fotka tak, ako ju dostane galéria v prehliadači. */
 export type GalleryPhoto = {
@@ -37,7 +39,7 @@ export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "im
 export const MAX_GUEST_PHOTOS = 5000;
 
 /** Cesta v Blobe — server overuje, že každý súbor patrí tejto svadbe a druhu fotky. */
-export function blobPrefix(weddingId: number, kind: PhotoKind): string {
+export function blobPrefix(weddingId: number, kind: UploadPayload["kind"]): string {
   return `w${weddingId}/${kind}/`;
 }
 

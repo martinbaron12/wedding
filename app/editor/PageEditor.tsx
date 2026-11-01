@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { resetPage, savePage } from "@/app/actions/main-page";
@@ -10,18 +10,34 @@ import PageBlocks from "@/app/components/PageBlocks";
 import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import {
   ANIMATION_LABELS,
-  BACKGROUNDS,
   BACKGROUND_LABELS,
   BLOCK_TEMPLATES,
   CARD_VARIANT_LABELS,
   ELEMENT_LABELS,
   HEADING_SIZE_LABELS,
+  IMAGE_FRAME_STYLE,
+  MAX_ZOOM,
+  MIN_ZOOM,
   PADDING_LABELS,
+  PHOTO_FRAME_LABELS,
+  PHOTOS_ASPECT_LABELS,
+  PHOTOS_FILTER_LABELS,
+  PHOTOS_FRAME_LABELS,
+  PHOTOS_LAYOUT_LABELS,
+  PHOTO_LAYOUT_LABELS,
+  TEXT_COLOR_LABELS,
   TEXT_SIZE_LABELS,
+  TEXT_WEIGHTS,
+  TEXT_WEIGHT_LABELS,
+  VEIL_LABELS,
   WAVE_LABELS,
   WIDTH_LABELS,
   blockAnchor,
+  cssColor,
   defaultPage,
+  imageBox,
+  photoAspect,
+  imageStyle,
   newElement,
   newId,
   type BlockStyle,
@@ -30,9 +46,15 @@ import {
   type PageBlock,
   type PageContent,
   type PageElement,
+  type PageImage,
+  type PhotosLook,
+  type TextLook,
+  type TextWeight,
   type ScheduleDay,
   type Swatch,
 } from "@/app/lib/page-blocks";
+import { uploadFiles, uploadMany } from "@/app/fotky/upload-photo";
+import { FONTS, type FontId } from "@/app/lib/theme";
 
 import {
   AreaField,
@@ -64,11 +86,258 @@ function cloneBlock(block: PageBlock): PageBlock {
 }
 
 function backgroundPreview(bg: string): string {
-  if (bg.startsWith("#")) return bg;
-  if (bg === "white") return "#ffffff";
   if (bg === "gradient")
     return "linear-gradient(135deg, var(--color-brand-200), var(--color-brand-100), var(--color-brand-50))";
-  return `var(--color-${bg})`;
+  return cssColor(bg);
+}
+
+/** Štvorčeky farieb z palety + vlastná farba (`#rrggbb`). */
+function ColorChoices<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: Record<T, string>;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const custom = value.startsWith("#");
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {(Object.keys(options) as T[]).map((c) => (
+        <button
+          key={c}
+          type="button"
+          title={options[c]}
+          aria-label={options[c]}
+          onClick={() => onChange(c)}
+          className={`w-8 h-8 rounded-lg border-2 transition-transform hover:scale-110 ${
+            value === c ? "border-brand-600 scale-110" : "border-slate-200"
+          }`}
+          style={{ background: backgroundPreview(c) }}
+        />
+      ))}
+      <label
+        title="Vlastná farba"
+        className={`relative w-8 h-8 rounded-lg border-2 overflow-hidden cursor-pointer ${
+          custom ? "border-brand-600 scale-110" : "border-slate-200"
+        }`}
+        style={{ background: custom ? value : "conic-gradient(red, yellow, lime, aqua, blue, magenta, red)" }}
+      >
+        <input
+          type="color"
+          value={custom ? value : "#ffffff"}
+          onChange={(e) => onChange(e.target.value)}
+          className="absolute inset-0 opacity-0 cursor-pointer"
+        />
+      </label>
+    </div>
+  );
+}
+
+/** Posuvník s hodnotou v popise. */
+function RangeField({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <Label text={label}>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full accent-brand-500"
+      />
+    </Label>
+  );
+}
+
+/** Rozloženie a vzhľad prvku „Fotky". */
+function PhotosLookFields({ look, onChange }: { look: PhotosLook; onChange: (patch: Partial<PhotosLook>) => void }) {
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <SelectField label="Rozloženie" value={look.layout} options={PHOTOS_LAYOUT_LABELS} onChange={(layout) => onChange({ layout })} />
+        <SelectField label="Tvar" value={look.frame} options={PHOTOS_FRAME_LABELS} onChange={(frame) => onChange({ frame })} />
+        {look.layout !== "masonry" && look.frame !== "circle" && (
+          <SelectField label="Pomer strán" value={look.aspect} options={PHOTOS_ASPECT_LABELS} onChange={(aspect) => onChange({ aspect })} />
+        )}
+        <SelectField label="Vzhľad" value={look.filter} options={PHOTOS_FILTER_LABELS} onChange={(filter) => onChange({ filter })} />
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+        <RangeField
+          label={look.layout === "carousel" ? `Naraz vidno ${look.columns}` : `Stĺpce ${look.columns}`}
+          value={look.columns}
+          min={1}
+          max={6}
+          onChange={(columns) => onChange({ columns })}
+        />
+        <RangeField
+          label={look.layout === "collage" ? `Prekrytie ${look.gap} px` : `Medzera ${look.gap} px`}
+          value={look.gap}
+          min={0}
+          max={64}
+          onChange={(gap) => onChange({ gap })}
+        />
+        {look.frame !== "circle" && look.frame !== "polaroid" && (
+          <RangeField label={`Zaoblenie ${look.radius} px`} value={look.radius} min={0} max={64} onChange={(radius) => onChange({ radius })} />
+        )}
+        <RangeField
+          label={look.height === 0 ? "Výška fotiek: podľa pomeru strán" : `Výška fotiek ${look.height} px`}
+          value={look.height}
+          min={0}
+          max={900}
+          onChange={(height) => onChange({ height: height < 100 ? 0 : height })}
+        />
+        <RangeField label={`Prechod do pozadia ${look.fade} %`} value={look.fade} min={0} max={45} onChange={(fade) => onChange({ fade })} />
+        <RangeField label={`Okraj ${look.border} px`} value={look.border} min={0} max={16} onChange={(border) => onChange({ border })} />
+        <label className="flex items-center gap-2 self-end pb-1 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={look.shadow}
+            onChange={(e) => onChange({ shadow: e.target.checked })}
+            className="w-4 h-4 accent-brand-500"
+          />
+          Tieň
+        </label>
+      </div>
+      <div className="grid grid-cols-3 gap-x-3">
+        <RangeField label={`Jas ${look.brightness} %`} value={look.brightness} min={50} max={150} onChange={(brightness) => onChange({ brightness })} />
+        <RangeField label={`Kontrast ${look.contrast} %`} value={look.contrast} min={50} max={150} onChange={(contrast) => onChange({ contrast })} />
+        <RangeField label={`Sýtosť ${look.saturation} %`} value={look.saturation} min={0} max={200} onChange={(saturation) => onChange({ saturation })} />
+      </div>
+      {(look.brightness !== 100 || look.contrast !== 100 || look.saturation !== 100) && (
+        <button
+          type="button"
+          className="px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-brand-50 hover:text-brand-700"
+          onClick={() => onChange({ brightness: 100, contrast: 100, saturation: 100 })}
+        >
+          Vrátiť jas, kontrast a sýtosť
+        </button>
+      )}
+      {look.border > 0 && (
+        <Label text="Farba okraja">
+          <ColorChoices options={VEIL_LABELS} value={look.borderColor} onChange={(borderColor) => onChange({ borderColor })} />
+        </Label>
+      )}
+      <p className="text-xs text-slate-400">
+        Na mobile sú najviac 2 stĺpce, pás ukazuje jednu fotku a kúsok ďalšej a pevná výška je 60 %. Mozaika má vždy
+        pôvodné tvary.
+      </p>
+    </div>
+  );
+}
+
+/** Písmo, hrúbka, kurzíva, farba a veľkosť textu. Prázdne = podľa štýlu prvku. */
+function TextLookFields({ look, onChange }: { look: TextLook; onChange: (patch: Partial<TextLook>) => void }) {
+  const toggle = "w-9 h-9 rounded-lg border text-sm transition-colors";
+  const on = "border-brand-500 bg-brand-50 text-brand-800";
+  const off = "border-slate-200 bg-white text-slate-600 hover:bg-brand-50";
+  return (
+    <div className="space-y-3 rounded-xl border border-brand-100 bg-white/60 p-3">
+      <div className="flex items-end gap-2">
+        <Label text="Písmo" className="flex-1 min-w-0">
+          <select
+            value={look.font ?? ""}
+            onChange={(e) => onChange({ font: (e.target.value || undefined) as FontId | undefined })}
+            className={inputClass}
+          >
+            <option value="">Podľa dizajnu stránky</option>
+            {FONTS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </Label>
+        <button
+          type="button"
+          title="Tučné"
+          onClick={() => onChange({ weight: look.weight !== undefined && look.weight >= 700 ? undefined : 700 })}
+          className={`${toggle} font-bold ${look.weight !== undefined && look.weight >= 700 ? on : off}`}
+        >
+          B
+        </button>
+        <button
+          type="button"
+          title="Kurzíva"
+          onClick={() => onChange({ italic: look.italic ? undefined : true })}
+          className={`${toggle} italic font-serif ${look.italic ? on : off}`}
+        >
+          I
+        </button>
+      </div>
+      <Label text="Hrúbka">
+        <select
+          value={look.weight ?? ""}
+          onChange={(e) => onChange({ weight: e.target.value ? (Number(e.target.value) as TextWeight) : undefined })}
+          className={inputClass}
+        >
+          <option value="">Podľa štýlu prvku</option>
+          {TEXT_WEIGHTS.map((w) => (
+            <option key={w} value={w}>
+              {TEXT_WEIGHT_LABELS[w]} ({w})
+            </option>
+          ))}
+        </select>
+      </Label>
+      <Label text="Farba">
+        <div className="flex flex-wrap items-center gap-2">
+          <ColorChoices options={TEXT_COLOR_LABELS} value={look.color ?? ""} onChange={(color) => onChange({ color })} />
+          {look.color && (
+            <button
+              type="button"
+              onClick={() => onChange({ color: undefined })}
+              className="px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-brand-50 hover:text-brand-700"
+            >
+              Predvolená
+            </button>
+          )}
+        </div>
+      </Label>
+      <ScaleField value={look.scale} onChange={(scale) => onChange({ scale })} />
+    </div>
+  );
+}
+
+/** Posuvník veľkosti textu v % (100 = predvolená). */
+function ScaleField({ value = 100, onChange }: { value?: number; onChange: (v: number) => void }) {
+  return (
+    <Label text={`Veľkosť textu ${value} %`}>
+      <div className="flex items-center gap-2">
+        <input
+          type="range"
+          min={50}
+          max={250}
+          step={5}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="w-full accent-brand-500"
+        />
+        {value !== 100 && (
+          <button
+            type="button"
+            onClick={() => onChange(100)}
+            className="shrink-0 px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-brand-50 hover:text-brand-700"
+          >
+            100 %
+          </button>
+        )}
+      </div>
+    </Label>
+  );
 }
 
 /** Krátky popis prvku do zbaleného riadku. */
@@ -93,19 +362,26 @@ function elementSummary(e: PageElement): string {
       return e.items.map((s) => s.name).join(", ");
     case "image":
       return e.alt || e.url;
+    case "photos":
+      return e.images.length === 1 ? "1 fotka" : `${e.images.length} fotky`;
     default:
       return "";
   }
 }
+
+/** ID svadby — kam sa nahrávajú fotky stránky. */
+const WeddingContext = createContext(0);
 
 /* ---------- editor ---------- */
 
 export default function PageEditor({
   initialPage,
   hasSavedPage,
+  weddingId,
 }: {
   initialPage: PageContent;
   hasSavedPage: boolean;
+  weddingId: number;
 }) {
   const router = useRouter();
   const [page, setPage] = useState(initialPage);
@@ -209,6 +485,7 @@ export default function PageEditor({
   const deleting = page.blocks.find((b) => b.id === deleteId);
 
   return (
+    <WeddingContext.Provider value={weddingId}>
     <div>
       {/* Lišta s akciami */}
       <div className="sticky top-0 z-20 mb-6 flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-white/90 backdrop-blur border border-brand-100 shadow-lg shadow-brand-500/10">
@@ -373,6 +650,7 @@ export default function PageEditor({
         message="Všetky tvoje úpravy hlavnej stránky sa zmažú a vráti sa pôvodný obsah. Táto akcia sa nedá vrátiť späť."
       />
     </div>
+    </WeddingContext.Provider>
   );
 }
 
@@ -493,39 +771,11 @@ function BlockCard({
           {/* Vzhľad */}
           <Section title="Vzhľad">
             <Label text="Pozadie">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {BACKGROUNDS.map((bg) => (
-                  <button
-                    key={bg}
-                    type="button"
-                    title={BACKGROUND_LABELS[bg]}
-                    aria-label={BACKGROUND_LABELS[bg]}
-                    onClick={() => setStyle({ background: bg })}
-                    className={`w-8 h-8 rounded-lg border-2 transition-transform hover:scale-110 ${
-                      block.style.background === bg ? "border-brand-600 scale-110" : "border-slate-200"
-                    }`}
-                    style={{ background: backgroundPreview(bg) }}
-                  />
-                ))}
-                <label
-                  title="Vlastná farba"
-                  className={`relative w-8 h-8 rounded-lg border-2 overflow-hidden cursor-pointer ${
-                    block.style.background.startsWith("#") ? "border-brand-600 scale-110" : "border-slate-200"
-                  }`}
-                  style={{
-                    background: block.style.background.startsWith("#")
-                      ? block.style.background
-                      : "conic-gradient(red, yellow, lime, aqua, blue, magenta, red)",
-                  }}
-                >
-                  <input
-                    type="color"
-                    value={block.style.background.startsWith("#") ? block.style.background : "#ffffff"}
-                    onChange={(e) => setStyle({ background: e.target.value })}
-                    className="absolute inset-0 opacity-0 cursor-pointer"
-                  />
-                </label>
-              </div>
+              <ColorChoices
+                options={BACKGROUND_LABELS}
+                value={block.style.background}
+                onChange={(background) => setStyle({ background })}
+              />
             </Label>
             <div className="grid grid-cols-2 gap-3">
               <SelectField label="Odsadenie" value={block.style.padding} options={PADDING_LABELS} onChange={(v) => setStyle({ padding: v })} />
@@ -553,6 +803,70 @@ function BlockCard({
                 Ozdobné škvrny
               </label>
             </div>
+          </Section>
+
+          {/* Fotka */}
+          <Section title="Fotka bloku">
+            {block.style.photos.length > 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                <SelectField
+                  label="Umiestnenie"
+                  value={block.style.photoLayout}
+                  options={PHOTO_LAYOUT_LABELS}
+                  onChange={(v) => setStyle({ photoLayout: v })}
+                />
+                {block.style.photoLayout !== "background" && (
+                  <SelectField
+                    label="Tvar"
+                    value={block.style.photoFrame}
+                    options={PHOTO_FRAME_LABELS}
+                    onChange={(v) => setStyle({ photoFrame: v })}
+                  />
+                )}
+              </div>
+            )}
+            {block.style.photos.length > 0 && block.style.photoLayout === "background" && (
+              <>
+                <Label text="Farba závoja">
+                  <ColorChoices
+                    options={VEIL_LABELS}
+                    value={block.style.photoVeil}
+                    onChange={(photoVeil) => setStyle({ photoVeil })}
+                  />
+                </Label>
+                <Label text={`Sila závoja ${block.style.photoVeilOpacity} %`}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={block.style.photoVeilOpacity}
+                    onChange={(e) => setStyle({ photoVeilOpacity: Number(e.target.value) })}
+                    className="w-full accent-brand-500"
+                  />
+                  <span className="block text-xs text-slate-400 mt-1">
+                    0 % = čisté fotky. Pri tmavom závoji od 40 % sa text prepne na svetlý.
+                  </span>
+                </Label>
+                {block.style.photos.length > 1 && (
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={block.style.photoBlend}
+                      onChange={(e) => setStyle({ photoBlend: e.target.checked })}
+                      className="w-4 h-4 accent-brand-500"
+                    />
+                    Prelínať fotky na styku (inak ostrý okraj)
+                  </label>
+                )}
+              </>
+            )}
+            <ImagesField
+              images={block.style.photos}
+              onChange={(photos) => setStyle({ photos })}
+              aspect={blockPhotoAspect(block.style)}
+              hint="Vedľa obsahu sa ukáže prvá fotka, na pozadí najviac 4 vedľa seba (na mobile iba prvá)."
+            />
           </Section>
 
           {/* Obsah */}
@@ -656,6 +970,13 @@ const FORMAT_HINT = "Tip: *text* = zvýraznené (kurzíva vo farbe), **text** = 
 function ElementFields({ element: e, onChange }: { element: PageElement; onChange: (next: PageElement) => void }) {
   switch (e.type) {
     case "eyebrow":
+      return (
+        <>
+          <TextField label="Text" value={e.text} onChange={(text) => onChange({ ...e, text })} />
+          <TextLookFields look={e} onChange={(patch) => onChange({ ...e, ...patch })} />
+        </>
+      );
+
     case "date":
     case "badge":
       return <TextField label="Text" value={e.text} onChange={(text) => onChange({ ...e, text })} />;
@@ -664,7 +985,8 @@ function ElementFields({ element: e, onChange }: { element: PageElement; onChang
       return (
         <>
           <TextField label="Text" value={e.text} onChange={(text) => onChange({ ...e, text })} hint={FORMAT_HINT} />
-          <SelectField label="Veľkosť" value={e.size} options={HEADING_SIZE_LABELS} onChange={(size) => onChange({ ...e, size })} />
+          <SelectField label="Štýl nadpisu" value={e.size} options={HEADING_SIZE_LABELS} onChange={(size) => onChange({ ...e, size })} />
+          <TextLookFields look={e} onChange={(patch) => onChange({ ...e, ...patch })} />
         </>
       );
 
@@ -673,6 +995,7 @@ function ElementFields({ element: e, onChange }: { element: PageElement; onChang
         <>
           <AreaField label="Text" value={e.text} onChange={(text) => onChange({ ...e, text })} hint={FORMAT_HINT} />
           <SelectField label="Veľkosť" value={e.size} options={TEXT_SIZE_LABELS} onChange={(size) => onChange({ ...e, size })} />
+          <TextLookFields look={e} onChange={(patch) => onChange({ ...e, ...patch })} />
         </>
       );
 
@@ -748,6 +1071,18 @@ function ElementFields({ element: e, onChange }: { element: PageElement; onChang
         </>
       );
 
+    case "photos":
+      return (
+        <>
+          <PhotosLookFields look={e} onChange={(patch) => onChange({ ...e, ...patch })} />
+          <ImagesField
+            images={e.images}
+            onChange={(images) => onChange({ ...e, images })}
+            aspect={(img) => photoAspect(e, img)}
+          />
+        </>
+      );
+
     case "spacer":
       return (
         <SelectField
@@ -761,6 +1096,192 @@ function ElementFields({ element: e, onChange }: { element: PageElement; onChang
     case "ornament":
       return <p className="text-sm text-slate-500">Ozdobná čiarka nemá nastavenia.</p>;
   }
+}
+
+/**
+ * Približný pomer strán rámu fotky bloku na počítači — aby výrez v editore
+ * zodpovedal stránke. Presný výsledok ukazuje náhľad vpravo.
+ */
+function blockPhotoAspect(style: BlockStyle): number {
+  if (style.photoLayout !== "background") {
+    const first = style.photos[0];
+    if (style.photoFrame === "plain" && first?.width && first.height) return first.width / first.height;
+    return style.photoFrame === "arch" ? 3 / 4 : 4 / 5;
+  }
+  const columns = Math.min(Math.max(style.photos.length, 1), 4);
+  const height = style.padding === "xl" ? 900 : style.padding === "lg" ? 600 : 450;
+  return 1400 / columns / height;
+}
+
+/** Fotky nahrané priamo v editore (mimo galérie) + výrez každej z nich. */
+function ImagesField({
+  images,
+  onChange,
+  aspect,
+  hint,
+}: {
+  images: PageImage[];
+  onChange: (images: PageImage[]) => void;
+  /** Pomer strán rámu — rovnaký pre všetky fotky alebo podľa fotky. */
+  aspect: number | ((img: PageImage) => number);
+  hint?: string;
+}) {
+  const weddingId = useContext(WeddingContext);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleFiles(files: File[]) {
+    if (files.length === 0) return;
+    setError(null);
+    setProgress(`Nahrávam 0 / ${files.length}…`);
+    const uploaded: PageImage[] = [];
+    const { failed, lastError } = await uploadMany(
+      files,
+      (file) => uploadFiles(file, weddingId, { kind: "page" }),
+      (done) => setProgress(`Nahrávam ${done} / ${files.length}…`),
+      (f) => uploaded.push({ url: f.url, thumbUrl: f.thumbUrl, width: f.width, height: f.height, x: 50, y: 50, zoom: 1 }),
+    );
+    setProgress(null);
+    if (failed > 0) setError(`${failed} ${failed === 1 ? "fotka sa nenahrala" : "fotky sa nenahrali"}: ${lastError}`);
+    if (uploaded.length > 0) onChange([...images, ...uploaded]);
+  }
+
+  return (
+    <div className="space-y-3">
+      {images.map((img, i) => (
+        <div key={img.url} className="flex gap-3 items-start">
+          <ImageAdjuster
+            image={img}
+            aspect={typeof aspect === "number" ? aspect : aspect(img)}
+            onChange={(next) => onChange(replaceAt(images, i, next))} />
+          <div className="flex-1 min-w-0 space-y-2">
+            <Label text={`Priblíženie ${img.zoom.toFixed(2)}× (menej ako 1 = oddialené)`}>
+              <input
+                type="range"
+                min={MIN_ZOOM}
+                max={MAX_ZOOM}
+                step={0.05}
+                value={img.zoom}
+                onChange={(e) => onChange(replaceAt(images, i, { ...img, zoom: Number(e.target.value) }))}
+                className="w-full accent-brand-500"
+              />
+            </Label>
+            <div className="flex flex-wrap items-center gap-1">
+              <RowButtons
+                isFirst={i === 0}
+                isLast={i === images.length - 1}
+                onMove={(dir) => onChange(move(images, i, dir))}
+                onDelete={() => onChange(removeAt(images, i))}
+              />
+              <button
+                type="button"
+                className="px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-brand-50 hover:text-brand-700"
+                onClick={() => onChange(replaceAt(images, i, { ...img, x: 50, y: 50, zoom: 1 }))}
+              >
+                Pôvodný výrez
+              </button>
+            </div>
+          </div>
+        </div>
+      ))}
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          void handleFiles(files);
+        }}
+      />
+      <button type="button" className={addButton} disabled={progress !== null} onClick={() => fileRef.current?.click()}>
+        {progress ?? "+ Nahrať fotky"}
+      </button>
+      {error && <p className="text-xs text-rose-600">{error}</p>}
+      {images.length > 0 && (
+        <p className="text-xs text-slate-400">
+          Ťahaním fotku posuniete, kolieskom myši alebo posuvníkom priblížite. Výsledok vidíte v náhľade vpravo.
+          {hint ? ` ${hint}` : ""}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Náhľad výrezu: ťahanie = posun, koliesko = priblíženie. */
+function ImageAdjuster({
+  image,
+  aspect,
+  onChange,
+}: {
+  image: PageImage;
+  aspect: number;
+  onChange: (next: PageImage) => void;
+}) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  // Koliesko potrebuje listener s `passive: false` (aby neskrolovala stránka),
+  // ten si drží aktuálnu fotku cez ref.
+  const latest = useRef({ image, onChange });
+  useEffect(() => {
+    latest.current = { image, onChange };
+  });
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { image: img, onChange: change } = latest.current;
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, img.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)));
+      change({ ...img, zoom: Math.round(zoom * 100) / 100 });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const clamp = (v: number) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
+
+  return (
+    <div
+      ref={frameRef}
+      className="w-28 shrink-0 rounded-lg bg-slate-100 cursor-grab active:cursor-grabbing touch-none select-none ring-1 ring-brand-100"
+      style={{ ...IMAGE_FRAME_STYLE, aspectRatio: aspect }}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { px: e.clientX, py: e.clientY, x: image.x, y: image.y };
+      }}
+      onPointerMove={(e) => {
+        const start = drag.current;
+        const frame = frameRef.current;
+        if (!start || !frame) return;
+        const rect = frame.getBoundingClientRect();
+        // Fotka sa hýbe s myšou: posun o `d` px zmení polohu o d / (rám − fotka).
+        // Väčšia fotka ako rám → záporný rozdiel → ťahanie doprava ukáže jej ľavú časť.
+        const box = imageBox(image, rect.width, rect.height);
+        const axis = (from: number, d: number, free: number) => (Math.abs(free) < 1 ? from : clamp(from + (d / free) * 100));
+        onChange({
+          ...image,
+          x: axis(start.x, e.clientX - start.px, rect.width - box.width),
+          y: axis(start.y, e.clientY - start.py, rect.height - box.height),
+        });
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- súbory z Blobu sú už zmenšené */}
+      <img
+        src={image.thumbUrl}
+        alt=""
+        draggable={false}
+        style={imageStyle(image)}
+        className="pointer-events-none"
+      />
+    </div>
+  );
 }
 
 function ScheduleFields({ days, onChange }: { days: ScheduleDay[]; onChange: (days: ScheduleDay[]) => void }) {

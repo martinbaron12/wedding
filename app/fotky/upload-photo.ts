@@ -47,16 +47,20 @@ function extension(file: File): string {
   return /^(jpe?g|png|webp|heic|heif)$/.test(ext) ? ext : "jpg";
 }
 
+export type UploadedFiles = {
+  url: string;
+  thumbUrl: string;
+  originalUrl: string | null;
+  width: number | null;
+  height: number | null;
+};
+
 /**
- * Nahrá jednu fotku: súbory priamo do Vercel Blob (token vydá
- * /api/fotky/upload), potom záznam do DB. Oficiálne fotky si nechajú
+ * Nahrá súbory jednej fotky priamo do Vercel Blob (token vydá
+ * /api/fotky/upload) — bez záznamu do DB. Oficiálne fotky si nechajú
  * aj originál na stiahnutie.
  */
-export async function uploadPhoto(
-  file: File,
-  weddingId: number,
-  payload: UploadPayload,
-): Promise<GalleryPhoto> {
+export async function uploadFiles(file: File, weddingId: number, payload: UploadPayload): Promise<UploadedFiles> {
   const base = `${blobPrefix(weddingId, payload.kind)}${crypto.randomUUID()}`;
   const options = {
     access: "public" as const,
@@ -82,18 +86,33 @@ export async function uploadPhoto(
     if (payload.kind === "official") originalUrl = url;
   }
 
-  const dims = { width: variants?.display.width ?? null, height: variants?.display.height ?? null };
+  return {
+    url,
+    thumbUrl,
+    originalUrl,
+    width: variants?.display.width ?? null,
+    height: variants?.display.height ?? null,
+  };
+}
+
+/** Nahrá jednu fotku do galérie: súbory do Blobu, potom záznam do DB. */
+export async function uploadPhoto(
+  file: File,
+  weddingId: number,
+  payload: Exclude<UploadPayload, { kind: "page" }>,
+): Promise<GalleryPhoto> {
+  const { originalUrl, ...files } = await uploadFiles(file, weddingId, payload);
   return payload.kind === "official"
-    ? registerPhoto({ kind: "official", albumId: payload.albumId, url, thumbUrl, originalUrl, ...dims })
-    : registerPhoto({ kind: "guest", identity: payload.identity, url, thumbUrl, ...dims });
+    ? registerPhoto({ kind: "official", albumId: payload.albumId, originalUrl, ...files })
+    : registerPhoto({ kind: "guest", identity: payload.identity, ...files });
 }
 
 /** Nahrá viac fotiek, najviac `concurrency` naraz; hlási priebeh. */
-export async function uploadMany(
+export async function uploadMany<T>(
   files: File[],
-  upload1: (file: File) => Promise<GalleryPhoto>,
+  upload1: (file: File) => Promise<T>,
   onProgress: (done: number, failed: number) => void,
-  onPhoto: (photo: GalleryPhoto) => void,
+  onPhoto: (photo: T) => void,
   concurrency = 3,
 ): Promise<{ failed: number; lastError: string | null }> {
   let next = 0;

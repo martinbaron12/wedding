@@ -21,31 +21,37 @@ import "./globals.css";
 const playfair = Playfair_Display({
   variable: "--font-playfair",
   subsets: ["latin", "latin-ext"],
+  style: ["normal", "italic"],
 });
 const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant",
   subsets: ["latin", "latin-ext"],
   weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
   preload: false,
 });
 const lora = Lora({
   variable: "--font-lora",
   subsets: ["latin", "latin-ext"],
+  style: ["normal", "italic"],
   preload: false,
 });
 const ebGaramond = EB_Garamond({
   variable: "--font-eb-garamond",
   subsets: ["latin", "latin-ext"],
+  style: ["normal", "italic"],
   preload: false,
 });
 const montserrat = Montserrat({
   variable: "--font-montserrat",
   subsets: ["latin", "latin-ext"],
+  style: ["normal", "italic"],
   preload: false,
 });
 const nunito = Nunito({
   variable: "--font-nunito",
   subsets: ["latin", "latin-ext"],
+  style: ["normal", "italic"],
   preload: false,
 });
 

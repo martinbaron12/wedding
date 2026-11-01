@@ -119,7 +119,7 @@ export async function resolveGuestUploader(
 }
 
 /** URL je verejný súbor z Vercel Blob v priečinku tejto svadby a druhu fotky? */
-export function isOwnBlobUrl(url: unknown, weddingId: number, kind: PhotoKind): url is string {
+export function isOwnBlobUrl(url: unknown, weddingId: number, kind: PhotoKind | "page"): url is string {
   if (typeof url !== "string" || url.length > 1000) return false;
   try {
     const u = new URL(url);

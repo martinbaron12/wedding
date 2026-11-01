@@ -1,13 +1,23 @@
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import {
   blockAnchor,
+  cssColor,
   isDarkBackground,
+  isDarkBlock,
   type BlockStyle,
   type CardItem,
   type PageBlock,
+  IMAGE_FRAME_STYLE,
+  imageStyle,
+  photoAspect,
+  photosFilter,
+  textLookStyle,
+  type PhotosLook,
   type PageElement,
+  type PageImage,
+  type PhotoFrame,
 } from "@/app/lib/page-blocks";
 
 import Countdown from "./Countdown";
@@ -76,6 +86,7 @@ const WIDTH: Record<BlockStyle["width"], string> = {
   narrow: "max-w-4xl",
   normal: "max-w-5xl",
   wide: "max-w-6xl",
+  full: "max-w-none",
 };
 
 function Block({
@@ -92,32 +103,64 @@ function Block({
   selected: boolean;
 }) {
   const { style } = block;
-  const dark = isDarkBackground(style.background);
+  const bgPhotos = style.photoLayout === "background" ? style.photos : [];
+  const sidePhoto = style.photoLayout !== "background" ? style.photos[0] : undefined;
+  // Na fotke s tmavým závojom → svetlý text.
+  const dark = isDarkBlock(style);
   const custom = style.background.startsWith("#");
   // Vlna potrebuje miesto, aby neprekryla obsah.
   const wavePad = style.wave === "top" ? "pt-24" : "";
+  const intro = style.animation === "intro";
+  const elements = (
+    <Elements elements={block.elements} dark={dark} align={style.align} intro={intro} />
+  );
 
   return (
     <section
       id={blockAnchor(block)}
       data-block-id={editor ? block.id : undefined}
-      className={`relative overflow-hidden px-6 ${custom ? "" : BG_CLASS[style.background]} ${PADDING[style.padding]} ${wavePad} ${
+      className={`relative overflow-hidden ${style.width === "full" ? "" : "px-6"} ${custom ? "" : BG_CLASS[style.background]} ${PADDING[style.padding]} ${wavePad} ${
         dark ? "text-white" : ""
       } ${editor ? "cursor-pointer" : ""} ${selected ? "outline-4 -outline-offset-4 outline-dashed outline-brand-500" : ""}`}
       style={custom ? { backgroundColor: style.background } : undefined}
     >
+      {bgPhotos.length > 0 && <BackgroundPhotos
+          photos={bgPhotos}
+          veil={style.photoVeil}
+          opacity={style.photoVeilOpacity}
+          blend={style.photoBlend}
+        />}
       {style.blobs && <Blobs />}
       {style.wave === "top" && (
         <Wave className="rotate-180 top-0" color={backgroundColor(prevBackground)} />
       )}
 
-      <div
-        className={`relative mx-auto ${WIDTH[style.width]} ${
-          style.align === "center" ? "text-center" : "text-left"
-        } ${style.animation === "reveal" ? "reveal" : ""}`}
-      >
-        <Elements elements={block.elements} dark={dark} align={style.align} intro={style.animation === "intro"} />
-      </div>
+      {sidePhoto ? (
+        // Obsah a fotka vedľa seba (na mobile fotka pod obsahom).
+        <div
+          className={`relative mx-auto max-w-6xl grid gap-14 md:gap-16 items-center ${
+            style.photoLayout === "left"
+              ? "md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
+              : "md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]"
+          } ${style.animation === "reveal" ? "reveal" : ""}`}
+        >
+          <div className={style.align === "center" ? "text-center" : "text-left"}>{elements}</div>
+          <div
+            className={`${style.photoLayout === "left" ? "md:order-first" : ""} ${intro ? "animate-fade-up" : ""}`}
+            style={intro ? { animationDelay: "0.3s" } : undefined}
+          >
+            <FramedPhoto photo={sidePhoto} frame={style.photoFrame} dark={dark} size="lg" />
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`relative mx-auto ${WIDTH[style.width]} ${
+            style.align === "center" ? "text-center" : "text-left"
+          } ${style.animation === "reveal" ? "reveal" : ""}`}
+        >
+          {elements}
+        </div>
+      )}
 
       {style.wave === "bottom" && <Wave className="bottom-0" color={backgroundColor(nextBackground)} />}
     </section>
@@ -138,6 +181,161 @@ function Blobs() {
       />
     </div>
   );
+}
+
+const BG_COLUMNS = ["", "md:grid-cols-2", "md:grid-cols-3", "md:grid-cols-4"];
+/** Fotky vedľa seba sa na vnútorných okrajoch prelínajú (bez ostrého švu). */
+const SEAM_MASK = [
+  "md:[mask-image:linear-gradient(to_right,black_75%,transparent)]",
+  "md:[mask-image:linear-gradient(to_right,transparent,black_25%,black_75%,transparent)]",
+  "md:[mask-image:linear-gradient(to_right,transparent,black_25%)]",
+];
+
+/**
+ * Fotky cez celý blok (vedľa seba, na mobile iba prvá) so závojom vo farbe
+ * témy, aby bol text čitateľný. Svetlý závoj fotky stlmí a nechá tmavý text.
+ */
+function BackgroundPhotos({
+  photos,
+  veil,
+  opacity,
+  blend,
+}: {
+  photos: PageImage[];
+  veil: string;
+  opacity: number;
+  blend: boolean;
+}) {
+  const shown = photos.slice(0, 4);
+  // Pod svetlým závojom fotky aj stlmíme (slabší kontrast a farby).
+  const muted = opacity > 0 && veil !== "black" && !isDarkBackground(veil);
+  return (
+    <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+      <div className={`grid h-full ${BG_COLUMNS[shown.length - 1]}`}>
+        {shown.map((p, i) => (
+          <div
+            key={p.url}
+            style={IMAGE_FRAME_STYLE}
+            className={`${i > 0 ? "hidden md:block" : ""} ${
+              blend && shown.length > 1 ? SEAM_MASK[i === 0 ? 0 : i === shown.length - 1 ? 2 : 1] : ""
+            }`}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- súbory z Blobu sú už zmenšené */}
+            <img
+              src={p.url}
+              alt=""
+              style={imageStyle(p)}
+              className={muted ? "contrast-[.8] saturate-[.6] brightness-110" : ""}
+            />
+          </div>
+        ))}
+      </div>
+      {opacity > 0 && <div className="absolute inset-0" style={{ background: veilGradient(veil, opacity) }} />}
+    </div>
+  );
+}
+
+/** Závoj zhora nadol: v strede o niečo slabší, dole silnejší (prechod do ďalšieho bloku). */
+function veilGradient(veil: string, opacity: number): string {
+  const color = cssColor(veil);
+  const stop = (factor: number) =>
+    `color-mix(in srgb, ${color} ${Math.min(100, Math.round(opacity * factor))}%, transparent)`;
+  return `linear-gradient(to bottom, ${stop(1)}, ${stop(0.8)}, ${stop(1.15)})`;
+}
+
+const FRAME_ROTATION = ["-rotate-3", "rotate-2", "-rotate-1", "rotate-3", "-rotate-2", "rotate-1"];
+
+/**
+ * Fotka v ráme s výrezom z editora. `lg` = vedľa obsahu bloku, `sm` = v
+ * koláži. Do koláže stačí náhľad (640 px), väčšiu verziu si prehliadač
+ * vezme podľa `sizes` (pri priblížení radšej väčšiu).
+ */
+function FramedPhoto({
+  photo,
+  frame,
+  dark,
+  size,
+  index = 0,
+}: {
+  photo: PageImage;
+  frame: PhotoFrame;
+  dark: boolean;
+  size: "lg" | "sm";
+  index?: number;
+}) {
+  const base = size === "lg" ? 26 : 15;
+  const scale = Math.max(1, photo.zoom);
+  const sizes = `(min-width: 768px) ${Math.round(base * scale)}rem, ${Math.round((size === "lg" ? 90 : 45) * scale)}vw`;
+  /** Rám s orezom, v ňom fotka s výrezom. */
+  const img = (frameClass: string, imgClass = "", frameStyle?: CSSProperties) => (
+    <div style={{ ...IMAGE_FRAME_STYLE, ...frameStyle }} className={`isolate ${frameClass}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- súbory z Blobu sú už zmenšené */}
+      <img
+        src={photo.thumbUrl}
+        srcSet={photo.thumbUrl === photo.url ? undefined : `${photo.thumbUrl} 640w, ${photo.url} 2560w`}
+        sizes={sizes}
+        alt=""
+        loading="lazy"
+        style={imageStyle(photo)}
+        className={imgClass}
+      />
+    </div>
+  );
+  const outer = size === "lg" ? "max-w-xs md:max-w-none mx-auto" : "";
+
+  switch (frame) {
+    case "plain":
+      // Obyčajná fotka vo vlastnom pomere strán, bez rámu.
+      return (
+        <div className={outer}>
+          {img("w-full", "", { aspectRatio: photo.width && photo.height ? photo.width / photo.height : 4 / 5 })}
+        </div>
+      );
+    case "soft":
+      // Bez rámu, slabší kontrast a okraje sa strácajú do pozadia bloku.
+      return (
+        <div className={outer}>
+          {img(
+            "w-full aspect-[4/5] [mask-image:linear-gradient(to_right,transparent,black_18%,black_82%,transparent),linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)] [mask-composite:intersect]",
+            "opacity-90 contrast-[.85] saturate-[.7] brightness-105",
+          )}
+        </div>
+      );
+    case "arch":
+      return (
+        <div className={`relative ${outer}`}>
+          <span
+            aria-hidden="true"
+            className={`absolute inset-0 translate-x-3 translate-y-3 md:translate-x-4 md:translate-y-4 rounded-t-full rounded-b-[2rem] border-2 ${
+              dark ? "border-white/40" : "border-brand-300"
+            }`}
+          />
+          {img("w-full aspect-[3/4] rounded-t-full rounded-b-[2rem] shadow-xl shadow-brand-900/20")}
+        </div>
+      );
+    case "rounded":
+      return (
+        <div className={outer}>
+          {img(
+            `w-full aspect-[4/5] rounded-[2rem] shadow-xl shadow-brand-900/20 ring-8 ${
+              dark ? "ring-white/15" : "ring-white"
+            }`,
+          )}
+        </div>
+      );
+    case "polaroid":
+      return (
+        <div className={outer}>
+          <div
+            className={`bg-white p-3 pb-10 md:pb-14 rounded-sm shadow-xl shadow-brand-900/25 transition-transform duration-500 hover:rotate-0 hover:scale-[1.03] ${
+              FRAME_ROTATION[index % FRAME_ROTATION.length]
+            }`}
+          >
+            {img("w-full aspect-[4/5]")}
+          </div>
+        </div>
+      );
+  }
 }
 
 /** Vlnitý prechod do susedného bloku. */
@@ -220,8 +418,9 @@ function ElementView({
           className={`uppercase tracking-[0.35em] text-xs md:text-sm font-semibold mb-3 mt-2 ${
             dark ? "text-brand-200" : "text-brand-500"
           }`}
+          style={textLookStyle(e)}
         >
-          {e.text}
+          <Scaled scale={e.scale}>{e.text}</Scaled>
         </p>
       );
 
@@ -235,8 +434,10 @@ function ElementView({
       const color = dark ? "text-white" : e.size === "xl" ? "text-brand-950" : e.size === "md" ? "text-brand-700" : "text-brand-900";
       const Tag = e.size === "xl" ? "h1" : e.size === "lg" ? "h2" : "h3";
       return (
-        <Tag className={`font-serif ${size} ${color}`}>
-          <Rich text={e.text} dark={dark} />
+        <Tag className={`font-serif ${size} ${color}`} style={textLookStyle(e)}>
+          <Scaled scale={e.scale}>
+            <Rich text={e.text} dark={dark} />
+          </Scaled>
         </Tag>
       );
     }
@@ -257,8 +458,11 @@ function ElementView({
           className={`${size} leading-relaxed whitespace-pre-line mt-4 ${center ? "max-w-2xl mx-auto" : "max-w-3xl"} ${
             dark ? "text-white/85" : "text-slate-700"
           }`}
+          style={textLookStyle(e)}
         >
-          <Rich text={e.text} dark={dark} />
+          <Scaled scale={e.scale}>
+            <Rich text={e.text} dark={dark} />
+          </Scaled>
         </p>
       );
     }
@@ -392,9 +596,152 @@ function ElementView({
         <img src={e.url} alt={e.alt} className="mt-6 mx-auto rounded-3xl shadow-lg max-h-[32rem] object-cover" />
       ) : null;
 
+    case "photos":
+      return e.images.length > 0 ? <PhotosView look={e} images={e.images} /> : null;
+
     case "spacer":
       return <div className={{ sm: "h-6", md: "h-12", lg: "h-24" }[e.size]} />;
   }
+}
+
+/* ---------- prvok „Fotky" ---------- */
+
+/**
+ * Fotky podľa nastavení prvku. Stĺpce a medzera idú cez CSS premenné
+ * (`--c` mobil, `--cm` počítač, `--gap`), aby stačili pevné triedy.
+ */
+function PhotosView({ look, images }: { look: PhotosLook; images: PageImage[] }) {
+  const vars = {
+    "--c": Math.min(look.columns, 2),
+    "--cm": look.columns,
+    "--gap": `${look.gap}px`,
+    "--h": `${look.height}px`,
+  } as CSSProperties;
+  const item = (p: PageImage, i: number) => <PhotoItem photo={p} look={look} index={i} />;
+
+  switch (look.layout) {
+    case "grid":
+      return (
+        <div
+          style={vars}
+          className="my-8 grid items-center gap-[var(--gap)] grid-cols-[repeat(var(--c),minmax(0,1fr))] md:grid-cols-[repeat(var(--cm),minmax(0,1fr))]"
+        >
+          {images.map((p, i) => (
+            <div key={p.url}>{item(p, i)}</div>
+          ))}
+        </div>
+      );
+    case "masonry":
+      return (
+        <div style={vars} className="my-8 gap-[var(--gap)] columns-[var(--c)] md:columns-[var(--cm)]">
+          {images.map((p, i) => (
+            <div key={p.url} className="break-inside-avoid mb-[var(--gap)]">
+              {item(p, i)}
+            </div>
+          ))}
+        </div>
+      );
+    case "collage":
+      // Medzera tu znamená, o koľko sa fotky prekrývajú.
+      return (
+        <div style={vars} className="my-10 flex flex-wrap justify-center items-center gap-y-6 px-[calc(var(--gap)/2)]">
+          {images.map((p, i) => (
+            <div
+              key={p.url}
+              className={`relative hover:z-10 -mx-[calc(var(--gap)/2)] w-[calc(100%/var(--c))] md:w-[calc(100%/var(--cm))] transition-transform duration-500 hover:rotate-0 hover:scale-[1.03] ${
+                FRAME_ROTATION[i % FRAME_ROTATION.length]
+              }`}
+            >
+              {item(p, i)}
+            </div>
+          ))}
+        </div>
+      );
+    case "carousel":
+      return (
+        <div
+          style={vars}
+          className="my-8 flex items-center overflow-x-auto snap-x snap-mandatory gap-[var(--gap)] pb-4 [scrollbar-width:thin]"
+        >
+          {images.map((p, i) => (
+            <div
+              key={p.url}
+              className="shrink-0 snap-start w-[80%] md:w-[calc((100%_-_(var(--cm)_-_1)_*_var(--gap))_/_var(--cm))]"
+            >
+              {item(p, i)}
+            </div>
+          ))}
+        </div>
+      );
+  }
+}
+
+function PhotoItem({ photo, look, index }: { photo: PageImage; look: PhotosLook; index: number }) {
+  const radius =
+    look.frame === "circle"
+      ? "50%"
+      : look.frame === "arch"
+        ? `9999px 9999px ${look.radius}px ${look.radius}px`
+        : look.frame === "polaroid"
+          ? "0"
+          : `${look.radius}px`;
+  // Prechod do pozadia: okraje sa strácajú (pri kruhu dookola).
+  const f = look.fade;
+  const fade: CSSProperties =
+    f === 0
+      ? {}
+      : look.frame === "circle"
+        ? { maskImage: `radial-gradient(closest-side, black ${100 - 2 * f}%, transparent)` }
+        : {
+            maskImage: `linear-gradient(to right, transparent, black ${f}%, black ${100 - f}%, transparent), linear-gradient(to bottom, transparent, black ${f}%, black ${100 - f}%, transparent)`,
+            maskComposite: "intersect",
+          };
+  const border: CSSProperties =
+    look.border > 0 && look.frame !== "polaroid"
+      ? { border: `${look.border}px solid ${cssColor(look.borderColor)}` }
+      : {};
+  const scale = Math.max(1, photo.zoom);
+  // Pevná výška (mozaika ostáva v pôvodných tvaroch); kruh si drží štvorec.
+  const fixedHeight = look.height > 0 && look.layout !== "masonry";
+  const size = !fixedHeight
+    ? "w-full"
+    : look.frame === "circle"
+      ? "h-[calc(var(--h)*0.6)] md:h-[var(--h)] mx-auto max-w-full"
+      : "w-full h-[calc(var(--h)*0.6)] md:h-[var(--h)]";
+  const frame = (
+    <div
+      style={{ ...IMAGE_FRAME_STYLE, aspectRatio: photoAspect(look, photo), borderRadius: radius, ...border, ...fade }}
+      className={`isolate ${size} ${look.shadow && look.frame !== "polaroid" ? "shadow-xl shadow-brand-900/20" : ""}`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- súbory z Blobu sú už zmenšené */}
+      <img
+        src={photo.thumbUrl}
+        srcSet={photo.thumbUrl === photo.url ? undefined : `${photo.thumbUrl} 640w, ${photo.url} 2560w`}
+        sizes={`(min-width: 768px) ${Math.round((100 / look.columns) * scale)}vw, ${Math.round((100 / Math.min(look.columns, 2)) * scale)}vw`}
+        alt=""
+        loading={index < 3 ? undefined : "lazy"}
+        style={{ ...imageStyle(photo), filter: photosFilter(look) }}
+      />
+    </div>
+  );
+  if (look.frame !== "polaroid") return frame;
+  return (
+    <div
+      className={`bg-white p-[5%] pb-[18%] rounded-sm ${look.shadow ? "shadow-xl shadow-brand-900/25" : "shadow-sm"}`}
+      style={look.border > 0 ? { border: `${look.border}px solid ${cssColor(look.borderColor)}` } : undefined}
+    >
+      {frame}
+    </div>
+  );
+}
+
+/**
+ * Vlastná veľkosť textu v % — relatívne k veľkosti z tried (`em`), takže
+ * ostáva rozdiel medzi mobilom a počítačom.
+ */
+function Scaled({ scale = 100, children }: { scale?: number; children: ReactNode }) {
+  if (scale === 100) return <>{children}</>;
+  return <span style={{ fontSize: `${scale / 100}em` }}>{children}</span>;
 }
 
 function Card({ card }: { card: CardItem }) {

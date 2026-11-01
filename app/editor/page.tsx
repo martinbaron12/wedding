@@ -32,7 +32,7 @@ export default async function EditorPage() {
             <h1 className="font-serif text-4xl md:text-5xl text-brand-900">Hlavná stránka</h1>
           </header>
 
-          <PageEditor initialPage={page} hasSavedPage={saved.length > 0} />
+          <PageEditor initialPage={page} hasSavedPage={saved.length > 0} weddingId={weddingId} />
         </div>
       </main>
     </>
