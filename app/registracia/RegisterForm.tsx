@@ -14,12 +14,18 @@ export default function RegisterForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (password !== passwordConfirm) {
+      setError("Heslá sa nezhodujú.");
+      return;
+    }
 
     startTransition(async () => {
       try {
@@ -75,6 +81,22 @@ export default function RegisterForm() {
         />
       </label>
 
+      <label className="block">
+        <span className={labelClass}>Heslo znova</span>
+        <input
+          type="password"
+          value={passwordConfirm}
+          onChange={(e) => setPasswordConfirm(e.target.value)}
+          autoComplete="new-password"
+          placeholder="zopakuj heslo"
+          aria-invalid={passwordConfirm.length > 0 && password !== passwordConfirm}
+          className={inputClass}
+        />
+        {passwordConfirm.length > 0 && password !== passwordConfirm && (
+          <span className="block mt-1 text-xs text-red-600">Heslá sa nezhodujú.</span>
+        )}
+      </label>
+
       {error && (
         <div
           role="alert"
@@ -86,7 +108,7 @@ export default function RegisterForm() {
 
       <button
         type="submit"
-        disabled={isPending || !email.trim() || !password}
+        disabled={isPending || !email.trim() || !password || !passwordConfirm}
         className="w-full px-4 py-2.5 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {isPending ? "Zakladám účet…" : "Vytvoriť účet"}
