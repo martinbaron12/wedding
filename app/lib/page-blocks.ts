@@ -25,6 +25,13 @@ export type ScheduleDay = {
 };
 export type CardItem = { title: string; text: string; note: string; variant: CardVariant };
 export type Swatch = { color: string; name: string };
+export type SwatchVariant = "circles" | "squares" | "columns" | "rows";
+export const SWATCH_VARIANT_LABELS: Record<SwatchVariant, string> = {
+  circles: "Krúžky",
+  squares: "Štvorce",
+  columns: "Pásy vedľa seba (celá šírka)",
+  rows: "Pruhy pod sebou (celá šírka)",
+};
 /** Vlastný vzhľad textu (malý nadpis, nadpis, text); prázdne = podľa štýlu prvku. */
 export type TextLook = {
   /** Veľkosť v % oproti predvolenej (100). */
@@ -59,6 +66,28 @@ export const TEXT_COLOR_LABELS = {
   black: "Čierna",
 } as const;
 
+/**
+ * Predvolená farba textového prvku (keď admin nezvolil vlastnú) — musí
+ * zodpovedať triedam v PageBlocks.tsx. `token` = zodpovedajúca farba z výberu.
+ */
+export function defaultTextColor(
+  e: { type: "eyebrow" | "text" | "date" | "badge" } | { type: "heading"; size: HeadingSize },
+  dark: boolean,
+): { css: string; label: string; token?: keyof typeof TEXT_COLOR_LABELS } {
+  const token = (t: keyof typeof TEXT_COLOR_LABELS) => ({ css: cssColor(t), label: TEXT_COLOR_LABELS[t], token: t });
+  switch (e.type) {
+    case "eyebrow":
+      return token(dark ? "brand-200" : "brand-500");
+    case "heading":
+      return token(dark ? "white" : e.size === "xl" ? "brand-950" : e.size === "md" ? "brand-700" : "brand-900");
+    case "text":
+      return dark ? { css: "rgb(255 255 255 / 0.85)", label: "Biela, jemne priehľadná" } : { css: "#334155", label: "Tmavosivá" };
+    case "date":
+    case "badge":
+      return dark ? token("white") : { css: cssColor("brand-800"), label: "Tmavá (medzi Tmavšou a Tmavou)" };
+  }
+}
+
 /** Inline štýl textu podľa `TextLook` (veľkosť rieši `scale` zvlášť). */
 export function textLookStyle(look: TextLook): CSSProperties {
   const font = look.font && FONTS.find((f) => f.id === look.font);
@@ -85,13 +114,38 @@ export type PageImage = {
   y: number;
   /** Priblíženie, 1 = fotka presne vyplní rám, menej = oddialená (okolo je pozadie). */
   zoom: number;
+  /** Zobraziť aj na mobile (inak iba na počítači). */
+  mobile: boolean;
+};
+
+export type BlockPhotoLayout = "right" | "left" | "right-center" | "left-center" | "top" | "bottom" | "background";
+
+/** Fotka bloku — každá má vlastné umiestnenie, tvar, veľkosť a ručný posun. */
+export type BlockPhoto = PageImage & {
+  /** `*-center` = text ostane v strede bloku, fotka je v bočnom pruhu vedľa neho. */
+  layout: BlockPhotoLayout;
+  frame: PhotoFrame;
+  /** Veľkosť v % (100 = predvolená, 26rem na počítači). */
+  size: number;
+  /** Ručný posun v px na počítači; na mobile sa neuplatní. */
+  offsetX: number;
+  offsetY: number;
+  /** Naklonenie v stupňoch (záporné = doľava). */
+  rotate: number;
+  /** Iný výrez na mobile (iba fotky na pozadí); `null` = rovnaký ako na počítači. */
+  mobileCrop: { x: number; y: number; zoom: number } | null;
+  /** Závoj cez fotku (nie na pozadí — tam platí závoj bloku); 0 = bez závoja. */
+  veil: string;
+  veilOpacity: number;
 };
 
 /** Nastavenia prvku „Fotky" — rozloženie a vzhľad všetkých fotiek v ňom. */
 export type PhotosLook = {
   layout: "grid" | "masonry" | "collage" | "carousel";
-  /** Stĺpce na počítači (na mobile najviac 2). Pri páse = koľko fotiek vidno naraz. */
+  /** Stĺpce na počítači. Pri páse = koľko fotiek vidno naraz. */
   columns: number;
+  /** To isté na mobile; 0 = automaticky (najviac 2, pás = jedna fotka a kúsok ďalšej). */
+  mobileColumns: number;
   /** Medzera medzi fotkami v px. */
   gap: number;
   aspect: "original" | "1:1" | "4:5" | "3:4" | "3:2" | "16:9";
@@ -106,7 +160,12 @@ export type PhotosLook = {
   fade: number;
   /** Výška fotiek v px na počítači (na mobile 60 %); 0 = podľa pomeru strán. */
   height: number;
+  /** Fotky cez celú šírku bloku, bez bočného odsadenia (nie pri fotkách bloku vedľa obsahu). */
+  bleed: boolean;
   filter: "none" | "soft" | "bw" | "sepia" | "warm" | "cool" | "vintage" | "dreamy";
+  /** Závoj cez každú fotku: farba z palety (alebo `#rrggbb`) a sila 0–100 % (0 = bez závoja). */
+  veil: string;
+  veilOpacity: number;
   /** Doladenie filtra v % (100 = bez zmeny). */
   brightness: number;
   contrast: number;
@@ -175,6 +234,7 @@ export function photoAspect(look: Pick<PhotosLook, "aspect" | "frame" | "layout"
 export const DEFAULT_PHOTOS_LOOK: PhotosLook = {
   layout: "grid",
   columns: 3,
+  mobileColumns: 0,
   gap: 16,
   aspect: "4:5",
   frame: "plain",
@@ -184,11 +244,21 @@ export const DEFAULT_PHOTOS_LOOK: PhotosLook = {
   shadow: false,
   fade: 0,
   height: 0,
+  bleed: false,
+  veil: "brand-50",
+  veilOpacity: 0,
   filter: "none",
   brightness: 100,
   contrast: 100,
   saturation: 100,
 };
+
+export const MIN_PHOTO_SIZE = 40;
+export const MAX_PHOTO_SIZE = 180;
+/** Najväčší ručný posun fotky bloku v px. */
+export const MAX_PHOTO_OFFSET = 400;
+/** Najväčšie naklonenie fotky bloku v stupňoch. */
+export const MAX_PHOTO_ROTATE = 30;
 
 export const MIN_ZOOM = 0.3;
 export const MAX_ZOOM = 4;
@@ -231,6 +301,53 @@ export function imageStyle(img: PageImage): CSSProperties {
   };
 }
 
+/**
+ * Ako `imageStyle`, ale s iným výrezom na mobile (pod `md`). Výrez ide cez CSS
+ * premenné, ktoré prepína trieda `RESPONSIVE_CROP_CLASS` — inline štýl
+ * media query nepozná.
+ */
+export function responsiveImageStyle(img: PageImage, mobile: { x: number; y: number; zoom: number }): CSSProperties {
+  const vars = {
+    "--xd": img.x,
+    "--yd": img.y,
+    "--zd": img.zoom,
+    "--xm": mobile.x,
+    "--ym": mobile.y,
+    "--zm": mobile.zoom,
+  } as CSSProperties;
+  if (!img.width || !img.height) {
+    const origin = "calc(var(--x) * 1%) calc(var(--y) * 1%)";
+    return {
+      ...vars,
+      position: "absolute",
+      inset: 0,
+      width: "100%",
+      height: "100%",
+      maxWidth: "none",
+      objectFit: "cover",
+      objectPosition: origin,
+      transformOrigin: origin,
+      transform: "scale(var(--z))",
+    };
+  }
+  const ratio = img.width / img.height;
+  const width = `(max(100cqw, 100cqh * ${ratio}) * var(--z))`;
+  const height = `(${width} / ${ratio})`;
+  return {
+    ...vars,
+    position: "absolute",
+    maxWidth: "none",
+    width: `calc${width}`,
+    height: `calc${height}`,
+    left: `calc((100cqw - ${width}) * var(--x) / 100)`,
+    top: `calc((100cqh - ${height}) * var(--y) / 100)`,
+  };
+}
+
+/** Prepína výrez z `responsiveImageStyle`: mobil / od `md` počítač. */
+export const RESPONSIVE_CROP_CLASS =
+  "[--x:var(--xm)] [--y:var(--ym)] [--z:var(--zm)] md:[--x:var(--xd)] md:[--y:var(--yd)] md:[--z:var(--zd)]";
+
 /** Rozmer fotky v ráme v px (pre ťahanie v editore). */
 export function imageBox(img: PageImage, frameWidth: number, frameHeight: number): { width: number; height: number } {
   if (!img.width || !img.height) return { width: frameWidth * img.zoom, height: frameHeight * img.zoom };
@@ -253,14 +370,24 @@ export type PageElement = { id: string } & (
   | ({ type: "heading"; text: string; size: HeadingSize } & TextLook)
   | { type: "ornament" }
   | ({ type: "text"; text: string; size: TextSize } & TextLook)
-  | { type: "date"; text: string }
-  | { type: "badge"; text: string }
+  | ({ type: "date"; text: string } & TextLook)
+  | ({ type: "badge"; text: string } & TextLook)
   | { type: "button"; text: string; href: string; variant: "primary" | "secondary" }
   | { type: "list"; items: string[] }
   | { type: "countdown"; target: string }
   | { type: "schedule"; days: ScheduleDay[] }
   | { type: "cards"; columns: 1 | 2 | 3; items: CardItem[] }
-  | { type: "swatches"; items: Swatch[] }
+  | {
+      type: "swatches";
+      items: Swatch[];
+      variant: SwatchVariant;
+      /** Pásy cez celú šírku bloku, bez bočného odsadenia (iba pásy / pruhy). */
+      bleed: boolean;
+      /** Koľko farieb v riadku na počítači; 0 = všetky v jednom (zalomí sa samo). */
+      perRow: number;
+      /** Koľko farieb v riadku na mobile; 0 = automaticky rovnomerne (najviac 4). */
+      mobilePerRow: number;
+    }
   | { type: "image"; url: string; alt: string }
   | ({ type: "photos"; images: PageImage[] } & PhotosLook)
   | { type: "spacer"; size: "sm" | "md" | "lg" }
@@ -343,7 +470,7 @@ export const BACKGROUND_LABELS: Record<BackgroundToken, string> = {
 export type BlockStyle = {
   /** Farba z témy alebo vlastná `#rrggbb`. */
   background: BackgroundToken | string;
-  padding: "sm" | "md" | "lg" | "xl";
+  padding: "none" | "sm" | "md" | "lg" | "xl";
   width: "narrow" | "normal" | "wide" | "full";
   align: "center" | "left";
   /** Vlnitý prechod do susedného bloku (farba susedného bloku). */
@@ -353,12 +480,10 @@ export type BlockStyle = {
   /** `intro` = prvky postupne „vyplávajú" po načítaní, `reveal` = pri scrollovaní. */
   animation: "none" | "reveal" | "intro";
   /**
-   * Fotky bloku. Vedľa obsahu sa ukáže prvá, na pozadí všetky vedľa seba
-   * (na mobile iba prvá).
+   * Fotky bloku, každá s vlastným umiestnením. Fotky „na pozadí" sú vedľa
+   * seba cez celý blok (najviac 4, na mobile iba prvá).
    */
-  photos: PageImage[];
-  photoLayout: "right" | "left" | "background";
-  photoFrame: PhotoFrame;
+  photos: BlockPhoto[];
   /** Závoj cez fotky na pozadí: farba z palety (alebo `#rrggbb`) a sila 0–100 %. */
   photoVeil: string;
   photoVeilOpacity: number;
@@ -386,6 +511,7 @@ export type PageContent = {
 };
 
 export const PADDING_LABELS: Record<BlockStyle["padding"], string> = {
+  none: "Žiadne (obsah až po okraj)",
   sm: "Malé",
   md: "Stredné",
   lg: "Veľké",
@@ -408,9 +534,13 @@ export const ANIMATION_LABELS: Record<BlockStyle["animation"], string> = {
   intro: "Postupne po načítaní",
 };
 
-export const PHOTO_LAYOUT_LABELS: Record<BlockStyle["photoLayout"], string> = {
+export const PHOTO_LAYOUT_LABELS: Record<BlockPhotoLayout, string> = {
   right: "Vpravo od obsahu",
   left: "Vľavo od obsahu",
+  "right-center": "Vpravo, text ostane v strede",
+  "left-center": "Vľavo, text ostane v strede",
+  top: "Nad obsahom",
+  bottom: "Pod obsahom",
   background: "Na celom pozadí",
 };
 
@@ -446,7 +576,7 @@ export function cssColor(token: string): string {
 
 /** Text v bloku má byť svetlý? Pri fotkách na pozadí rozhoduje výrazný závoj. */
 export function isDarkBlock(style: BlockStyle): boolean {
-  if (style.photoLayout === "background" && style.photos.length > 0 && style.photoVeilOpacity >= 40) {
+  if (style.photos.some((p) => p.layout === "background") && style.photoVeilOpacity >= 40) {
     return style.photoVeil === "black" || isDarkBackground(style.photoVeil);
   }
   return isDarkBackground(style.background);
@@ -461,8 +591,6 @@ export const DEFAULT_STYLE: BlockStyle = {
   blobs: false,
   animation: "reveal",
   photos: [],
-  photoLayout: "right",
-  photoFrame: "plain",
   photoVeil: "brand-50",
   photoVeilOpacity: 75,
   photoBlend: false,
@@ -499,9 +627,9 @@ export function newElement(type: ElementType): PageElement {
     case "text":
       return { id, type, text: "Sem napíšte text.", size: "md" };
     case "date":
-      return { id, type, text: "27. 8. 2027" };
+      return { id, type, text: "27. 8. 2027", scale: 100 };
     case "badge":
-      return { id, type, text: "od 15:00" };
+      return { id, type, text: "od 15:00", scale: 100 };
     case "button":
       return { id, type, text: "Potvrdiť účasť", href: "/confirmation", variant: "primary" };
     case "list":
@@ -522,7 +650,7 @@ export function newElement(type: ElementType): PageElement {
         items: [{ title: "Názov", text: "Text karty.", note: "", variant: "accent" }],
       };
     case "swatches":
-      return { id, type, items: [{ color: "#b3d1ee", name: "Nebeská" }] };
+      return { id, type, items: [{ color: "#b3d1ee", name: "Nebeská" }], variant: "circles", bleed: false, perRow: 0, mobilePerRow: 0 };
     case "image":
       return { id, type, url: "", alt: "" };
     case "photos":
@@ -686,10 +814,10 @@ export function defaultPage(): PageContent {
             type: "schedule",
             days: [
               {
-                day: "27. 8.",
+                day: "27. 8. 2027",
                 items: [
-                  { time: "15:00", title: "Príchod hostí", desc: "Privítanie s malým občerstvením." },
-                  { time: "15:30", title: "Civilný obrad", desc: "Villa Theresia Kunerad." },
+                  { time: "14:00", title: "Príchod hostí", desc: "Privítanie s malým občerstvením." },
+                  { time: "15:00", title: "Civilný obrad", desc: "Villa Theresia Kunerad." },
                   { time: "16:00", title: "Gratulácie & foto", desc: "Spoločné fotenie." },
                   { time: "16:30", title: "Príchod do sály", desc: "Penzión Modrý Kameň — welcome drink." },
                   { time: "17:30", title: "Slávnostná večera", desc: "Prvý chod a prípitok mladomanželov." },
@@ -699,7 +827,7 @@ export function defaultPage(): PageContent {
                 ],
               },
               {
-                day: "28. 8.",
+                day: "28. 8. 2027",
                 items: [
                   { time: "11:00", title: "Cirkevný obrad", desc: "Svadobný obrad v kostole." },
                   { time: "Po obrade", title: "Popravky", desc: "U Kašmanovcov doma." },
@@ -739,6 +867,10 @@ export function defaultPage(): PageContent {
           el({ type: "eyebrow", text: "Odporúčaná paleta" }),
           el({
             type: "swatches",
+            variant: "circles",
+            bleed: false,
+            perRow: 0,
+            mobilePerRow: 0,
             items: [
               { color: "#e3f0fa", name: "Ice blue" },
               { color: "#c6e0f5", name: "Light blue" },
@@ -861,10 +993,46 @@ function images(v: unknown, max = 12): PageImage[] {
         x: num(i.x, 0, 100, 50),
         y: num(i.y, 0, 100, 50),
         zoom: num(i.zoom, MIN_ZOOM, MAX_ZOOM, 1),
+        mobile: i.mobile !== false,
       },
     ];
   });
 }
+const BLOCK_PHOTO_LAYOUTS = ["right", "left", "right-center", "left-center", "top", "bottom", "background"] as const;
+const PHOTO_FRAMES = ["plain", "soft", "arch", "rounded", "polaroid"] as const;
+
+/**
+ * Fotky bloku. Staršie uloženie malo umiestnenie, tvar, veľkosť a posun
+ * spoločné pre blok (`photoLayout`…) — tie slúžia ako predvolené hodnoty.
+ */
+function blockPhotos(s: Record<string, unknown>): BlockPhoto[] {
+  const raw = arr(s.photos, 12);
+  return images(raw).map((img, i) => {
+    const p = obj(raw.find((r) => obj(r).url === img.url) ?? raw[i]);
+    const frame = oneOf(p.frame, PHOTO_FRAMES, oneOf(s.photoFrame, PHOTO_FRAMES, "plain"));
+    return {
+      ...img,
+      layout: oneOf(p.layout, BLOCK_PHOTO_LAYOUTS, oneOf(s.photoLayout, BLOCK_PHOTO_LAYOUTS, "right")),
+      frame,
+      size: Math.round(num(p.size, MIN_PHOTO_SIZE, MAX_PHOTO_SIZE, num(s.photoSize, MIN_PHOTO_SIZE, MAX_PHOTO_SIZE, 100))),
+      offsetX: Math.round(num(p.offsetX, -MAX_PHOTO_OFFSET, MAX_PHOTO_OFFSET, i === 0 ? num(s.photoX, -MAX_PHOTO_OFFSET, MAX_PHOTO_OFFSET, 0) : 0)),
+      offsetY: Math.round(num(p.offsetY, -MAX_PHOTO_OFFSET, MAX_PHOTO_OFFSET, i === 0 ? num(s.photoY, -MAX_PHOTO_OFFSET, MAX_PHOTO_OFFSET, 0) : 0)),
+      // Polaroid bol predtým vždy naklonený o −3°.
+      rotate: Math.round(num(p.rotate, -MAX_PHOTO_ROTATE, MAX_PHOTO_ROTATE, frame === "polaroid" ? -3 : 0)),
+      veil: (VEIL_COLORS as readonly string[]).includes(str(p.veil, 20)) || HEX.test(str(p.veil, 20)) ? str(p.veil, 20) : "brand-50",
+      veilOpacity: Math.round(num(p.veilOpacity, 0, 100, 0)),
+      mobileCrop:
+        p.mobileCrop && typeof p.mobileCrop === "object"
+          ? {
+              x: num(obj(p.mobileCrop).x, 0, 100, img.x),
+              y: num(obj(p.mobileCrop).y, 0, 100, img.y),
+              zoom: num(obj(p.mobileCrop).zoom, MIN_ZOOM, MAX_ZOOM, img.zoom),
+            }
+          : null,
+    };
+  });
+}
+
 function color(v: unknown): string {
   const s = str(v, 20);
   return HEX.test(s) || /^brand-(50|[1-9]00|950)$/.test(s) ? s : "brand-200";
@@ -878,7 +1046,7 @@ function sanitizeElement(raw: unknown): PageElement | null {
       return { id: eid, type: "eyebrow", text: str(e.text, 200), ...sanitizeTextLook(e) };
     case "date":
     case "badge":
-      return { id: eid, type: e.type, text: str(e.text, 200) };
+      return { id: eid, type: e.type, text: str(e.text, 200), ...sanitizeTextLook(e) };
     case "heading":
       return {
         id: eid,
@@ -947,6 +1115,10 @@ function sanitizeElement(raw: unknown): PageElement | null {
           const sw = obj(s);
           return { color: color(sw.color), name: str(sw.name, 60) };
         }),
+        variant: oneOf(e.variant, ["circles", "squares", "columns", "rows"], "circles"),
+        bleed: e.bleed === true,
+        perRow: Math.round(num(e.perRow, 0, 10, 0)),
+        mobilePerRow: Math.round(num(e.mobilePerRow, 0, 6, 0)),
       };
     case "image":
       return { id: eid, type: "image", url: /^https?:\/\//i.test(str(e.url)) ? str(e.url, 1000) : "", alt: str(e.alt, 200) };
@@ -976,6 +1148,7 @@ function sanitizePhotosLook(e: Record<string, unknown>): PhotosLook {
   return {
     layout: oneOf(e.layout, ["grid", "masonry", "collage", "carousel"], d.layout),
     columns: Math.round(num(e.columns, 1, 6, d.columns)),
+    mobileColumns: Math.round(num(e.mobileColumns, 0, 3, d.mobileColumns)),
     gap: Math.round(num(e.gap, 0, 64, d.gap)),
     aspect: oneOf(e.aspect, ["original", "1:1", "4:5", "3:4", "3:2", "16:9"], d.aspect),
     frame: oneOf(e.frame, ["plain", "arch", "circle", "polaroid"], d.frame),
@@ -985,6 +1158,9 @@ function sanitizePhotosLook(e: Record<string, unknown>): PhotosLook {
     shadow: typeof e.shadow === "boolean" ? e.shadow : d.shadow,
     fade: Math.round(num(e.fade, 0, 45, d.fade)),
     height: Math.round(num(e.height, 0, 900, d.height)),
+    bleed: typeof e.bleed === "boolean" ? e.bleed : d.bleed,
+    veil: (VEIL_COLORS as readonly string[]).includes(str(e.veil, 20)) || HEX.test(str(e.veil, 20)) ? str(e.veil, 20) : d.veil,
+    veilOpacity: Math.round(num(e.veilOpacity, 0, 100, d.veilOpacity)),
     filter: oneOf(e.filter, ["none", "soft", "bw", "sepia", "warm", "cool", "vintage", "dreamy"], d.filter),
     brightness: Math.round(num(e.brightness, 50, 150, d.brightness)),
     contrast: Math.round(num(e.contrast, 50, 150, d.contrast)),
@@ -997,15 +1173,13 @@ function sanitizeStyle(raw: unknown): BlockStyle {
   const bg = str(s.background, 20);
   return {
     background: (BACKGROUNDS as readonly string[]).includes(bg) || HEX.test(bg) ? bg : "white",
-    padding: oneOf(s.padding, ["sm", "md", "lg", "xl"], "md"),
+    padding: oneOf(s.padding, ["none", "sm", "md", "lg", "xl"], "md"),
     width: oneOf(s.width, ["narrow", "normal", "wide", "full"], "normal"),
     align: oneOf(s.align, ["center", "left"], "center"),
     wave: oneOf(s.wave, ["none", "top", "bottom"], "none"),
     blobs: s.blobs === true,
     animation: oneOf(s.animation, ["none", "reveal", "intro"], "reveal"),
-    photos: images(s.photos),
-    photoLayout: oneOf(s.photoLayout, ["right", "left", "background"], "right"),
-    photoFrame: oneOf(s.photoFrame, ["plain", "soft", "arch", "rounded", "polaroid"], "plain"),
+    photos: blockPhotos(s),
     // Staršie uloženie malo iba svetlý / tmavý závoj.
     photoVeil:
       (VEIL_COLORS as readonly string[]).includes(str(s.photoVeil, 20)) || HEX.test(str(s.photoVeil, 20))

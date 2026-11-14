@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 
 import {
   blockAnchor,
@@ -16,6 +16,10 @@ import {
   textLookStyle,
   type PhotosLook,
   type PageElement,
+  responsiveImageStyle,
+  RESPONSIVE_CROP_CLASS,
+  type BlockPhoto,
+  type BlockPhotoLayout,
   type PageImage,
   type PhotoFrame,
 } from "@/app/lib/page-blocks";
@@ -76,6 +80,7 @@ function backgroundColor(bg: string | undefined): string {
 }
 
 const PADDING: Record<BlockStyle["padding"], string> = {
+  none: "",
   sm: "py-10",
   md: "py-20",
   lg: "py-28",
@@ -103,8 +108,19 @@ function Block({
   selected: boolean;
 }) {
   const { style } = block;
-  const bgPhotos = style.photoLayout === "background" ? style.photos : [];
-  const sidePhoto = style.photoLayout !== "background" ? style.photos[0] : undefined;
+  const bgPhotos = style.photos.filter((p) => p.layout === "background");
+  // Index = poradie vo `style.photos` (pre ťahanie v editore).
+  const at = (...layouts: BlockPhotoLayout[]) =>
+    style.photos.flatMap((photo, index) => (layouts.includes(photo.layout) ? [{ photo, index }] : []));
+  const leftPhotos = at("left", "left-center");
+  const rightPhotos = at("right", "right-center");
+  const topPhotos = at("top");
+  const bottomPhotos = at("bottom");
+  const hasSide = leftPhotos.length > 0 || rightPhotos.length > 0;
+  // Aspoň jedna „text ostane v strede" → symetrické bočné pruhy 1 : 2 : 1.
+  const centered = style.photos.some((p) => p.layout === "left-center" || p.layout === "right-center");
+  const hasLeftCol = centered || leftPhotos.length > 0;
+  const draggable = editor && selected;
   // Na fotke s tmavým závojom → svetlý text.
   const dark = isDarkBlock(style);
   const custom = style.background.startsWith("#");
@@ -112,7 +128,7 @@ function Block({
   const wavePad = style.wave === "top" ? "pt-24" : "";
   const intro = style.animation === "intro";
   const elements = (
-    <Elements elements={block.elements} dark={dark} align={style.align} intro={intro} />
+    <Elements elements={block.elements} dark={dark} align={style.align} intro={intro} canBleed={!hasSide} />
   );
 
   return (
@@ -122,35 +138,56 @@ function Block({
       className={`relative overflow-hidden ${style.width === "full" ? "" : "px-6"} ${custom ? "" : BG_CLASS[style.background]} ${PADDING[style.padding]} ${wavePad} ${
         dark ? "text-white" : ""
       } ${editor ? "cursor-pointer" : ""} ${selected ? "outline-4 -outline-offset-4 outline-dashed outline-brand-500" : ""}`}
-      style={custom ? { backgroundColor: style.background } : undefined}
+      // Kontajner pre `cqw` — prvok „Fotky" cez celú šírku bloku (aj v užšom náhľade editora).
+      style={
+        {
+          backgroundColor: custom ? style.background : undefined,
+          containerType: "inline-size",
+          "--side-pad": style.width === "full" ? "0px" : "1.5rem",
+        } as CSSProperties
+      }
     >
-      {bgPhotos.length > 0 && <BackgroundPhotos
+      {bgPhotos.length > 0 && (
+        <BackgroundPhotos
           photos={bgPhotos}
           veil={style.photoVeil}
           opacity={style.photoVeilOpacity}
           blend={style.photoBlend}
-        />}
+        />
+      )}
       {style.blobs && <Blobs />}
       {style.wave === "top" && (
         <Wave className="rotate-180 top-0" color={backgroundColor(prevBackground)} />
       )}
 
-      {sidePhoto ? (
-        // Obsah a fotka vedľa seba (na mobile fotka pod obsahom).
+      {hasSide ? (
+        // Obsah a fotky v bočných stĺpcoch (na mobile fotky pod obsahom).
         <div
-          className={`relative mx-auto max-w-6xl grid gap-14 md:gap-16 items-center ${
-            style.photoLayout === "left"
-              ? "md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
-              : "md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]"
-          } ${style.animation === "reveal" ? "reveal" : ""}`}
+          className={`relative mx-auto ${centered ? "max-w-7xl md:gap-10" : "max-w-6xl md:gap-16"} grid gap-14 items-center md:grid-cols-[var(--cols)] ${
+            style.animation === "reveal" ? "reveal" : ""
+          }`}
+          style={{ "--cols": gridColumns(centered, leftPhotos, rightPhotos) } as CSSProperties}
         >
-          <div className={style.align === "center" ? "text-center" : "text-left"}>{elements}</div>
           <div
-            className={`${style.photoLayout === "left" ? "md:order-first" : ""} ${intro ? "animate-fade-up" : ""}`}
-            style={intro ? { animationDelay: "0.3s" } : undefined}
+            className={`md:row-start-1 ${hasLeftCol ? "md:col-start-2" : "md:col-start-1"} ${
+              style.align === "center" ? "text-center" : "text-left"
+            }`}
           >
-            <FramedPhoto photo={sidePhoto} frame={style.photoFrame} dark={dark} size="lg" />
+            <PhotoRow photos={topPhotos} where="top" {...{ block, dark, draggable }} />
+            {elements}
+            <PhotoRow photos={bottomPhotos} where="bottom" {...{ block, dark, draggable }} />
           </div>
+          {leftPhotos.length > 0 && (
+            <SidePhotos photos={leftPhotos} where="left" intro={intro} {...{ block, dark, draggable }} />
+          )}
+          {rightPhotos.length > 0 && (
+            <SidePhotos
+              photos={rightPhotos}
+              where={hasLeftCol ? "right-3" : "right-2"}
+              intro={intro}
+              {...{ block, dark, draggable }}
+            />
+          )}
         </div>
       ) : (
         <div
@@ -158,12 +195,120 @@ function Block({
             style.align === "center" ? "text-center" : "text-left"
           } ${style.animation === "reveal" ? "reveal" : ""}`}
         >
+          <PhotoRow photos={topPhotos} where="top" {...{ block, dark, draggable }} />
           {elements}
+          <PhotoRow photos={bottomPhotos} where="bottom" intro={intro} {...{ block, dark, draggable }} />
         </div>
       )}
 
       {style.wave === "bottom" && <Wave className="bottom-0" color={backgroundColor(nextBackground)} />}
     </section>
+  );
+}
+
+type PlacedPhoto = { photo: BlockPhoto; index: number };
+
+/** Šírka fotky bloku na počítači v rem. */
+const photoRem = (p: BlockPhoto) => (26 * p.size) / 100;
+
+/** Stĺpce mriežky: bočné pruhy podľa najväčšej fotky v nich, alebo 1 : 2 : 1. */
+function gridColumns(centered: boolean, left: PlacedPhoto[], right: PlacedPhoto[]): string {
+  if (centered) return "minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)";
+  const col = (list: PlacedPhoto[]) => `minmax(0,${Math.max(...list.map((x) => photoRem(x.photo)))}rem)`;
+  return [left.length > 0 && col(left), "minmax(0,1fr)", right.length > 0 && col(right)].filter(Boolean).join(" ");
+}
+
+/** Všetky fotky skupiny sú iba na počítač → na mobile skryť aj obal (inak ostane prázdna medzera). */
+const desktopOnly = (photos: PlacedPhoto[]) => photos.every((x) => !x.photo.mobile);
+
+type PhotoProps = { block: PageBlock; dark: boolean; draggable: boolean };
+
+/** Fotky v bočnom stĺpci pod sebou, prisunuté k textu. */
+function SidePhotos({
+  photos,
+  where,
+  intro,
+  ...rest
+}: PhotoProps & { photos: PlacedPhoto[]; where: "left" | "right-2" | "right-3"; intro: boolean }) {
+  const col = { left: "md:col-start-1", "right-2": "md:col-start-2", "right-3": "md:col-start-3" }[where];
+  return (
+    <div
+      className={`md:row-start-1 ${col} ${desktopOnly(photos) ? "hidden md:flex" : "flex"} flex-col gap-10 ${
+        where === "left" ? "md:items-end" : "md:items-start"
+      } items-center ${intro ? "animate-fade-up" : ""}`}
+      style={intro ? { animationDelay: "0.3s" } : undefined}
+    >
+      {photos.map(({ photo, index }) => (
+        <MovablePhoto key={photo.url} photo={photo} index={index} className="w-full" {...rest} />
+      ))}
+    </div>
+  );
+}
+
+/** Fotky nad / pod obsahom vedľa seba. */
+function PhotoRow({
+  photos,
+  where,
+  intro = false,
+  ...rest
+}: PhotoProps & { photos: PlacedPhoto[]; where: "top" | "bottom"; intro?: boolean }) {
+  if (photos.length === 0) return null;
+  const center = rest.block.style.align === "center";
+  return (
+    <div
+      className={`${desktopOnly(photos) ? "hidden md:flex" : "flex"} flex-wrap items-center gap-8 ${center ? "justify-center" : ""} ${
+        where === "top" ? "mb-10 md:mb-14" : "mt-10 md:mt-14"
+      } ${intro ? "animate-fade-up" : ""}`}
+      style={intro ? { animationDelay: "0.3s" } : undefined}
+    >
+      {photos.map(({ photo, index }) => (
+        <MovablePhoto key={photo.url} photo={photo} index={index} className="w-full" {...rest} />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Fotka bloku s vlastnou veľkosťou a ručným posunom (posun iba na počítači).
+ * V editore ju pri vybranom bloku možno ťahať — `data-photo-drag`
+ * („blok:index") spracuje náhľad v PageEditor.
+ */
+function MovablePhoto({
+  block,
+  photo,
+  index,
+  dark,
+  draggable,
+  className,
+}: PhotoProps & { photo: BlockPhoto; index: number; className: string }) {
+  return (
+    <div
+      data-photo-drag={draggable ? `${block.id}:${index}` : undefined}
+      title={draggable ? "Ťahaním posunieš fotku" : undefined}
+      style={
+        {
+          "--photo-w": `${photoRem(photo)}rem`,
+          "--photo-mw": `${(20 * photo.size) / 100}rem`,
+          "--photo-x": `${photo.offsetX}px`,
+          "--photo-y": `${photo.offsetY}px`,
+          rotate: photo.rotate ? `${photo.rotate}deg` : undefined,
+        } as CSSProperties
+      }
+      className={`relative max-w-[var(--photo-w)] md:translate-x-[var(--photo-x)] md:translate-y-[var(--photo-y)] ${
+        photo.mobile ? "" : "hidden md:block"
+      } ${className} ${
+        draggable ? "cursor-move touch-none select-none outline-2 outline-dashed outline-offset-4 outline-brand-400/70" : ""
+      }`}
+    >
+      <FramedPhoto
+        photo={photo}
+        frame={photo.frame}
+        dark={dark}
+        size="lg"
+        sizeScale={photo.size / 100}
+        veil={photo.veilOpacity > 0 ? { color: photo.veil, opacity: photo.veilOpacity } : undefined}
+      />
+    </div>
   );
 }
 
@@ -201,31 +346,44 @@ function BackgroundPhotos({
   opacity,
   blend,
 }: {
-  photos: PageImage[];
+  photos: BlockPhoto[];
   veil: string;
   opacity: number;
   blend: boolean;
 }) {
   const shown = photos.slice(0, 4);
+  // Na mobile iba prvá fotka, ktorá sa tam má zobraziť (žiadna → ani závoj).
+  const mobileIndex = shown.findIndex((p) => p.mobile);
   // Pod svetlým závojom fotky aj stlmíme (slabší kontrast a farby).
   const muted = opacity > 0 && veil !== "black" && !isDarkBackground(veil);
   return (
-    <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+    <div className={`absolute inset-0 pointer-events-none ${mobileIndex < 0 ? "hidden md:block" : ""}`} aria-hidden="true">
       <div className={`grid h-full ${BG_COLUMNS[shown.length - 1]}`}>
         {shown.map((p, i) => (
           <div
             key={p.url}
             style={IMAGE_FRAME_STYLE}
-            className={`${i > 0 ? "hidden md:block" : ""} ${
+            className={`${i !== mobileIndex ? "hidden md:block" : ""} ${
               blend && shown.length > 1 ? SEAM_MASK[i === 0 ? 0 : i === shown.length - 1 ? 2 : 1] : ""
             }`}
           >
+            {/* Oddialená fotka nepokryje celý blok → voľné miesto vyplní tá istá fotka rozmazaná. */}
+            {(p.zoom < 1 || (p.mobileCrop && p.mobileCrop.zoom < 1)) && (
+              // eslint-disable-next-line @next/next/no-img-element -- rozmazané pozadie, stačí náhľad
+              <img
+                src={p.thumbUrl}
+                alt=""
+                className={`absolute inset-0 w-full h-full max-w-none object-cover blur-2xl scale-110 ${
+                  muted ? "contrast-[.8] saturate-[.6] brightness-110" : ""
+                }`}
+              />
+            )}
             {/* eslint-disable-next-line @next/next/no-img-element -- súbory z Blobu sú už zmenšené */}
             <img
               src={p.url}
               alt=""
-              style={imageStyle(p)}
-              className={muted ? "contrast-[.8] saturate-[.6] brightness-110" : ""}
+              style={p.mobileCrop ? responsiveImageStyle(p, p.mobileCrop) : imageStyle(p)}
+              className={`${p.mobileCrop ? RESPONSIVE_CROP_CLASS : ""} ${muted ? "contrast-[.8] saturate-[.6] brightness-110" : ""}`}
             />
           </div>
         ))}
@@ -255,16 +413,22 @@ function FramedPhoto({
   frame,
   dark,
   size,
-  index = 0,
+  sizeScale = 1,
+  veil,
 }: {
   photo: PageImage;
   frame: PhotoFrame;
   dark: boolean;
   size: "lg" | "sm";
-  index?: number;
+  /** Celková veľkosť fotky (1 = predvolená). */
+  sizeScale?: number;
+  /** Závoj cez fotku (farba + sila v %). */
+  veil?: { color: string; opacity: number };
 }) {
+  // Pod svetlým závojom fotku aj stlmíme — rovnako ako fotky bloku na pozadí.
+  const veilMute = veil && veil.color !== "black" && !isDarkBackground(veil.color);
   const base = size === "lg" ? 26 : 15;
-  const scale = Math.max(1, photo.zoom);
+  const scale = Math.max(1, photo.zoom) * sizeScale;
   const sizes = `(min-width: 768px) ${Math.round(base * scale)}rem, ${Math.round((size === "lg" ? 90 : 45) * scale)}vw`;
   /** Rám s orezom, v ňom fotka s výrezom. */
   const img = (frameClass: string, imgClass = "", frameStyle?: CSSProperties) => (
@@ -276,12 +440,16 @@ function FramedPhoto({
         sizes={sizes}
         alt=""
         loading="lazy"
+        draggable={false}
         style={imageStyle(photo)}
-        className={imgClass}
+        className={`${imgClass} ${veilMute ? "contrast-[.8] saturate-[.6] brightness-110" : ""}`}
       />
+      {veil && (
+        <div aria-hidden="true" className="absolute inset-0" style={{ background: veilGradient(veil.color, veil.opacity) }} />
+      )}
     </div>
   );
-  const outer = size === "lg" ? "max-w-xs md:max-w-none mx-auto" : "";
+  const outer = size === "lg" ? "max-w-[var(--photo-mw,20rem)] md:max-w-none mx-auto" : "";
 
   switch (frame) {
     case "plain":
@@ -327,9 +495,8 @@ function FramedPhoto({
       return (
         <div className={outer}>
           <div
-            className={`bg-white p-3 pb-10 md:pb-14 rounded-sm shadow-xl shadow-brand-900/25 transition-transform duration-500 hover:rotate-0 hover:scale-[1.03] ${
-              FRAME_ROTATION[index % FRAME_ROTATION.length]
-            }`}
+            // Naklonenie nastavuje admin (MovablePhoto), tu iba jemné zväčšenie pri hoveri.
+            className="bg-white p-3 pb-10 md:pb-14 rounded-sm shadow-xl shadow-brand-900/25 transition-transform duration-500 hover:scale-[1.03]"
           >
             {img("w-full aspect-[4/5]")}
           </div>
@@ -360,11 +527,14 @@ function Elements({
   dark,
   align,
   intro,
+  canBleed,
 }: {
   elements: PageElement[];
   dark: boolean;
   align: BlockStyle["align"];
   intro: boolean;
+  /** Obsah je v strede bloku → prvok „Fotky" smie ísť cez celú šírku. */
+  canBleed: boolean;
 }) {
   // Tlačidlá idúce za sebou dáme do jedného riadku.
   const groups: PageElement[][] = [];
@@ -392,7 +562,7 @@ function Elements({
                 ))}
               </div>
             ) : (
-              <ElementView element={first} dark={dark} align={align} />
+              <ElementView element={first} dark={dark} align={align} canBleed={canBleed} />
             )}
           </div>
         );
@@ -405,10 +575,12 @@ function ElementView({
   element: e,
   dark,
   align,
+  canBleed = false,
 }: {
   element: PageElement;
   dark: boolean;
   align: BlockStyle["align"];
+  canBleed?: boolean;
 }) {
   const center = align === "center";
   switch (e.type) {
@@ -473,10 +645,14 @@ function ElementView({
           className={`flex items-center gap-6 my-8 md:my-10 ${center ? "justify-center" : ""} ${
             dark ? "text-white" : "text-brand-800"
           }`}
+          style={textLookStyle(e)}
         >
-          <span className={`h-px w-16 ${dark ? "bg-white/60" : "bg-brand-500/60"}`} />
-          <span className="font-serif text-2xl md:text-3xl">{e.text}</span>
-          <span className={`h-px w-16 ${dark ? "bg-white/60" : "bg-brand-500/60"}`} />
+          {/* Pri vlastnej farbe majú čiary rovnakú farbu ako text. */}
+          <span className={`h-px w-16 ${e.color ? "bg-current opacity-60" : dark ? "bg-white/60" : "bg-brand-500/60"}`} />
+          <span className="font-serif text-2xl md:text-3xl">
+            <Scaled scale={e.scale}>{e.text}</Scaled>
+          </span>
+          <span className={`h-px w-16 ${e.color ? "bg-current opacity-60" : dark ? "bg-white/60" : "bg-brand-500/60"}`} />
         </div>
       );
 
@@ -486,8 +662,9 @@ function ElementView({
           className={`inline-block mt-4 px-5 py-1.5 rounded-full font-medium ${
             dark ? "bg-white/15 text-white" : "bg-brand-100 text-brand-800"
           }`}
+          style={textLookStyle(e)}
         >
-          {e.text}
+          <Scaled scale={e.scale}>{e.text}</Scaled>
         </p>
       );
 
@@ -573,20 +750,80 @@ function ElementView({
       );
     }
 
-    case "swatches":
-      return (
-        <div className={`flex gap-4 flex-wrap mt-2 ${center ? "justify-center" : ""}`}>
-          {e.items.map((sw, i) => (
-            <div key={i} className="group text-center">
-              <div
-                className="w-16 h-16 md:w-20 md:h-20 rounded-full shadow-md ring-4 ring-white group-hover:-translate-y-1 group-hover:shadow-lg transition-all"
-                style={{ background: sw.color.startsWith("#") ? sw.color : `var(--color-${sw.color})` }}
-              />
-              <p className={`text-xs mt-2 ${dark ? "text-white/80" : "text-slate-600"}`}>{sw.name}</p>
+    case "swatches": {
+      const n = e.items.length;
+      const fill = (c: string) => (c.startsWith("#") ? c : `var(--color-${c})`);
+      // Názov priamo na farbe: svetlý text na tmavej farbe.
+      const label = (c: string) => (isDarkBackground(c) ? "text-white/90" : "text-slate-800/80");
+      if (e.variant === "columns") {
+        return (
+          <Bleed on={e.bleed && canBleed}>
+            <div className="mt-6 flex h-40 md:h-64">
+              {e.items.map((sw, i) => (
+                <div
+                  key={i}
+                  className="flex-1 min-w-0 flex items-end justify-center p-2 md:p-4 transition-[flex-grow] duration-500 hover:grow-[1.6]"
+                  style={{ background: fill(sw.color) }}
+                >
+                  <span className={`text-[10px] md:text-sm text-center leading-tight break-words ${label(sw.color)}`}>{sw.name}</span>
+                </div>
+              ))}
             </div>
-          ))}
+          </Bleed>
+        );
+      }
+      if (e.variant === "rows") {
+        return (
+          <Bleed on={e.bleed && canBleed}>
+            <div className="mt-6">
+              {e.items.map((sw, i) => (
+                <div
+                  key={i}
+                  className={`h-14 md:h-20 flex items-center px-6 md:px-10 ${center ? "justify-center" : ""}`}
+                  style={{ background: fill(sw.color) }}
+                >
+                  <span className={`text-sm md:text-base tracking-wide ${label(sw.color)}`}>{sw.name}</span>
+                </div>
+              ))}
+            </div>
+          </Bleed>
+        );
+      }
+      const shape = e.variant === "squares" ? "rounded-xl" : "rounded-full";
+      // Na mobile rovnomerne: 5 → 3 + 2, 7 → 4 + 3 (nie 4 + 1).
+      const mobile = e.mobilePerRow || Math.ceil(n / Math.ceil(n / 4));
+      const desktop = e.perRow;
+      return (
+        // Riadky zalamujú prázdne prvky cez celú šírku; medzery medzi riadkami robí `mb-4`
+        // (row-gap by sa pri zlome pridal dvakrát).
+        <div className={`flex gap-x-4 flex-wrap mt-2 -mb-4 ${center ? "justify-center" : ""}`}>
+          {e.items.map((sw, i) => {
+            const last = i === n - 1;
+            const breakMobile = !last && (i + 1) % mobile === 0;
+            const breakDesktop = !last && desktop > 0 && (i + 1) % desktop === 0;
+            return (
+              <Fragment key={i}>
+                <div className="group text-center mb-4">
+                  <div
+                    className={`mx-auto w-16 h-16 md:w-20 md:h-20 ${shape} shadow-md ring-4 ring-white group-hover:-translate-y-1 group-hover:shadow-lg transition-all`}
+                    style={{ background: fill(sw.color) }}
+                  />
+                  <p className={`text-xs mt-2 ${dark ? "text-white/80" : "text-slate-600"}`}>{sw.name}</p>
+                </div>
+                {(breakMobile || breakDesktop) && (
+                  <div
+                    aria-hidden="true"
+                    className={`basis-full h-0 ${breakMobile && !breakDesktop ? "md:hidden" : ""} ${
+                      breakDesktop && !breakMobile ? "hidden md:block" : ""
+                    }`}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
         </div>
       );
+    }
 
     case "image":
       return e.url ? (
@@ -597,7 +834,12 @@ function ElementView({
       ) : null;
 
     case "photos":
-      return e.images.length > 0 ? <PhotosView look={e} images={e.images} /> : null;
+      if (e.images.length === 0) return null;
+      return (
+        <Bleed on={e.bleed && canBleed}>
+          <PhotosView look={e} images={e.images} />
+        </Bleed>
+      );
 
     case "spacer":
       return <div className={{ sm: "h-6", md: "h-12", lg: "h-24" }[e.size]} />;
@@ -610,9 +852,32 @@ function ElementView({
  * Fotky podľa nastavení prvku. Stĺpce a medzera idú cez CSS premenné
  * (`--c` mobil, `--cm` počítač, `--gap`), aby stačili pevné triedy.
  */
+/**
+ * Obsah cez celú šírku bloku: zruší šírku obsahu aj bočné odsadenie sekcie
+ * (px-6). Funguje cez `cqw` sekcie, takže aj v užšom náhľade editora.
+ */
+function Bleed({ on, children }: { on: boolean; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <div
+      style={{
+        width: "calc(100cqw + 2 * var(--side-pad))",
+        maxWidth: "none",
+        marginLeft: "calc(50% - 50cqw - var(--side-pad))",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Fotka len na počítač → na mobile skrytá. */
+const onMobile = (p: PageImage) => (p.mobile ? "" : "hidden md:block");
+
+/** Prvok „Fotky" — bez vonkajších okrajov, výška = presne fotky (odstup od susedov rieši prvok „Medzera"). */
 function PhotosView({ look, images }: { look: PhotosLook; images: PageImage[] }) {
   const vars = {
-    "--c": Math.min(look.columns, 2),
+    "--c": look.mobileColumns || Math.min(look.columns, 2),
     "--cm": look.columns,
     "--gap": `${look.gap}px`,
     "--h": `${look.height}px`,
@@ -624,18 +889,20 @@ function PhotosView({ look, images }: { look: PhotosLook; images: PageImage[] })
       return (
         <div
           style={vars}
-          className="my-8 grid items-center gap-[var(--gap)] grid-cols-[repeat(var(--c),minmax(0,1fr))] md:grid-cols-[repeat(var(--cm),minmax(0,1fr))]"
+          className="grid items-center gap-[var(--gap)] grid-cols-[repeat(var(--c),minmax(0,1fr))] md:grid-cols-[repeat(var(--cm),minmax(0,1fr))]"
         >
           {images.map((p, i) => (
-            <div key={p.url}>{item(p, i)}</div>
+            <div key={p.url} className={onMobile(p)}>
+              {item(p, i)}
+            </div>
           ))}
         </div>
       );
     case "masonry":
       return (
-        <div style={vars} className="my-8 gap-[var(--gap)] columns-[var(--c)] md:columns-[var(--cm)]">
+        <div style={vars} className="gap-[var(--gap)] columns-[var(--c)] md:columns-[var(--cm)] -mb-[var(--gap)]">
           {images.map((p, i) => (
-            <div key={p.url} className="break-inside-avoid mb-[var(--gap)]">
+            <div key={p.url} className={`break-inside-avoid mb-[var(--gap)] ${onMobile(p)}`}>
               {item(p, i)}
             </div>
           ))}
@@ -644,11 +911,11 @@ function PhotosView({ look, images }: { look: PhotosLook; images: PageImage[] })
     case "collage":
       // Medzera tu znamená, o koľko sa fotky prekrývajú.
       return (
-        <div style={vars} className="my-10 flex flex-wrap justify-center items-center gap-y-6 px-[calc(var(--gap)/2)]">
+        <div style={vars} className="flex flex-wrap justify-center items-center gap-y-6 px-[calc(var(--gap)/2)]">
           {images.map((p, i) => (
             <div
               key={p.url}
-              className={`relative hover:z-10 -mx-[calc(var(--gap)/2)] w-[calc(100%/var(--c))] md:w-[calc(100%/var(--cm))] transition-transform duration-500 hover:rotate-0 hover:scale-[1.03] ${
+              className={`${onMobile(p)} relative hover:z-10 -mx-[calc(var(--gap)/2)] w-[calc(100%/var(--c))] md:w-[calc(100%/var(--cm))] transition-transform duration-500 hover:rotate-0 hover:scale-[1.03] ${
                 FRAME_ROTATION[i % FRAME_ROTATION.length]
               }`}
             >
@@ -661,12 +928,14 @@ function PhotosView({ look, images }: { look: PhotosLook; images: PageImage[] })
       return (
         <div
           style={vars}
-          className="my-8 flex items-center overflow-x-auto snap-x snap-mandatory gap-[var(--gap)] pb-4 [scrollbar-width:thin]"
+          className="flex items-center overflow-x-auto snap-x snap-mandatory gap-[var(--gap)] [scrollbar-width:thin]"
         >
           {images.map((p, i) => (
             <div
               key={p.url}
-              className="shrink-0 snap-start w-[80%] md:w-[calc((100%_-_(var(--cm)_-_1)_*_var(--gap))_/_var(--cm))]"
+              className={`${onMobile(p)} shrink-0 snap-start ${
+                look.mobileColumns ? "w-[calc((100%_-_(var(--c)_-_1)_*_var(--gap))_/_var(--c))]" : "w-[80%]"
+              } md:w-[calc((100%_-_(var(--cm)_-_1)_*_var(--gap))_/_var(--cm))]`}
             >
               {item(p, i)}
             </div>
@@ -701,6 +970,11 @@ function PhotoItem({ photo, look, index }: { photo: PageImage; look: PhotosLook;
       ? { border: `${look.border}px solid ${cssColor(look.borderColor)}` }
       : {};
   const scale = Math.max(1, photo.zoom);
+  // Pod svetlým závojom fotky aj stlmíme — rovnako ako fotky bloku na pozadí.
+  const veilMute =
+    look.veilOpacity > 0 && look.veil !== "black" && !isDarkBackground(look.veil)
+      ? "contrast(.8) saturate(.6) brightness(1.1)"
+      : "";
   // Pevná výška (mozaika ostáva v pôvodných tvaroch); kruh si drží štvorec.
   const fixedHeight = look.height > 0 && look.layout !== "masonry";
   const size = !fixedHeight
@@ -720,8 +994,11 @@ function PhotoItem({ photo, look, index }: { photo: PageImage; look: PhotosLook;
         sizes={`(min-width: 768px) ${Math.round((100 / look.columns) * scale)}vw, ${Math.round((100 / Math.min(look.columns, 2)) * scale)}vw`}
         alt=""
         loading={index < 3 ? undefined : "lazy"}
-        style={{ ...imageStyle(photo), filter: photosFilter(look) }}
+        style={{ ...imageStyle(photo), filter: [photosFilter(look), veilMute].filter(Boolean).join(" ") || undefined }}
       />
+      {look.veilOpacity > 0 && (
+        <div aria-hidden="true" className="absolute inset-0" style={{ background: veilGradient(look.veil, look.veilOpacity) }} />
+      )}
     </div>
   );
   if (look.frame !== "polaroid") return frame;
