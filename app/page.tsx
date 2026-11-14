@@ -1,15 +1,24 @@
 import Link from "next/link";
 
+import ComingSoon from "./components/ComingSoon";
 import Landing from "./components/Landing";
 import PageBlocks from "./components/PageBlocks";
-import { getCurrentRole, getCurrentUser } from "./lib/auth";
+import { canViewWedding, getCurrentRole, getCurrentUser } from "./lib/auth";
+import { formatPrice, sellingEnabled } from "./lib/billing";
 import { blockAnchor } from "./lib/page-blocks";
 import { getPage } from "./lib/page-server";
 import { isPlatformHost, requireWedding } from "./lib/wedding";
 
 export default async function Home() {
   // Hlavná doména (bez svadby) → predstavenie produktu.
-  if (await isPlatformHost()) return <Landing loggedIn={Boolean(await getCurrentUser())} />;
+  if (await isPlatformHost()) {
+    return (
+      <Landing
+        loggedIn={Boolean(await getCurrentUser())}
+        price={sellingEnabled() ? formatPrice() : undefined}
+      />
+    );
+  }
 
   // Odkazy do admin panelu vidí iba prihlásený admin —
   // bežní hostia ich nemajú. Admin sa prihlási cez /login.
@@ -17,6 +26,7 @@ export default async function Home() {
 
   // Obsah stránky je poskladaný z blokov v admin editore (/editor).
   const wedding = await requireWedding();
+  if (!(await canViewWedding(wedding))) return <ComingSoon name={wedding.name} />;
   const page = await getPage(wedding.id);
   const sections = [
     ...page.blocks

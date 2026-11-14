@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { getCurrentRole } from "@/app/lib/auth";
-import { requireWedding } from "@/app/lib/wedding";
+import { formatPrice, isPublished } from "@/app/lib/billing";
+import { platformOrigin, requireWedding } from "@/app/lib/wedding";
 
 import AdminTabs, { type AdminTab } from "./AdminTabs";
 import LogoutButton from "./LogoutButton";
@@ -30,6 +31,7 @@ export default async function AdminNav() {
   const role = await getCurrentRole();
   if (!role) return null;
   const wedding = await requireWedding();
+  const unpublished = role === "admin" && !isPublished(wedding);
 
   return (
     // Nie sticky — editory a zasadací poriadok majú vlastné lepiace lišty
@@ -61,6 +63,19 @@ export default async function AdminNav() {
         </div>
         <AdminTabs tabs={role === "dj" ? DJ_TABS : ADMIN_TABS} />
       </div>
+      {unpublished && (
+        <div className="bg-amber-50 border-t border-amber-200 text-amber-900 text-sm">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 flex-wrap">
+            <span>Stránka ešte nie je zverejnená — hostia zatiaľ vidia „Stránka sa pripravuje“.</span>
+            <a
+              href={`${await platformOrigin()}/moje-svadby`}
+              className="px-3 py-1 rounded-full bg-amber-500 text-white font-medium hover:bg-amber-600 transition-colors"
+            >
+              Zverejniť za {formatPrice()}
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

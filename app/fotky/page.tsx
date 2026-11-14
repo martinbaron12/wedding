@@ -2,7 +2,8 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import QRCode from "qrcode";
 
-import { getCurrentRole } from "@/app/lib/auth";
+import { canViewWedding, getCurrentRole } from "@/app/lib/auth";
+import ComingSoon from "@/app/components/ComingSoon";
 import { blobConfigured, getGalleryData, getOrCreatePhotoKey, photoKeyValid } from "@/app/lib/photos-server";
 import { requireWedding } from "@/app/lib/wedding";
 import AdminNav from "@/app/components/AdminNav";
@@ -28,6 +29,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function PhotosPage({ searchParams }: { searchParams: Promise<{ k?: string }> }) {
   const wedding = await requireWedding();
+  if (!(await canViewWedding(wedding))) return <ComingSoon name={wedding.name} />;
   const [role, { k }] = await Promise.all([getCurrentRole(), searchParams]);
   const isAdmin = role === "admin";
 

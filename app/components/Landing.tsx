@@ -15,7 +15,7 @@ const FEATURES = [
  * Úvodná stránka hlavnej domény (bez svadby) — predstavenie produktu
  * a vstup do registrácie / účtu.
  */
-export default function Landing({ loggedIn }: { loggedIn: boolean }) {
+export default function Landing({ loggedIn, price }: { loggedIn: boolean; price?: string }) {
   const primary = loggedIn
     ? { href: "/moje-svadby", label: "Moje svadby" }
     : { href: "/registracia", label: "Vytvoriť svadobnú stránku" };
@@ -45,6 +45,11 @@ export default function Landing({ loggedIn }: { loggedIn: boolean }) {
           Svadobná stránka pre hostí, potvrdzovanie účasti, zoznam hostí, zasadací poriadok
           aj playlist. Založíte ju za pár minút.
         </p>
+        {price && (
+          <p className="mt-4 text-sm text-slate-500">
+            Pripravíte ju zadarmo, zverejnenie stojí jednorazovo <strong>{price}</strong> — natrvalo.
+          </p>
+        )}
         <Link
           href={primary.href}
           className="mt-10 inline-flex items-center gap-2 px-6 py-3 rounded-full bg-brand-600 text-white font-medium shadow-lg shadow-brand-500/20 hover:bg-brand-700 active:scale-95 transition-all"

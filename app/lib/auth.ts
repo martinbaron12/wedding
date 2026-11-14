@@ -6,7 +6,9 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { db } from "@/db";
-import { loginTokens, sessions, users, weddingMembers, type User } from "@/db/schema";
+import { loginTokens, sessions, users, weddingMembers, type User, type Wedding } from "@/db/schema";
+
+import { isPublished } from "./billing";
 
 import { hashPassword, verifyPassword } from "./password";
 import { RATE_LIMIT_MESSAGE, clearFailures, isRateLimited, recordFailure } from "./rate-limit";
@@ -157,6 +159,24 @@ export async function requireAdminOrDj(): Promise<number> {
     throw new Error("Nemáš oprávnenie na túto akciu (vyžaduje sa admin alebo DJ).");
   }
   return (await requireWedding()).id;
+}
+
+/**
+ * Smie aktuálny návštevník vidieť obsah svadby? Nezaplatenú svadbu
+ * (pri zapnutom predaji, app/lib/billing.ts) vidia iba jej členovia.
+ */
+export async function canViewWedding(wedding: Pick<Wedding, "paidAt">): Promise<boolean> {
+  return isPublished(wedding) || (await getCurrentRole()) !== null;
+}
+
+/**
+ * Ako `requireWedding`, ale pre akcie hostí (RSVP, playlist, fotky) —
+ * nezverejnená svadba ich neprijíma.
+ */
+export async function requireGuestWedding(): Promise<Wedding> {
+  const wedding = await requireWedding();
+  if (!(await canViewWedding(wedding))) throw new Error("Táto stránka ešte nie je zverejnená.");
+  return wedding;
 }
 
 /** Pre stránky účtu na hlavnej doméne: neprihlásený ide na /login. */

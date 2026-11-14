@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { isFieldVisible, type CustomAnswers, type FormField } from "@/app/lib/rsvp-form";
 import { getRsvpForm } from "@/app/lib/rsvp-form-server";
-import { requireWedding } from "@/app/lib/wedding";
+import { requireGuestWedding } from "@/app/lib/auth";
 import { db } from "@/db";
 import {
   guests,
@@ -59,7 +59,7 @@ const TEXT_LIMIT = 1000;
 async function findInvitation(code: string) {
   const normalized = code.trim().toUpperCase();
   if (!normalized) return null;
-  const { id: weddingId } = await requireWedding();
+  const { id: weddingId } = await requireGuestWedding();
   const [inv] = await db
     .select()
     .from(invitations)

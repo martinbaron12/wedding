@@ -6,7 +6,7 @@ import { del } from "@vercel/blob";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
-import { requireAdmin } from "@/app/lib/auth";
+import { requireAdmin, requireGuestWedding } from "@/app/lib/auth";
 import { MAX_GUEST_PHOTOS, type GalleryPhoto, type GuestIdentity } from "@/app/lib/photos";
 import {
   findInvitationByCode,
@@ -18,7 +18,6 @@ import {
   toGalleryPhoto,
 } from "@/app/lib/photos-server";
 import { RATE_LIMIT_MESSAGE, isRateLimited, recordFailure } from "@/app/lib/rate-limit";
-import { requireWedding } from "@/app/lib/wedding";
 import { db } from "@/db";
 import { photoAlbums, photos, weddings } from "@/db/schema";
 
@@ -52,7 +51,7 @@ async function deleteBlobs(urls: string[]) {
 export async function checkPhotoCode(
   code: string,
 ): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
-  const { id: weddingId } = await requireWedding();
+  const { id: weddingId } = await requireGuestWedding();
   const limitKey = await photoCodeLimitKey(weddingId);
   if (await isRateLimited(limitKey)) return { ok: false, error: RATE_LIMIT_MESSAGE };
   const inv = await findInvitationByCode(weddingId, code);
@@ -64,7 +63,7 @@ export async function checkPhotoCode(
 }
 
 export async function checkPhotoKey(key: string): Promise<boolean> {
-  const { id: weddingId } = await requireWedding();
+  const { id: weddingId } = await requireGuestWedding();
   return photoKeyValid(weddingId, String(key ?? ""));
 }
 
@@ -81,7 +80,7 @@ export type RegisterPhotoInput = {
  * znova (token na upload sám o sebe nič nezapíše).
  */
 export async function registerPhoto(input: RegisterPhotoInput): Promise<GalleryPhoto> {
-  const { id: weddingId } = await requireWedding();
+  const { id: weddingId } = await requireGuestWedding();
   const kind = input.kind;
 
   let values: Pick<typeof photos.$inferInsert, "albumId" | "uploaderName" | "invitationId">;

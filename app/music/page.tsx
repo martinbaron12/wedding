@@ -1,8 +1,9 @@
 import Link from "next/link";
 
 import { getSongs } from "@/app/actions/music";
-import { getCurrentRole } from "@/app/lib/auth";
-import { getWedding } from "@/app/lib/wedding";
+import { canViewWedding, getCurrentRole } from "@/app/lib/auth";
+import { getWedding, requireWedding } from "@/app/lib/wedding";
+import ComingSoon from "@/app/components/ComingSoon";
 import AdminNav from "@/app/components/AdminNav";
 import PageBackdrop from "@/app/components/PageBackdrop";
 
@@ -30,6 +31,9 @@ export const dynamic = "force-dynamic";
  * `likedByMe`. Rebríček (počty lajkov) je správny hneď od SSR.
  */
 export default async function MusicPage() {
+  const wedding = await requireWedding();
+  if (!(await canViewWedding(wedding))) return <ComingSoon name={wedding.name} />;
+
   // Súbežne: pesničky + rola prihláseného. Rola rozhodne, či klient
   // ukáže DJ admin tlačidlá (admin aj dj má povolené).
   const [initialSongs, role] = await Promise.all([

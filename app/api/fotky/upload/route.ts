@@ -1,7 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { and, eq } from "drizzle-orm";
 
-import { getCurrentRole } from "@/app/lib/auth";
+import { canViewWedding, getCurrentRole } from "@/app/lib/auth";
 import { ALLOWED_IMAGE_TYPES, blobPrefix, type UploadPayload } from "@/app/lib/photos";
 import { blobConfigured, resolveGuestUploader } from "@/app/lib/photos-server";
 import { getWedding } from "@/app/lib/wedding";
@@ -45,6 +45,7 @@ export async function POST(request: Request): Promise<Response> {
             .where(and(eq(photoAlbums.weddingId, wedding.id), eq(photoAlbums.id, Number(payload.albumId))));
           if (!album) throw new Error("Album neexistuje.");
         } else if (payload.kind === "guest") {
+          if (!(await canViewWedding(wedding))) throw new Error("Táto stránka ešte nie je zverejnená.");
           await resolveGuestUploader(wedding.id, payload.identity);
         } else if (payload.kind === "page") {
           if ((await getCurrentRole()) !== "admin") throw new Error("Fotky na stránku môže nahrávať iba admin.");

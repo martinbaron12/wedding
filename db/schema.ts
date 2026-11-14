@@ -37,6 +37,15 @@ export const weddings = pgTable("weddings", {
    * v admine, zmenou sa starý QR kód zneplatní.
    */
   photoKey: varchar("photo_key", { length: 32 }),
+  /**
+   * Kedy bola stránka zaplatená (Stripe Checkout, app/lib/billing.ts).
+   * NULL = nezaplatená: pri zapnutom predaji (SELLING_ENABLED) ju vidia
+   * iba členovia svadby, hostia vidia „Stránka sa pripravuje“.
+   * Svadby spred zavedenia platieb označila migrácia 0026 ako zaplatené.
+   */
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  /** Stripe Checkout Session, ktorou bola svadba zaplatená (na dohľadanie platby). */
+  stripeSessionId: varchar("stripe_session_id", { length: 255 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

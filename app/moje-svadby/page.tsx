@@ -1,11 +1,11 @@
 import { desc, eq } from "drizzle-orm";
-import { headers } from "next/headers";
 
 import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
-import { openWeddingAction } from "@/app/actions/account";
+import { openWeddingAction, startCheckoutAction } from "@/app/actions/account";
 import { requireAccountPage } from "@/app/lib/auth";
-import { requirePlatformHost, weddingOrigin } from "@/app/lib/wedding";
+import { formatPrice, fulfillCheckoutById, isPublished, sellingEnabled } from "@/app/lib/billing";
+import { requirePlatformHost, weddingBaseHost, weddingOrigin } from "@/app/lib/wedding";
 import { db } from "@/db";
 import { weddingMembers, weddings } from "@/db/schema";
 
@@ -20,9 +20,17 @@ export const dynamic = "force-dynamic";
 const ROLE_LABEL = { owner: "vlastník", admin: "organizátor", dj: "DJ" } as const;
 
 /** Účet na hlavnej doméne: zoznam svadieb používateľa a založenie novej. */
-export default async function MyWeddingsPage() {
+export default async function MyWeddingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ platba?: string }>;
+}) {
   await requirePlatformHost();
   const user = await requireAccountPage("/moje-svadby");
+
+  // Návrat zo Stripe Checkout — overíme platbu hneď (webhook môže prísť neskôr).
+  const { platba } = await searchParams;
+  const paidWeddingId = platba && sellingEnabled() ? await fulfillCheckoutById(platba) : null;
 
   const rows = await db
     .select({
@@ -30,16 +38,19 @@ export default async function MyWeddingsPage() {
       slug: weddings.slug,
       name: weddings.name,
       role: weddingMembers.role,
+      paidAt: weddings.paidAt,
     })
     .from(weddingMembers)
     .innerJoin(weddings, eq(weddings.id, weddingMembers.weddingId))
     .where(eq(weddingMembers.userId, user.id))
     .orderBy(desc(weddings.createdAt));
   const list = await Promise.all(
-    rows.map(async (w) => ({ ...w, origin: await weddingOrigin(w.slug) })),
+    rows.map(async (w) => ({ ...w, origin: await weddingOrigin(w.slug), published: isPublished(w) })),
   );
+  const paidWedding = list.find((w) => w.id === paidWeddingId);
   // Doména, pod ktorou dostane svadba subdoménu (na náhľad adresy vo formulári).
-  const baseHost = ((await headers()).get("host") ?? "").replace(/^www\./, "");
+  const baseHost = await weddingBaseHost();
+  const price = formatPrice();
 
   return (
     <main className="relative isolate min-h-screen py-16 px-6">
@@ -52,6 +63,20 @@ export default async function MyWeddingsPage() {
           </div>
           <LogoutButton />
         </header>
+
+        {paidWedding && (
+          <div
+            role="status"
+            className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-2xl px-5 py-4"
+          >
+            Ďakujeme za platbu! Stránka <strong>{paidWedding.name}</strong> je zverejnená a hostia
+            ju uvidia na{" "}
+            <a href={paidWedding.origin} className="underline">
+              {paidWedding.origin.replace(/^https?:\/\//, "")}
+            </a>
+            .
+          </div>
+        )}
 
         {list.length > 0 && (
           <ul className="space-y-3">
@@ -71,15 +96,32 @@ export default async function MyWeddingsPage() {
                   <span className="ml-2 text-[11px] uppercase tracking-wider text-slate-400">
                     {ROLE_LABEL[w.role]}
                   </span>
+                  {!w.published && (
+                    <span className="ml-2 text-[11px] uppercase tracking-wider text-amber-700">
+                      nezverejnená
+                    </span>
+                  )}
                 </div>
-                <form action={openWeddingAction.bind(null, w.id)}>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-full bg-brand-600 text-white text-sm font-medium shadow-sm hover:bg-brand-700 transition-colors"
-                  >
-                    {w.role === "dj" ? "Otvoriť playlist" : "Administrácia"} →
-                  </button>
-                </form>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {!w.published && w.role !== "dj" && (
+                    <form action={startCheckoutAction.bind(null, w.id)}>
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-full bg-amber-500 text-white text-sm font-medium shadow-sm hover:bg-amber-600 transition-colors"
+                      >
+                        Zverejniť za {price}
+                      </button>
+                    </form>
+                  )}
+                  <form action={openWeddingAction.bind(null, w.id)}>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-full bg-brand-600 text-white text-sm font-medium shadow-sm hover:bg-brand-700 transition-colors"
+                    >
+                      {w.role === "dj" ? "Otvoriť playlist" : "Administrácia"} →
+                    </button>
+                  </form>
+                </div>
               </li>
             ))}
           </ul>
@@ -92,6 +134,8 @@ export default async function MyWeddingsPage() {
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               Svadba dostane vlastnú adresu, ktorú pošleš hosťom.
+              {sellingEnabled() &&
+                ` Pripravíš ju zadarmo, hostia ju uvidia po jednorazovej platbe ${price}.`}
             </p>
           </div>
           <CreateWeddingForm baseHost={baseHost} />

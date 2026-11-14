@@ -10,11 +10,12 @@ import {
   startSession,
   verifyCredentials,
 } from "@/app/lib/auth";
+import { createWeddingCheckout, sellingEnabled } from "@/app/lib/billing";
 import { seedDefaultCategories } from "@/app/lib/guest-categories-server";
 import { hashPassword, passwordProblem } from "@/app/lib/password";
 import { RATE_LIMIT_MESSAGE, isRateLimited, recordFailure } from "@/app/lib/rate-limit";
 import { slugProblem } from "@/app/lib/slug";
-import { requirePlatformHost, weddingOrigin } from "@/app/lib/wedding";
+import { platformOrigin, requirePlatformHost, weddingOrigin } from "@/app/lib/wedding";
 import { db } from "@/db";
 import { users, weddingMembers, weddings } from "@/db/schema";
 
@@ -143,6 +144,40 @@ export async function openWeddingAction(weddingId: number): Promise<void> {
   if (!row) throw new Error("K tejto svadbe nemáš prístup.");
 
   redirect(await adminHandoffUrl(weddingId, row.slug, user.id));
+}
+
+/**
+ * Zaplatenie (zverejnenie) svadby — presmeruje na Stripe Checkout.
+ * Platiť smie vlastník alebo organizátor svadby. Svadbu označí ako
+ * zaplatenú až webhook / návrat z platby (app/lib/billing.ts).
+ */
+export async function startCheckoutAction(weddingId: number): Promise<void> {
+  await requirePlatformHost();
+  const user = await requireAccount();
+  if (!sellingEnabled()) throw new Error("Platby nie sú zapnuté.");
+
+  const [row] = await db
+    .select({
+      id: weddings.id,
+      slug: weddings.slug,
+      name: weddings.name,
+      paidAt: weddings.paidAt,
+      role: weddingMembers.role,
+    })
+    .from(weddingMembers)
+    .innerJoin(weddings, eq(weddings.id, weddingMembers.weddingId))
+    .where(and(eq(weddingMembers.weddingId, weddingId), eq(weddingMembers.userId, user.id)));
+  if (!row || row.role === "dj") throw new Error("K tejto svadbe nemáš prístup.");
+  if (row.paidAt) redirect("/moje-svadby");
+
+  redirect(
+    await createWeddingCheckout({
+      wedding: row,
+      userId: user.id,
+      email: user.email,
+      returnOrigin: await platformOrigin(),
+    }),
+  );
 }
 
 async function adminHandoffUrl(weddingId: number, slug: string, userId: number): Promise<string> {
