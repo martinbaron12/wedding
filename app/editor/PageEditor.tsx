@@ -4,7 +4,7 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
-import { resetPage, savePage } from "@/app/actions/main-page";
+import { prepareImport, resetPage, savePage } from "@/app/actions/main-page";
 import ColorInput from "@/app/components/ColorInput";
 import PageBlocks from "@/app/components/PageBlocks";
 import ConfirmDialog from "@/app/guests/ConfirmDialog";
@@ -500,26 +500,43 @@ export default function PageEditor({
     URL.revokeObjectURL(url);
   }
 
-  /** Načíta JSON z exportu do editora; na stránku ide až po kliknutí na Uložiť. */
+  /**
+   * Načíta JSON z exportu do editora; fotky z iného úložiska (napr. z lokálu)
+   * server skopíruje k sebe. Na stránku ide až po kliknutí na Uložiť.
+   */
   async function handleImport(file: File) {
+    let raw: unknown;
     try {
-      const raw: unknown = JSON.parse(await file.text());
-      // Export má obal { kind, page }; prijmeme aj holý obsah stránky.
-      const content = raw && typeof raw === "object" && "page" in raw ? (raw as { page: unknown }).page : raw;
-      const clean = sanitizePage(content);
-      if (!clean) throw new Error("Súbor neobsahuje obsah hlavnej stránky.");
-      setPage(clean);
-      setOpenId(null);
-      setMessage({
-        kind: "ok",
-        text: `Načítané zo súboru (${clean.blocks.length} blokov). Skontroluj náhľad a klikni na Uložiť.`,
-      });
-    } catch (err) {
-      setMessage({
-        kind: "error",
-        text: err instanceof SyntaxError ? "Súbor nie je platný JSON." : err instanceof Error ? err.message : "Import zlyhal.",
-      });
+      raw = JSON.parse(await file.text());
+    } catch {
+      setMessage({ kind: "error", text: "Súbor nie je platný JSON." });
+      return;
     }
+    // Export má obal { kind, page }; prijmeme aj holý obsah stránky.
+    const content = raw && typeof raw === "object" && "page" in raw ? (raw as { page: unknown }).page : raw;
+    if (!sanitizePage(content)) {
+      setMessage({ kind: "error", text: "Súbor neobsahuje obsah hlavnej stránky." });
+      return;
+    }
+    setMessage({ kind: "ok", text: "Importujem a kopírujem fotky…" });
+    startTransition(async () => {
+      try {
+        const { page: imported, copied, failed } = await prepareImport(content);
+        setPage(imported);
+        setOpenId(null);
+        const photos = copied > 0 ? ` Skopírované súbory fotiek: ${copied}.` : "";
+        setMessage(
+          failed > 0
+            ? {
+                kind: "error",
+                text: `Načítané, ale ${failed} súborov fotiek sa nepodarilo skopírovať (ostali odkazy na pôvodné úložisko).${photos} Skontroluj náhľad a klikni na Uložiť.`,
+              }
+            : { kind: "ok", text: `Načítané zo súboru (${imported.blocks.length} blokov).${photos} Skontroluj náhľad a klikni na Uložiť.` },
+        );
+      } catch (err) {
+        setMessage({ kind: "error", text: err instanceof Error ? err.message : "Import zlyhal." });
+      }
+    });
   }
   const [isPending, startTransition] = useTransition();
 
