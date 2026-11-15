@@ -136,3 +136,43 @@ export async function uploadMany<T>(
   await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, worker));
   return { failed, lastError };
 }
+
+/** Strana vlastného piktogramu (prvok „Dary“) — stačí na 2× ostré zobrazenie. */
+const ICON_SIDE = 256;
+
+/**
+ * Nahrá vlastný piktogram: v prehliadači ho vloží do štvorca 256×256 ako
+ * PNG s priehľadnosťou (aj SVG — do úložiska ide iba obrázok, nie SVG kód).
+ * Vracia URL v Blobe (priečinok stránky svadby).
+ */
+export async function uploadIcon(file: File, weddingId: number): Promise<string> {
+  const src = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode().catch(() => {
+      throw new Error("Tento obrázok sa nedá načítať — skús PNG, WebP alebo SVG.");
+    });
+    // SVG bez rozmerov má naturalWidth 0 — vykreslí sa do celého štvorca.
+    const w = img.naturalWidth || ICON_SIDE;
+    const h = img.naturalHeight || ICON_SIDE;
+    const scale = Math.min(ICON_SIDE / w, ICON_SIDE / h);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = ICON_SIDE;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas nie je dostupný.");
+    ctx.drawImage(img, (ICON_SIDE - w * scale) / 2, (ICON_SIDE - h * scale) / 2, w * scale, h * scale);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("Piktogram sa nepodarilo spracovať.");
+
+    const payload: UploadPayload = { kind: "page" };
+    const { url } = await upload(`${blobPrefix(weddingId, "page")}${crypto.randomUUID()}-icon.png`, blob, {
+      access: "public",
+      handleUploadUrl: "/api/fotky/upload",
+      clientPayload: JSON.stringify(payload),
+    });
+    return url;
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}

@@ -25,6 +25,7 @@ import {
 } from "@/app/lib/page-blocks";
 
 import Countdown from "./Countdown";
+import { GiftPictogram } from "./GiftIcon";
 import Rich from "./RichText";
 
 /**
@@ -745,6 +746,33 @@ function ElementView({
         <div className={`grid gap-6 items-start text-left ${cols}`}>
           {e.items.map((card, i) => (
             <Card key={i} card={card} />
+          ))}
+        </div>
+      );
+    }
+
+    case "gifts": {
+      const cols = { 2: "sm:grid-cols-2 max-w-3xl mx-auto", 3: "sm:grid-cols-2 lg:grid-cols-3", 4: "sm:grid-cols-2 lg:grid-cols-4" }[e.columns];
+      return (
+        <div className={`grid gap-x-6 gap-y-10 mt-8 ${cols}`}>
+          {e.items.map((gift, i) => (
+            <div key={i} className="group flex flex-col items-center text-center">
+              <span
+                className={`w-20 h-20 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110 ${
+                  dark ? "bg-white/10 text-white ring-1 ring-white/25" : "bg-brand-100 text-brand-600 ring-8 ring-brand-50"
+                }`}
+              >
+                <GiftPictogram gift={gift} className="w-10 h-10" />
+              </span>
+              {gift.title && (
+                <h3 className={`font-serif text-2xl mt-5 ${dark ? "text-white" : "text-brand-900"}`}>{gift.title}</h3>
+              )}
+              {gift.text && (
+                <p className={`mt-2 text-sm leading-relaxed max-w-xs whitespace-pre-line ${dark ? "text-white/80" : "text-slate-600"}`}>
+                  <Rich text={gift.text} dark={dark} />
+                </p>
+              )}
+            </div>
           ))}
         </div>
       );

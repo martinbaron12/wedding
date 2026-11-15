@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { prepareImport, resetPage, savePage } from "@/app/actions/main-page";
 import ColorInput from "@/app/components/ColorInput";
+import GiftIcon, { GiftPictogram } from "@/app/components/GiftIcon";
 import PageBlocks from "@/app/components/PageBlocks";
 import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import {
@@ -14,6 +15,9 @@ import {
   BLOCK_TEMPLATES,
   CARD_VARIANT_LABELS,
   ELEMENT_LABELS,
+  GIFT_ICONS,
+  GIFT_ICON_LABELS,
+  GIFT_PRESETS,
   HEADING_SIZE_LABELS,
   IMAGE_FRAME_STYLE,
   MAX_ZOOM,
@@ -50,6 +54,7 @@ import {
   newId,
   type BlockStyle,
   type CardItem,
+  type GiftItem,
   type ElementType,
   type PageBlock,
   type PageContent,
@@ -63,7 +68,7 @@ import {
   type ScheduleDay,
   type Swatch,
 } from "@/app/lib/page-blocks";
-import { uploadFiles, uploadMany } from "@/app/fotky/upload-photo";
+import { uploadFiles, uploadIcon, uploadMany } from "@/app/fotky/upload-photo";
 import { FONTS, type FontId } from "@/app/lib/theme";
 
 import {
@@ -449,6 +454,7 @@ function elementSummary(e: PageElement): string {
     case "schedule":
       return e.days.map((d) => d.day).join(", ");
     case "cards":
+    case "gifts":
       return e.items.map((c) => c.title).join(", ");
     case "swatches":
       return e.items.map((s) => s.name).join(", ");
@@ -570,14 +576,19 @@ export default function PageEditor({
 
   function addBlock() {
     const t = BLOCK_TEMPLATES.find((x) => x.id === template) ?? BLOCK_TEMPLATES[0];
-    const block = t.create();
+    const created = t.create();
     setBlocks((blocks) => {
+      // Odkaz (#) zo šablóny už môže mať iný blok — pridáme číslo (dary-2…).
+      const taken = new Set(blocks.map(blockAnchor));
+      let anchor = created.anchor;
+      for (let n = 2; anchor && taken.has(anchor); n++) anchor = `${created.anchor}-${n}`;
+      const block = { ...created, anchor };
       // Nový blok pod práve otvorený, inak na koniec.
       const at = blocks.findIndex((b) => b.id === openId);
       if (at < 0) return [...blocks, block];
       return [...blocks.slice(0, at + 1), block, ...blocks.slice(at + 1)];
     });
-    setOpenId(block.id);
+    setOpenId(created.id);
   }
 
   function duplicateBlock(index: number) {
@@ -1276,6 +1287,19 @@ function ElementFields({
         </>
       );
 
+    case "gifts":
+      return (
+        <>
+          <SelectField
+            label="Stĺpce na počítači"
+            value={String(e.columns) as "2" | "3" | "4"}
+            options={{ "2": "2", "3": "3", "4": "4" }}
+            onChange={(v) => onChange({ ...e, columns: Number(v) as 2 | 3 | 4 })}
+          />
+          <GiftsFields items={e.items} onChange={(items) => onChange({ ...e, items })} />
+        </>
+      );
+
     case "swatches":
       return (
         <>
@@ -1911,6 +1935,173 @@ function CardsFields({ items, onChange }: { items: CardItem[]; onChange: (items:
       >
         + Karta
       </button>
+    </div>
+  );
+}
+
+/**
+ * Odporúčané zdroje vlastných piktogramov: zadarmo, licencia bez povinného
+ * uvádzania autora (MIT/ISC), SVG na stiahnutie, čiarový štýl ako vstavané.
+ */
+const GIFT_ICON_SOURCES = [
+  { name: "Lucide", url: "https://lucide.dev/icons/" },
+  { name: "Tabler Icons", url: "https://tabler.io/icons" },
+  { name: "Phosphor", url: "https://phosphoricons.com/" },
+];
+
+function GiftsFields({ items, onChange }: { items: GiftItem[]; onChange: (items: GiftItem[]) => void }) {
+  const weddingId = useContext(WeddingContext);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadFor, setUploadFor] = useState<number | null>(null);
+  const [uploading, setUploading] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const unused = GIFT_PRESETS.filter((p) => !items.some((it) => it.title === p.title));
+
+  async function handleIcon(file: File | undefined) {
+    const index = uploadFor;
+    if (!file || index === null) return;
+    setError(null);
+    setUploading(index);
+    try {
+      const iconUrl = await uploadIcon(file, weddingId);
+      onChange(replaceAt(items, index, { ...items[index], iconUrl, tint: items[index].tint ?? true }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Piktogram sa nepodarilo nahrať.");
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {items.map((gift, i) => {
+        const set = (patch: Partial<GiftItem>) => onChange(replaceAt(items, i, { ...gift, ...patch }));
+        return (
+          <div key={i} className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
+            <div className="flex items-center gap-1">
+              <span className="w-9 h-9 shrink-0 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center">
+                <GiftPictogram gift={gift} className="w-5 h-5" />
+              </span>
+              <input
+                type="text"
+                value={gift.title}
+                placeholder="Nadpis (napr. Obálka)"
+                onChange={(e) => set({ title: e.target.value })}
+                className={`${inputClass} font-semibold`}
+              />
+              <RowButtons
+                isFirst={i === 0}
+                isLast={i === items.length - 1}
+                onMove={(dir) => onChange(move(items, i, dir))}
+                onDelete={() => onChange(removeAt(items, i))}
+              />
+            </div>
+            <textarea
+              value={gift.text}
+              rows={2}
+              placeholder="Krátky text"
+              onChange={(e) => set({ text: e.target.value })}
+              className={`${inputClass} resize-y`}
+            />
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Piktogram">
+              {GIFT_ICONS.map((icon) => (
+                <button
+                  key={icon}
+                  type="button"
+                  role="radio"
+                  aria-checked={!gift.iconUrl && gift.icon === icon}
+                  title={GIFT_ICON_LABELS[icon]}
+                  onClick={() => set({ icon, iconUrl: "" })}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                    !gift.iconUrl && gift.icon === icon
+                      ? "bg-brand-600 text-white"
+                      : "text-slate-500 hover:bg-brand-50 hover:text-brand-700"
+                  }`}
+                >
+                  <GiftIcon icon={icon} className="w-5 h-5" />
+                </button>
+              ))}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={Boolean(gift.iconUrl)}
+                disabled={uploading !== null}
+                onClick={() => {
+                  setUploadFor(i);
+                  fileRef.current?.click();
+                }}
+                title="Nahrať vlastný piktogram (PNG, WebP alebo SVG s priehľadným pozadím)"
+                className={`h-8 px-2.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50 ${
+                  gift.iconUrl ? "bg-brand-600 text-white" : "border border-dashed border-brand-300 text-brand-700 hover:bg-brand-50"
+                }`}
+              >
+                {uploading === i ? "Nahrávam…" : gift.iconUrl ? "Vlastný ✓ (zmeniť)" : "+ Vlastný"}
+              </button>
+            </div>
+            {gift.iconUrl && (
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={gift.tint !== false}
+                  onChange={(e) => set({ tint: e.target.checked })}
+                  className="w-4 h-4 accent-brand-500"
+                />
+                Zafarbiť farbou témy (pre jednofarebné ikony s priehľadným pozadím)
+              </label>
+            )}
+          </div>
+        );
+      })}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/webp,image/svg+xml,image/jpeg"
+        className="hidden"
+        onChange={(e) => {
+          void handleIcon(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {error && <p className="text-xs text-red-700">{error}</p>}
+      <p className="text-xs text-slate-500 leading-relaxed">
+        💡 Vlastné piktogramy zadarmo (stiahni <strong>SVG</strong>, nahraj cez „+ Vlastný“):{" "}
+        {GIFT_ICON_SOURCES.map((src, i) => (
+          <span key={src.url}>
+            {i > 0 && ", "}
+            <a href={src.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline hover:text-brand-900">
+              {src.name}
+            </a>
+          </span>
+        ))}
+        . Majú rovnaký čiarový štýl ako vstavané a so zapnutým „Zafarbiť farbou témy“ ladia s paletou. Hľadaj po
+        anglicky — <em>envelope, gift, wallet, plane, piggy bank</em>.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className={addButton}
+          onClick={() => onChange([...items, { icon: "envelope", title: "", text: "" }])}
+        >
+          + Položka
+        </button>
+        {unused.length > 0 && (
+          <select
+            value=""
+            onChange={(e) => {
+              const preset = unused[Number(e.target.value)];
+              if (preset) onChange([...items, { ...preset }]);
+            }}
+            className="px-3 py-1.5 rounded-full border border-dashed border-brand-300 text-brand-700 text-xs font-medium bg-white hover:bg-brand-50"
+          >
+            <option value="">+ Vtipný text z návrhov…</option>
+            {unused.map((p, i) => (
+              <option key={p.title} value={i}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
     </div>
   );
 }

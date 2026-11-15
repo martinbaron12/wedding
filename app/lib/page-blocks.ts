@@ -25,6 +25,111 @@ export type ScheduleDay = {
 };
 export type CardItem = { title: string; text: string; note: string; variant: CardVariant };
 export type Swatch = { color: string; name: string };
+
+/** Piktogramy prvku „Dary“ (kresby v app/components/GiftIcon.tsx). */
+export const GIFT_ICONS = [
+  "envelope",
+  "envelope-heart",
+  "money",
+  "coins",
+  "piggy",
+  "plane",
+  "house",
+  "gift",
+  "no-gift",
+  "pot",
+  "heart",
+  "ring",
+  "box",
+  "champagne",
+  "smile",
+] as const;
+export type GiftIconId = (typeof GIFT_ICONS)[number];
+export const GIFT_ICON_LABELS: Record<GiftIconId, string> = {
+  envelope: "Obálka",
+  "envelope-heart": "Obálka so srdiečkom",
+  money: "Bankovka",
+  coins: "Mince",
+  piggy: "Prasiatko",
+  plane: "Cesta",
+  house: "Domov",
+  gift: "Darček",
+  "no-gift": "Žiadne darčeky",
+  pot: "Žiadne hrnce",
+  heart: "Srdce",
+  ring: "Prsteň",
+  box: "Krabica na obálky",
+  champagne: "Prípitok",
+  smile: "Úsmev",
+};
+export type GiftItem = {
+  icon: GiftIconId;
+  title: string;
+  text: string;
+  /** Vlastný nahratý piktogram (PNG v Blobe) — má prednosť pred `icon`. */
+  iconUrl?: string;
+  /** Vlastný piktogram zafarbiť farbou témy (pre jednofarebné ikony). */
+  tint?: boolean;
+};
+
+/** Hotové vtipné texty na obálky — editor ich ponúka na jeden klik. */
+export const GIFT_PRESETS: GiftItem[] = [
+  {
+    icon: "envelope",
+    title: "Obálka",
+    text: "Najobľúbenejší svadobný dar. Nezaberá miesto, netreba ho baliť a veľkosť sedí vždy.",
+  },
+  {
+    icon: "plane",
+    title: "Na svadobnú cestu",
+    text: "Každá obálka nás posunie bližšie k moru. Tenká obálka = pláž, hrubá = pláž s koktailom.",
+  },
+  {
+    icon: "pot",
+    title: "Žiadne hrnce, prosím",
+    text: "Hrncov, pohárov a hriankovačov máme dosť. Naša kuchyňa ďalšiu sadu už neunesie.",
+  },
+  {
+    icon: "piggy",
+    title: "Hladné prasiatko",
+    text: "Šetríme na spoločné bývanie. Prasiatko drží prísnu diétu — papá výhradne obálky.",
+  },
+  {
+    icon: "house",
+    title: "Na vlastné hniezdo",
+    text: "Každý príspevok je jedna tehlička. O pár rokov vás za to pozveme na kávu.",
+  },
+  {
+    icon: "money",
+    title: "Papierové darčeky",
+    text: "Ľahké, skladné a zaručene sa hodia k výzdobe aj k našim plánom.",
+  },
+  {
+    icon: "coins",
+    title: "Aj drobné sa rátajú",
+    text: "Netreba vybieliť trezor — poteší nás každý príspevok, veľký aj malý.",
+  },
+  {
+    icon: "box",
+    title: "Krabica na obálky",
+    text: "Na svadbe bude čakať krásna krabica. Keď je prázdna, je veľmi smutná. Nedopusťte to.",
+  },
+  {
+    icon: "no-gift",
+    title: "Bez balíkov",
+    text: "Darčeky domov ťaháme v kufri auta. Obálka sa zmestí aj do vrecka saka.",
+  },
+  {
+    icon: "heart",
+    title: "Hlavne prídite",
+    text: "Najväčší dar je, že s nami oslávite. Obálka je len bonus. (Ale veľmi milý bonus.)",
+  },
+  {
+    icon: "champagne",
+    title: "Na prípitok",
+    text: "Ak predsa len prinesiete fľašu, sľubujeme, že ju vypijeme na vaše zdravie.",
+  },
+];
 export type SwatchVariant = "circles" | "squares" | "columns" | "rows";
 export const SWATCH_VARIANT_LABELS: Record<SwatchVariant, string> = {
   circles: "Krúžky",
@@ -362,7 +467,10 @@ export function pageImageUrls(page: PageContent): string[] {
     ...b.style.photos,
     ...b.elements.flatMap((e) => (e.type === "photos" ? e.images : [])),
   ]);
-  return [...new Set(images.flatMap((i) => [i.url, i.thumbUrl]))];
+  const giftIcons = page.blocks.flatMap((b) =>
+    b.elements.flatMap((e) => (e.type === "gifts" ? e.items.map((g) => g.iconUrl ?? "") : [])),
+  );
+  return [...new Set([...images.flatMap((i) => [i.url, i.thumbUrl]), ...giftIcons])].filter(Boolean);
 }
 
 export type PageElement = { id: string } & (
@@ -377,6 +485,7 @@ export type PageElement = { id: string } & (
   | { type: "countdown"; target: string }
   | { type: "schedule"; days: ScheduleDay[] }
   | { type: "cards"; columns: 1 | 2 | 3; items: CardItem[] }
+  | { type: "gifts"; columns: 2 | 3 | 4; items: GiftItem[] }
   | {
       type: "swatches";
       items: Swatch[];
@@ -408,6 +517,7 @@ export const ELEMENT_LABELS: Record<ElementType, string> = {
   countdown: "Odpočítavanie",
   schedule: "Harmonogram",
   cards: "Karty",
+  gifts: "Dary (piktogramy)",
   swatches: "Farebná paleta",
   image: "Obrázok",
   photos: "Fotky",
@@ -649,6 +759,8 @@ export function newElement(type: ElementType): PageElement {
         columns: 3,
         items: [{ title: "Názov", text: "Text karty.", note: "", variant: "accent" }],
       };
+    case "gifts":
+      return { id, type, columns: 3, items: GIFT_PRESETS.slice(0, 3).map((g) => ({ ...g })) };
     case "swatches":
       return { id, type, items: [{ color: "#b3d1ee", name: "Nebeská" }], variant: "circles", bleed: false, perRow: 0, mobilePerRow: 0 };
     case "image":
@@ -677,40 +789,84 @@ export const BLOCK_TEMPLATES: { id: string; label: string; create: () => PageBlo
     id: "text",
     label: "Text s nadpisom",
     create: () =>
-      block("Text", {}, [
-        el({ type: "eyebrow", text: "Malý nadpis" }),
-        el({ type: "heading", text: "Nadpis sekcie", size: "lg" }),
-        el({ type: "ornament" }),
-        el({ type: "text", text: "Sem napíšte text.", size: "lg" }),
-      ]),
+      block(
+        "Text",
+        {},
+        [
+          el({ type: "eyebrow", text: "Malý nadpis" }),
+          el({ type: "heading", text: "Nadpis sekcie", size: "lg" }),
+          el({ type: "ornament" }),
+          el({ type: "text", text: "Sem napíšte text.", size: "lg" }),
+        ],
+        { navLabel: "Info", anchor: "info" },
+      ),
   },
   {
     id: "schedule",
     label: "Harmonogram",
     create: () =>
-      block("Harmonogram", { background: "brand-100" }, [
-        el({ type: "eyebrow", text: "Program" }),
-        el({ type: "heading", text: "Harmonogram", size: "lg" }),
-        el({ type: "ornament" }),
-        newElement("schedule"),
-      ]),
+      block(
+        "Harmonogram",
+        { background: "brand-100" },
+        [
+          el({ type: "eyebrow", text: "Program" }),
+          el({ type: "heading", text: "Harmonogram", size: "lg" }),
+          el({ type: "ornament" }),
+          newElement("schedule"),
+        ],
+        { navLabel: "Harmonogram", anchor: "harmonogram" },
+      ),
   },
   {
     id: "cards",
     label: "Karty (napr. ubytovanie)",
     create: () =>
-      block("Karty", {}, [
-        el({ type: "eyebrow", text: "Malý nadpis" }),
-        el({ type: "heading", text: "Nadpis", size: "lg" }),
-        el({ type: "ornament" }),
-        newElement("cards"),
-      ]),
+      block(
+        "Karty",
+        {},
+        [
+          el({ type: "eyebrow", text: "Malý nadpis" }),
+          el({ type: "heading", text: "Nadpis", size: "lg" }),
+          el({ type: "ornament" }),
+          newElement("cards"),
+        ],
+        { navLabel: "Ubytovanie", anchor: "ubytovanie" },
+      ),
+  },
+  {
+    id: "gifts",
+    label: "Dary (obálky, piktogramy)",
+    create: () =>
+      block(
+        "Dary",
+        {},
+        [
+          el({ type: "eyebrow", text: "Dary" }),
+          el({ type: "heading", text: "Čo nám priniesť?", size: "lg" }),
+          el({ type: "ornament" }),
+          el({
+            type: "text",
+            text: "Najväčší dar je, že s nami oslávite. Ak by ste nás chceli predsa len obdarovať, potešíme sa obálke — a tu je prečo:",
+            size: "lg",
+          }),
+          {
+            id: newId(),
+            type: "gifts",
+            columns: 4,
+            items: [GIFT_PRESETS[0], GIFT_PRESETS[1], GIFT_PRESETS[2], GIFT_PRESETS[3]].map((g) => ({ ...g })),
+          },
+        ],
+        { navLabel: "Dary", anchor: "dary" },
+      ),
   },
   {
     id: "swatches",
     label: "Farebná paleta",
     create: () =>
-      block("Paleta", {}, [el({ type: "eyebrow", text: "Odporúčaná paleta" }), newElement("swatches")]),
+      block("Paleta", {}, [el({ type: "eyebrow", text: "Odporúčaná paleta" }), newElement("swatches")], {
+        navLabel: "Dress code",
+        anchor: "dresscode",
+      }),
   },
   {
     id: "button",
@@ -733,7 +889,8 @@ export const BLOCK_TEMPLATES: { id: string; label: string; create: () => PageBlo
   {
     id: "photos",
     label: "Fotky (iba fotky)",
-    create: () => block("Fotky", { padding: "md", width: "wide" }, [newElement("photos")]),
+    create: () =>
+      block("Fotky", { padding: "md", width: "wide" }, [newElement("photos")], { navLabel: "Fotky", anchor: "fotky" }),
   },
   {
     id: "empty",
@@ -1104,6 +1261,22 @@ function sanitizeElement(raw: unknown): PageElement | null {
             text: str(card.text),
             note: str(card.note, 500),
             variant: oneOf(card.variant, ["accent", "filled", "dashed", "plain"], "accent"),
+          };
+        }),
+      };
+    case "gifts":
+      return {
+        id: eid,
+        type: "gifts",
+        columns: e.columns === 2 ? 2 : e.columns === 4 ? 4 : 3,
+        items: arr(e.items, 24).map((g) => {
+          const gift = obj(g);
+          return {
+            icon: oneOf(gift.icon, GIFT_ICONS, "envelope"),
+            title: str(gift.title, 200),
+            text: str(gift.text, 1000),
+            iconUrl: httpsUrl(gift.iconUrl),
+            tint: gift.tint !== false,
           };
         }),
       };
