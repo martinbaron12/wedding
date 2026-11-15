@@ -69,6 +69,7 @@ import {
   type Swatch,
 } from "@/app/lib/page-blocks";
 import { uploadFiles, uploadIcon, uploadMany } from "@/app/fotky/upload-photo";
+import { slugify } from "@/app/lib/slug";
 import { FONTS, type FontId } from "@/app/lib/theme";
 
 import {
@@ -98,6 +99,22 @@ function cloneBlock(block: PageBlock): PageBlock {
     navLabel: "",
     elements: copy.elements.map((e) => ({ ...e, id: newId() })),
   };
+}
+
+/** Odkaz (#) z `base`, ktorý ešte nemá iný blok — inak s číslom (dary-2…). */
+function uniqueAnchor(base: string, blocks: PageBlock[]): string {
+  const taken = new Set(blocks.map(blockAnchor));
+  const root = base || "blok";
+  let anchor = root;
+  for (let n = 2; taken.has(anchor); n++) anchor = `${root}-${n}`;
+  return anchor;
+}
+
+/** Blok do horného menu: položka = názov bloku, odkaz = unikátny slug. */
+function inNav(block: PageBlock, blocks: PageBlock[]): PageBlock {
+  const navLabel = block.navLabel || block.name.slice(0, 40);
+  const anchor = uniqueAnchor(block.anchor || slugify(navLabel), blocks);
+  return { ...block, navLabel, anchor };
 }
 
 function backgroundPreview(bg: string): string {
@@ -571,18 +588,33 @@ export default function PageEditor({
   }
 
   function updateBlock(id: string, patch: Partial<PageBlock>) {
-    setBlocks((blocks) => blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+    setBlocks((blocks) =>
+      blocks.map((b) => {
+        if (b.id !== id) return b;
+        // Premenovanie bloku zmení aj položku v menu, kým ju admin nepremenoval zvlášť.
+        const syncNav = patch.name !== undefined && patch.navLabel === undefined && b.navLabel && b.navLabel === b.name.slice(0, 40);
+        return { ...b, ...patch, ...(syncNav ? { navLabel: patch.name!.slice(0, 40) } : {}) };
+      }),
+    );
+  }
+
+  /** Všetky viditeľné bloky, ktoré ešte nie sú v menu, doň pridá. */
+  function addAllToNav() {
+    setBlocks((blocks) => {
+      const next = [...blocks];
+      next.forEach((b, i) => {
+        if (!b.hidden && !b.navLabel) next[i] = inNav(b, next);
+      });
+      return next;
+    });
   }
 
   function addBlock() {
     const t = BLOCK_TEMPLATES.find((x) => x.id === template) ?? BLOCK_TEMPLATES[0];
     const created = t.create();
     setBlocks((blocks) => {
-      // Odkaz (#) zo šablóny už môže mať iný blok — pridáme číslo (dary-2…).
-      const taken = new Set(blocks.map(blockAnchor));
-      let anchor = created.anchor;
-      for (let n = 2; anchor && taken.has(anchor); n++) anchor = `${created.anchor}-${n}`;
-      const block = { ...created, anchor };
+      // Každý nový blok ide rovno do horného menu (vypnúť sa dá v nastaveniach bloku).
+      const block = inNav(created, blocks);
       // Nový blok pod práve otvorený, inak na koniec.
       const at = blocks.findIndex((b) => b.id === openId);
       if (at < 0) return [...blocks, block];
@@ -592,7 +624,10 @@ export default function PageEditor({
   }
 
   function duplicateBlock(index: number) {
-    const copy = cloneBlock(page.blocks[index]);
+    const original = page.blocks[index];
+    const clone = cloneBlock(original);
+    // Kópia ide do menu pod rovnakou položkou ako originál (ak tam bol), s vlastným odkazom.
+    const copy = original.navLabel ? inNav({ ...clone, navLabel: original.navLabel }, page.blocks) : clone;
     setBlocks((blocks) => [...blocks.slice(0, index + 1), copy, ...blocks.slice(index + 1)]);
     setOpenId(copy.id);
   }
@@ -817,8 +852,13 @@ export default function PageEditor({
               </button>
             </div>
             <p className="text-xs text-slate-500 mt-2">
-              Pridá sa pod práve otvorený blok (alebo na koniec). Poradie zmeníš šípkami.
+              Pridá sa pod práve otvorený blok (alebo na koniec) a rovno aj do horného menu. Poradie zmeníš šípkami.
             </p>
+            {page.blocks.some((b) => !b.hidden && !b.navLabel) && (
+              <button type="button" onClick={addAllToNav} className={`${addButton} mt-3`}>
+                + Pridať všetky bloky do horného menu ({page.blocks.filter((b) => !b.hidden && !b.navLabel).length})
+              </button>
+            )}
           </Panel>
         </div>
 
@@ -974,16 +1014,34 @@ function BlockCard({
                 className={inputClass}
               />
             </Label>
-            <Label text="Položka v hornom menu">
-              <input
-                type="text"
-                value={block.navLabel}
-                maxLength={40}
-                placeholder="(nie je v menu)"
-                onChange={(e) => onChange({ navLabel: e.target.value })}
-                className={inputClass}
-              />
-            </Label>
+            <div className="col-span-2 sm:col-span-1 space-y-1.5">
+              <label className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-500">
+                <input
+                  type="checkbox"
+                  checked={Boolean(block.navLabel)}
+                  onChange={(e) =>
+                    onChange(
+                      e.target.checked
+                        ? { navLabel: block.name.slice(0, 40) || "Blok", anchor: block.anchor || slugify(block.name) }
+                        : { navLabel: "" },
+                    )
+                  }
+                  className="w-4 h-4 accent-brand-500"
+                />
+                Zobraziť v hornom menu
+              </label>
+              {block.navLabel && (
+                <input
+                  type="text"
+                  value={block.navLabel}
+                  maxLength={40}
+                  aria-label="Text položky v hornom menu"
+                  onChange={(e) => onChange({ navLabel: e.target.value || " " })}
+                  onBlur={(e) => !e.target.value.trim() && onChange({ navLabel: block.name.slice(0, 40) || "Blok" })}
+                  className={inputClass}
+                />
+              )}
+            </div>
             <Label text="Odkaz na blok (#)">
               <input
                 type="text"

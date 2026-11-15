@@ -1386,7 +1386,7 @@ export function sanitizePage(raw: unknown): PageContent | null {
         id: id(blk.id),
         name: str(blk.name, 80),
         hidden: blk.hidden === true,
-        navLabel: str(blk.navLabel, 40),
+        navLabel: str(blk.navLabel, 40).trim(),
         anchor: str(blk.anchor, 40).replace(/[^a-z0-9-]/gi, "").toLowerCase(),
         style: sanitizeStyle(blk.style),
         elements: arr(blk.elements, 80)
