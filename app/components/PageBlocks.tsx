@@ -3,6 +3,7 @@ import { Fragment, type CSSProperties, type ReactNode } from "react";
 
 import {
   blockAnchor,
+  coverFactor,
   cssColor,
   isDarkBackground,
   isDarkBlock,
@@ -429,7 +430,10 @@ function FramedPhoto({
   // Pod svetlým závojom fotku aj stlmíme — rovnako ako fotky bloku na pozadí.
   const veilMute = veil && veil.color !== "black" && !isDarkBackground(veil.color);
   const base = size === "lg" ? 26 : 15;
-  const scale = Math.max(1, photo.zoom) * sizeScale;
+  // Pomer strán rámu podľa tvaru (viď `img(...)` nižšie) — fotka v ňom môže byť orezaná.
+  const frameAspect =
+    frame === "plain" ? (photo.width && photo.height ? photo.width / photo.height : 4 / 5) : frame === "arch" ? 3 / 4 : 4 / 5;
+  const scale = coverFactor(photo, frameAspect) * sizeScale;
   const sizes = `(min-width: 768px) ${Math.round(base * scale)}rem, ${Math.round((size === "lg" ? 90 : 45) * scale)}vw`;
   /** Rám s orezom, v ňom fotka s výrezom. */
   const img = (frameClass: string, imgClass = "", frameStyle?: CSSProperties) => (
@@ -997,7 +1001,10 @@ function PhotoItem({ photo, look, index }: { photo: PageImage; look: PhotosLook;
     look.border > 0 && look.frame !== "polaroid"
       ? { border: `${look.border}px solid ${cssColor(look.borderColor)}` }
       : {};
-  const scale = Math.max(1, photo.zoom);
+  const scale = coverFactor(photo, photoAspect(look, photo));
+  // Šírka jednej fotky na mobile (rovnako ako stĺpce v PhotosView).
+  const mobileVw =
+    look.layout === "carousel" && !look.mobileColumns ? 80 : 100 / (look.mobileColumns || Math.min(look.columns, 2));
   // Pod svetlým závojom fotky aj stlmíme — rovnako ako fotky bloku na pozadí.
   const veilMute =
     look.veilOpacity > 0 && look.veil !== "black" && !isDarkBackground(look.veil)
@@ -1019,7 +1026,7 @@ function PhotoItem({ photo, look, index }: { photo: PageImage; look: PhotosLook;
       <img
         src={photo.thumbUrl}
         srcSet={photo.thumbUrl === photo.url ? undefined : `${photo.thumbUrl} 640w, ${photo.url} 2560w`}
-        sizes={`(min-width: 768px) ${Math.round((100 / look.columns) * scale)}vw, ${Math.round((100 / Math.min(look.columns, 2)) * scale)}vw`}
+        sizes={`(min-width: 768px) ${Math.round((100 / look.columns) * scale)}vw, ${Math.round(mobileVw * scale)}vw`}
         alt=""
         loading={index < 3 ? undefined : "lazy"}
         style={{ ...imageStyle(photo), filter: [photosFilter(look), veilMute].filter(Boolean).join(" ") || undefined }}

@@ -454,6 +454,15 @@ export const RESPONSIVE_CROP_CLASS =
   "[--x:var(--xm)] [--y:var(--ym)] [--z:var(--zm)] md:[--x:var(--xd)] md:[--y:var(--yd)] md:[--z:var(--zd)]";
 
 /** Rozmer fotky v ráme v px (pre ťahanie v editore). */
+/**
+ * Koľkokrát je vykreslená fotka širšia ako jej rám (orez „cover“ a zväčšenie)
+ * — o toľko treba zväčšiť `sizes`, inak si prehliadač (hlavne mobil s 3×
+ * displejom) vyberie malý náhľad a fotka je rozmazaná.
+ */
+export function coverFactor(img: PageImage, frameAspect: number): number {
+  return imageBox(img, frameAspect, 1).width / frameAspect;
+}
+
 export function imageBox(img: PageImage, frameWidth: number, frameHeight: number): { width: number; height: number } {
   if (!img.width || !img.height) return { width: frameWidth * img.zoom, height: frameHeight * img.zoom };
   const ratio = img.width / img.height;
