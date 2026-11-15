@@ -165,7 +165,7 @@ export async function requireAdminOrDj(): Promise<number> {
  * Smie aktuálny návštevník vidieť obsah svadby? Nezaplatenú svadbu
  * (pri zapnutom predaji, app/lib/billing.ts) vidia iba jej členovia.
  */
-export async function canViewWedding(wedding: Pick<Wedding, "paidAt">): Promise<boolean> {
+export async function canViewWedding(wedding: Pick<Wedding, "paidAt" | "hidden">): Promise<boolean> {
   return isPublished(wedding) || (await getCurrentRole()) !== null;
 }
 

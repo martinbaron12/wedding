@@ -4,7 +4,7 @@ import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import { openWeddingAction, startCheckoutAction } from "@/app/actions/account";
 import { requireAccountPage } from "@/app/lib/auth";
-import { formatPrice, fulfillCheckoutById, isPublished, sellingEnabled } from "@/app/lib/billing";
+import { formatPrice, fulfillCheckoutById, isPaid, sellingEnabled } from "@/app/lib/billing";
 import { requirePlatformHost, weddingBaseHost, weddingOrigin } from "@/app/lib/wedding";
 import { db } from "@/db";
 import { weddingMembers, weddings } from "@/db/schema";
@@ -39,13 +39,14 @@ export default async function MyWeddingsPage({
       name: weddings.name,
       role: weddingMembers.role,
       paidAt: weddings.paidAt,
+      hidden: weddings.hidden,
     })
     .from(weddingMembers)
     .innerJoin(weddings, eq(weddings.id, weddingMembers.weddingId))
     .where(eq(weddingMembers.userId, user.id))
     .orderBy(desc(weddings.createdAt));
   const list = await Promise.all(
-    rows.map(async (w) => ({ ...w, origin: await weddingOrigin(w.slug), published: isPublished(w) })),
+    rows.map(async (w) => ({ ...w, origin: await weddingOrigin(w.slug), paid: isPaid(w) })),
   );
   const paidWedding = list.find((w) => w.id === paidWeddingId);
   // Doména, pod ktorou dostane svadba subdoménu (na náhľad adresy vo formulári).
@@ -96,14 +97,20 @@ export default async function MyWeddingsPage({
                   <span className="ml-2 text-[11px] uppercase tracking-wider text-slate-400">
                     {ROLE_LABEL[w.role]}
                   </span>
-                  {!w.published && (
+                  {!w.paid ? (
                     <span className="ml-2 text-[11px] uppercase tracking-wider text-amber-700">
                       nezverejnená
                     </span>
+                  ) : (
+                    w.hidden && (
+                      <span className="ml-2 text-[11px] uppercase tracking-wider text-slate-500">
+                        skrytá
+                      </span>
+                    )
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  {!w.published && w.role !== "dj" && (
+                  {!w.paid && w.role !== "dj" && (
                     <form action={startCheckoutAction.bind(null, w.id)}>
                       <button
                         type="submit"

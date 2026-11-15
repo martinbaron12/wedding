@@ -29,7 +29,7 @@ import { weddings, type Wedding } from "@/db/schema";
 /** Subdoména platformy, keď hlavnú doménu obsadila svadba (ROOT_WEDDING_SLUG). */
 export const PLATFORM_SUBDOMAIN = "app";
 
-function rootWeddingSlug(): string | null {
+export function rootWeddingSlug(): string | null {
   return process.env.ROOT_WEDDING_SLUG?.trim().toLowerCase() || null;
 }
 

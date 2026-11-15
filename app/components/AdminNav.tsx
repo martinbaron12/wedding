@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { getCurrentRole } from "@/app/lib/auth";
-import { formatPrice, isPublished } from "@/app/lib/billing";
+import { formatPrice, isPaid } from "@/app/lib/billing";
 import { platformOrigin, requireWedding } from "@/app/lib/wedding";
 
 import AdminTabs, { type AdminTab } from "./AdminTabs";
@@ -31,7 +31,8 @@ export default async function AdminNav() {
   const role = await getCurrentRole();
   if (!role) return null;
   const wedding = await requireWedding();
-  const unpublished = role === "admin" && !isPublished(wedding);
+  const unpaid = role === "admin" && !isPaid(wedding);
+  const hidden = role === "admin" && !unpaid && wedding.hidden;
 
   return (
     // Nie sticky — editory a zasadací poriadok majú vlastné lepiace lišty
@@ -63,7 +64,20 @@ export default async function AdminNav() {
         </div>
         <AdminTabs tabs={role === "dj" ? DJ_TABS : ADMIN_TABS} />
       </div>
-      {unpublished && (
+      {hidden && (
+        <div className="bg-slate-100 border-t border-slate-200 text-slate-700 text-sm">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 flex-wrap">
+            <span>Stránka je skrytá pre verejnosť — hostia vidia „Stránka sa pripravuje“.</span>
+            <Link
+              href="/nastavenia"
+              className="px-3 py-1 rounded-full bg-white border border-slate-300 font-medium hover:bg-slate-50 transition-colors"
+            >
+              Zmeniť v nastaveniach
+            </Link>
+          </div>
+        </div>
+      )}
+      {unpaid && (
         <div className="bg-amber-50 border-t border-amber-200 text-amber-900 text-sm">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 flex-wrap">
             <span>Stránka ešte nie je zverejnená — hostia zatiaľ vidia „Stránka sa pripravuje“.</span>

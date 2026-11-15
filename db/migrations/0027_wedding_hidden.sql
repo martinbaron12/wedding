@@ -1,0 +1,1 @@
+ALTER TABLE "weddings" ADD COLUMN "hidden" boolean DEFAULT false NOT NULL;

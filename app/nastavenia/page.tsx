@@ -1,7 +1,12 @@
 import AdminNav from "@/app/components/AdminNav";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import { getCurrentUser, requireAdminPage } from "@/app/lib/auth";
-import { requireWedding } from "@/app/lib/wedding";
+import { and, eq } from "drizzle-orm";
+
+import { isPaid } from "@/app/lib/billing";
+import { requireWedding, rootWeddingSlug } from "@/app/lib/wedding";
+import { db } from "@/db";
+import { weddingMembers } from "@/db/schema";
 
 import SettingsForms from "./SettingsForms";
 
@@ -14,6 +19,12 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   await requireAdminPage();
   const [wedding, user] = await Promise.all([requireWedding(), getCurrentUser()]);
+  const [member] = user
+    ? await db
+        .select({ role: weddingMembers.role })
+        .from(weddingMembers)
+        .where(and(eq(weddingMembers.weddingId, wedding.id), eq(weddingMembers.userId, user.id)))
+    : [];
 
   return (
     <>
@@ -28,6 +39,10 @@ export default async function SettingsPage() {
           <SettingsForms
             email={user?.email ?? null}
             djEnabled={Boolean(wedding.djPasswordHash)}
+            hidden={wedding.hidden}
+            paid={isPaid(wedding)}
+            slug={wedding.slug}
+            canDelete={member?.role === "owner" && wedding.slug !== rootWeddingSlug()}
           />
         </div>
       </main>

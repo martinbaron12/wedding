@@ -46,6 +46,11 @@ export const weddings = pgTable("weddings", {
   paidAt: timestamp("paid_at", { withTimezone: true }),
   /** Stripe Checkout Session, ktorou bola svadba zaplatená (na dohľadanie platby). */
   stripeSessionId: varchar("stripe_session_id", { length: 255 }),
+  /**
+   * Skrytá pre verejnosť (prepínač v /nastavenia) — hostia vidia
+   * „Stránka sa pripravuje“ aj pri zaplatenej svadbe, členovia všetko.
+   */
+  hidden: boolean("hidden").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

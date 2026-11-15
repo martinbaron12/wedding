@@ -34,9 +34,14 @@ export function formatPrice(cents = weddingPriceCents()): string {
   return `${Number.isInteger(eur) ? eur : eur.toFixed(2).replace(".", ",")} €`;
 }
 
-/** Vidia hostia túto svadbu? (Bez zapnutého predaja vždy áno.) */
-export function isPublished(wedding: Pick<Wedding, "paidAt">): boolean {
+/** Je svadba zaplatená? (Bez zapnutého predaja sa neplatí — vždy áno.) */
+export function isPaid(wedding: Pick<Wedding, "paidAt">): boolean {
   return !sellingEnabled() || wedding.paidAt !== null;
+}
+
+/** Vidia hostia túto svadbu? Musí byť zaplatená a nie skrytá v /nastavenia. */
+export function isPublished(wedding: Pick<Wedding, "paidAt" | "hidden">): boolean {
+  return !wedding.hidden && isPaid(wedding);
 }
 
 let client: Stripe | null = null;

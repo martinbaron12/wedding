@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 
-import { changePassword, setDjPassword } from "@/app/actions/settings";
+import { changePassword, deleteWedding, setDjPassword, setWeddingHidden } from "@/app/actions/settings";
 
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300";
@@ -40,13 +40,21 @@ function errorText(err: unknown) {
   return err instanceof Error ? err.message : "Niečo sa pokazilo.";
 }
 
-/** Zmena vlastného hesla + DJ heslo svadby (/nastavenia). */
+/** Zmena hesla, DJ heslo, viditeľnosť a zmazanie svadby (/nastavenia). */
 export default function SettingsForms({
   email,
   djEnabled,
+  hidden,
+  paid,
+  slug,
+  canDelete,
 }: {
   email: string | null;
   djEnabled: boolean;
+  hidden: boolean;
+  paid: boolean;
+  slug: string;
+  canDelete: boolean;
 }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -55,7 +63,39 @@ export default function SettingsForms({
   const [djPassword, setDjPasswordValue] = useState("");
   const [djStatus, setDjStatus] = useState<Status>(null);
 
+  const [visibilityStatus, setVisibilityStatus] = useState<Status>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleteStatus, setDeleteStatus] = useState<Status>(null);
+
   const [isPending, startTransition] = useTransition();
+
+  function toggleHidden() {
+    setVisibilityStatus(null);
+    startTransition(async () => {
+      try {
+        await setWeddingHidden(!hidden);
+        setVisibilityStatus({
+          kind: "ok",
+          text: hidden ? "Stránka je znova viditeľná pre hostí." : "Stránka je skrytá pre verejnosť.",
+        });
+      } catch (err) {
+        setVisibilityStatus({ kind: "error", text: errorText(err) });
+      }
+    });
+  }
+
+  function submitDelete(e: React.FormEvent) {
+    e.preventDefault();
+    setDeleteStatus(null);
+    if (!window.confirm("Naozaj natrvalo zmazať svadbu so všetkými hosťami, pozvánkami a fotkami?")) return;
+    startTransition(async () => {
+      try {
+        await deleteWedding(deleteConfirm);
+      } catch (err) {
+        setDeleteStatus({ kind: "error", text: errorText(err) });
+      }
+    });
+  }
 
   function submitPassword(e: React.FormEvent) {
     e.preventDefault();
@@ -157,6 +197,61 @@ export default function SettingsForms({
           </div>
         </form>
       </Card>
+
+      <Card title="Viditeľnosť stránky">
+        <p className="text-sm text-slate-600">
+          {hidden
+            ? "Stránka je skrytá — hostia vidia „Stránka sa pripravuje“. Ty a organizátori ju vidíte celú."
+            : paid
+              ? "Stránka je verejná — hostia ju vidia na jej adrese."
+              : "Stránka ešte nie je zaplatená, takže ju hostia zatiaľ nevidia."}
+        </p>
+        <StatusLine status={visibilityStatus} />
+        <button
+          type="button"
+          onClick={toggleHidden}
+          disabled={isPending}
+          className={
+            hidden
+              ? buttonClass
+              : "px-4 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50 transition-colors"
+          }
+        >
+          {hidden ? "Zobraziť stránku hosťom" : "Skryť stránku pre verejnosť"}
+        </button>
+      </Card>
+
+      {canDelete && (
+        <section className="bg-white rounded-3xl shadow-xl border border-rose-200 p-6 space-y-4">
+          <h2 className="font-serif text-2xl text-rose-800">Zmazať svadbu</h2>
+          <p className="text-sm text-slate-600">
+            Natrvalo zmaže stránku aj všetky dáta — hostí, pozvánky, potvrdenia, zasadací poriadok,
+            playlist a fotky. Adresa sa uvoľní pre iných. Platba sa nevracia. Toto sa nedá vrátiť.
+          </p>
+          <form onSubmit={submitDelete} className="space-y-3">
+            <label className="block">
+              <span className="block text-xs text-slate-500 mb-1">
+                Pre potvrdenie napíš adresu svadby: <strong className="text-slate-700">{slug}</strong>
+              </span>
+              <input
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                autoComplete="off"
+                placeholder={slug}
+                className={inputClass}
+              />
+            </label>
+            <StatusLine status={deleteStatus} />
+            <button
+              type="submit"
+              disabled={isPending || deleteConfirm.trim().toLowerCase() !== slug}
+              className="px-4 py-2.5 rounded-lg bg-rose-600 text-white text-sm font-medium hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Natrvalo zmazať svadbu
+            </button>
+          </form>
+        </section>
+      )}
     </div>
   );
 }
