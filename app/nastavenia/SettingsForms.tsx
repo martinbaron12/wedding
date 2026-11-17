@@ -2,7 +2,13 @@
 
 import { useState, useTransition } from "react";
 
-import { changePassword, deleteWedding, setDjPassword, setWeddingHidden } from "@/app/actions/settings";
+import {
+  changePassword,
+  deleteWedding,
+  setDjPassword,
+  setRsvpNotifications,
+  setWeddingHidden,
+} from "@/app/actions/settings";
 
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-brand-100 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300";
@@ -43,6 +49,7 @@ function errorText(err: unknown) {
 /** Zmena hesla, DJ heslo, viditeľnosť a zmazanie svadby (/nastavenia). */
 export default function SettingsForms({
   email,
+  notifyRsvp,
   djEnabled,
   hidden,
   paid,
@@ -50,6 +57,8 @@ export default function SettingsForms({
   canDelete,
 }: {
   email: string | null;
+  /** E-maily o potvrdení účasti (null = prihlásený nie je člen s účtom). */
+  notifyRsvp: boolean | null;
   djEnabled: boolean;
   hidden: boolean;
   paid: boolean;
@@ -63,11 +72,27 @@ export default function SettingsForms({
   const [djPassword, setDjPasswordValue] = useState("");
   const [djStatus, setDjStatus] = useState<Status>(null);
 
+  const [notifyStatus, setNotifyStatus] = useState<Status>(null);
   const [visibilityStatus, setVisibilityStatus] = useState<Status>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleteStatus, setDeleteStatus] = useState<Status>(null);
 
   const [isPending, startTransition] = useTransition();
+
+  function toggleNotify() {
+    setNotifyStatus(null);
+    startTransition(async () => {
+      try {
+        await setRsvpNotifications(!notifyRsvp);
+        setNotifyStatus({
+          kind: "ok",
+          text: notifyRsvp ? "Upozornenia sú vypnuté." : "Upozornenia sú zapnuté.",
+        });
+      } catch (err) {
+        setNotifyStatus({ kind: "error", text: errorText(err) });
+      }
+    });
+  }
 
   function toggleHidden() {
     setVisibilityStatus(null);
@@ -155,6 +180,28 @@ export default function SettingsForms({
               Zmeniť heslo
             </button>
           </form>
+        </Card>
+      )}
+
+      {email && notifyRsvp !== null && (
+        <Card title="Upozornenia e-mailom">
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Keď hosť potvrdí alebo zmení účasť, pošleme ti e-mail na {email}.{" "}
+            <strong className="text-slate-700">{notifyRsvp ? "Teraz zapnuté." : "Teraz vypnuté."}</strong>
+          </p>
+          <StatusLine status={notifyStatus} />
+          <button
+            type="button"
+            onClick={toggleNotify}
+            disabled={isPending}
+            className={
+              notifyRsvp
+                ? "px-4 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                : buttonClass
+            }
+          >
+            {notifyRsvp ? "Vypnúť upozornenia" : "Zapnúť upozornenia"}
+          </button>
         </Card>
       )}
 

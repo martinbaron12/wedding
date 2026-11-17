@@ -49,6 +49,21 @@ export async function setDjPassword(password: string | null): Promise<void> {
 }
 
 /**
+ * Zapne/vypne e-maily o potvrdení účasti hostí — iba pre prihláseného
+ * organizátora v tejto svadbe (ostatní organizátori majú vlastné nastavenie).
+ */
+export async function setRsvpNotifications(enabled: boolean): Promise<void> {
+  const weddingId = await requireAdmin();
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Nie si prihlásený.");
+  await db
+    .update(weddingMembers)
+    .set({ notifyRsvp: Boolean(enabled) })
+    .where(and(eq(weddingMembers.weddingId, weddingId), eq(weddingMembers.userId, user.id)));
+  revalidatePath("/nastavenia");
+}
+
+/**
  * Skryje svadbu pre verejnosť (aj zaplatenú) alebo ju znova zobrazí.
  * Hostia skrytej svadby vidia „Stránka sa pripravuje“, členovia všetko.
  */

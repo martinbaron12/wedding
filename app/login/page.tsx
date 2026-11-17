@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { getCurrentRole, getCurrentUser } from "@/app/lib/auth";
-import { isPlatformHost } from "@/app/lib/wedding";
+import { isPlatformHost, platformOrigin } from "@/app/lib/wedding";
 import PageBackdrop from "@/app/components/PageBackdrop";
 
 import LoginForm from "./LoginForm";
@@ -70,7 +70,7 @@ export default async function LoginPage({
             </p>
           </div>
 
-          <LoginForm nextPath={next} />
+          <LoginForm nextPath={next} forgotHref={`${await platformOrigin()}/zabudnute-heslo`} />
         </div>
 
         <p className="mt-4 text-center text-xs text-slate-400">
@@ -103,7 +103,7 @@ function AccountLogin({ nextPath }: { nextPath?: string }) {
             </p>
           </div>
 
-          <LoginForm nextPath={nextPath} account />
+          <LoginForm nextPath={nextPath} account forgotHref="/zabudnute-heslo" />
         </div>
 
         <p className="mt-4 text-center text-sm text-slate-500">

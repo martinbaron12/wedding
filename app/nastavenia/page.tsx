@@ -21,7 +21,7 @@ export default async function SettingsPage() {
   const [wedding, user] = await Promise.all([requireWedding(), getCurrentUser()]);
   const [member] = user
     ? await db
-        .select({ role: weddingMembers.role })
+        .select({ role: weddingMembers.role, notifyRsvp: weddingMembers.notifyRsvp })
         .from(weddingMembers)
         .where(and(eq(weddingMembers.weddingId, wedding.id), eq(weddingMembers.userId, user.id)))
     : [];
@@ -38,6 +38,7 @@ export default async function SettingsPage() {
 
           <SettingsForms
             email={user?.email ?? null}
+            notifyRsvp={member ? member.notifyRsvp : null}
             djEnabled={Boolean(wedding.djPasswordHash)}
             hidden={wedding.hidden}
             paid={isPaid(wedding)}

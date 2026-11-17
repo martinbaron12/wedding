@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { loginAttempts } from "@/db/schema";
@@ -10,6 +10,7 @@ import { loginAttempts } from "@/db/schema";
  */
 const MAX_FAILURES = 5;
 const WINDOW_MS = 15 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const RATE_LIMIT_MESSAGE = "Príliš veľa pokusov. Skús to znova o 15 minút.";
 
@@ -20,6 +21,9 @@ export async function isRateLimited(key: string): Promise<boolean> {
 
 /** Zaznamená neúspešný pokus (po vypršaní okna začne počítať odznova). */
 export async function recordFailure(key: string): Promise<void> {
+  // Upratovanie: staré záznamy (obsahujú aj IP) nedržíme dlhšie, než treba
+  // (sľubuje to /ochrana-osobnych-udajov).
+  await db.delete(loginAttempts).where(lt(loginAttempts.resetAt, new Date(Date.now() - DAY_MS)));
   const resetAt = new Date(Date.now() + WINDOW_MS);
   await db
     .insert(loginAttempts)

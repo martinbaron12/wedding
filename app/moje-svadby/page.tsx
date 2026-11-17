@@ -1,7 +1,9 @@
 import { desc, eq } from "drizzle-orm";
+import Link from "next/link";
 
 import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
+import SiteFooter from "@/app/components/SiteFooter";
 import { openWeddingAction, startCheckoutAction } from "@/app/actions/account";
 import { requireAccountPage } from "@/app/lib/auth";
 import { formatPrice, fulfillCheckoutById, isPaid, sellingEnabled } from "@/app/lib/billing";
@@ -111,7 +113,10 @@ export default async function MyWeddingsPage({
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   {!w.paid && w.role !== "dj" && (
-                    <form action={startCheckoutAction.bind(null, w.id)}>
+                    <form
+                      id={`zaplatit-${w.id}`}
+                      action={startCheckoutAction.bind(null, w.id)}
+                    >
                       <button
                         type="submit"
                         className="px-4 py-2 rounded-full bg-amber-500 text-white text-sm font-medium shadow-sm hover:bg-amber-600 transition-colors"
@@ -129,6 +134,25 @@ export default async function MyWeddingsPage({
                     </button>
                   </form>
                 </div>
+                {!w.paid && w.role !== "dj" && (
+                  <label className="basis-full flex items-start gap-2.5 text-xs text-slate-500 leading-relaxed">
+                    <input
+                      type="checkbox"
+                      name="waiver"
+                      form={`zaplatit-${w.id}`}
+                      required
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-brand-200 accent-amber-500"
+                    />
+                    <span>
+                      Súhlasím so zverejnením stránky ihneď po zaplatení a beriem na vedomie, že
+                      tým strácam právo odstúpiť od zmluvy do 14 dní (
+                      <Link href="/obchodne-podmienky" target="_blank" className="underline">
+                        obchodné podmienky
+                      </Link>
+                      ).
+                    </span>
+                  </label>
+                )}
               </li>
             ))}
           </ul>
@@ -148,6 +172,7 @@ export default async function MyWeddingsPage({
           <CreateWeddingForm baseHost={baseHost} />
         </section>
       </div>
+      <SiteFooter />
     </main>
   );
 }

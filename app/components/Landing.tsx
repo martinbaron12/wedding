@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import PageBackdrop from "./PageBackdrop";
+import SiteFooter from "./SiteFooter";
 
 const FEATURES = [
   { icon: "💌", title: "Pozvánky a RSVP", text: "Každá pozvánka má vlastný kód, hostia potvrdia účasť online." },
@@ -72,6 +73,8 @@ export default function Landing({ loggedIn, price }: { loggedIn: boolean; price?
           </div>
         ))}
       </section>
+
+      <SiteFooter />
     </main>
   );
 }

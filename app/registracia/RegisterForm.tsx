@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -15,6 +16,7 @@ export default function RegisterForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -29,7 +31,7 @@ export default function RegisterForm() {
 
     startTransition(async () => {
       try {
-        const result = await registerAction(name, email, password);
+        const result = await registerAction(name, email, password, acceptedTerms);
         if (result.ok) {
           router.push(result.redirectTo);
           router.refresh();
@@ -97,6 +99,27 @@ export default function RegisterForm() {
         )}
       </label>
 
+      <label className="flex items-start gap-2.5 text-xs text-slate-600 leading-relaxed">
+        <input
+          type="checkbox"
+          checked={acceptedTerms}
+          onChange={(e) => setAcceptedTerms(e.target.checked)}
+          required
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-brand-200 accent-brand-600"
+        />
+        <span>
+          Súhlasím s{" "}
+          <Link href="/obchodne-podmienky" target="_blank" className="text-brand-700 underline">
+            obchodnými podmienkami
+          </Link>{" "}
+          a beriem na vedomie{" "}
+          <Link href="/ochrana-osobnych-udajov" target="_blank" className="text-brand-700 underline">
+            zásady ochrany osobných údajov
+          </Link>
+          .
+        </span>
+      </label>
+
       {error && (
         <div
           role="alert"
@@ -108,7 +131,7 @@ export default function RegisterForm() {
 
       <button
         type="submit"
-        disabled={isPending || !email.trim() || !password || !passwordConfirm}
+        disabled={isPending || !email.trim() || !password || !passwordConfirm || !acceptedTerms}
         className="w-full px-4 py-2.5 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {isPending ? "Zakladám účet…" : "Vytvoriť účet"}

@@ -18,9 +18,12 @@ import { loginAction } from "@/app/actions/auth";
 export default function LoginForm({
   nextPath,
   account = false,
+  forgotHref,
 }: {
   nextPath?: string;
   account?: boolean;
+  /** Odkaz na obnovenie hesla (na doméne svadby vedie na hlavnú doménu). */
+  forgotHref?: string;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -73,8 +76,16 @@ export default function LoginForm({
       </label>
 
       <label className="block">
-        <span className="block text-xs uppercase tracking-wider text-slate-500 mb-1">
+        <span className="flex items-baseline justify-between gap-2 text-xs uppercase tracking-wider text-slate-500 mb-1">
           Heslo
+          {forgotHref && (
+            <a
+              href={forgotHref}
+              className="normal-case tracking-normal text-brand-700 hover:underline"
+            >
+              Zabudnuté heslo?
+            </a>
+          )}
         </span>
         <input
           type="password"

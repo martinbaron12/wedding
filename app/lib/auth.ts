@@ -1,12 +1,20 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { and, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { db } from "@/db";
-import { loginTokens, sessions, users, weddingMembers, type User, type Wedding } from "@/db/schema";
+import {
+  loginTokens,
+  passwordResets,
+  sessions,
+  users,
+  weddingMembers,
+  type User,
+  type Wedding,
+} from "@/db/schema";
 
 import { isPublished } from "./billing";
 
@@ -48,6 +56,13 @@ function hashToken(token: string): string {
 export async function startSession(weddingId: number | null, userId: number | null): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  // Upratovanie vypršaných prihlásení a odkazov (inak by v DB ostávali navždy).
+  const now = new Date();
+  await Promise.all([
+    db.delete(sessions).where(lt(sessions.expiresAt, now)),
+    db.delete(loginTokens).where(lt(loginTokens.expiresAt, now)),
+    db.delete(passwordResets).where(lt(passwordResets.expiresAt, now)),
+  ]);
   await db.insert(sessions).values({ id: hashToken(token), weddingId, userId, expiresAt });
 
   const store = await cookies();

@@ -2,10 +2,12 @@
 
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { isFieldVisible, type CustomAnswers, type FormField } from "@/app/lib/rsvp-form";
 import { getRsvpForm } from "@/app/lib/rsvp-form-server";
 import { requireGuestWedding } from "@/app/lib/auth";
+import { notifyRsvp } from "@/app/lib/rsvp-notify";
 import { db } from "@/db";
 import {
   guests,
@@ -126,7 +128,7 @@ export async function submitRsvp(code: string, responses: RsvpResponse[]): Promi
   const ids = responses.map((r) => r.guestId);
   if (new Set(ids).size !== ids.length) throw new Error("Neplatné odpovede.");
   const allowed = await db
-    .select({ id: guests.id })
+    .select({ id: guests.id, submitted: guests.submitted })
     .from(guests)
     .where(
       and(
@@ -199,6 +201,15 @@ export async function submitRsvp(code: string, responses: RsvpResponse[]): Promi
 
   revalidatePath("/guests");
   revalidatePath("/invitations");
+
+  // E-mail organizátorom (po odoslaní odpovede, nezdržuje hosťa).
+  const wedding = await requireGuestWedding();
+  const isEdit = allowed.some((g) => g.submitted);
+  after(() =>
+    notifyRsvp(wedding, inv.name, clean, isEdit).catch((err) =>
+      console.error("Upozornenie na RSVP zlyhalo", err),
+    ),
+  );
 }
 
 /** Odpovede na vlastné otázky — iba známe otázky a povolené možnosti. */

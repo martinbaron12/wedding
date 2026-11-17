@@ -388,6 +388,13 @@ export default function RsvpForm({
       >
         {submitting ? "Odosielam…" : form.submitLabel}
       </button>
+
+      <p className="text-center text-[11px] text-slate-400 leading-relaxed">
+        Odpovede uvidia iba organizátori svadby.{" "}
+        <Link href="/ochrana-osobnych-udajov" target="_blank" className="underline hover:text-brand-700">
+          Ochrana osobných údajov
+        </Link>
+      </p>
     </form>
   );
 }

@@ -1,8 +1,13 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { after } from "next/server";
 import Stripe from "stripe";
 
 import { db } from "@/db";
 import { weddings, type Wedding } from "@/db/schema";
+
+import { esc, sendEmail } from "./email";
+import { operator } from "./operator";
+import { weddingOrigin } from "./wedding";
 
 /**
  * Predaj svadobných stránok (Stripe Checkout).
@@ -17,6 +22,9 @@ import { weddings, type Wedding } from "@/db/schema";
  *   STRIPE_SECRET_KEY       sk_test_… / sk_live_…
  *   STRIPE_WEBHOOK_SECRET   whsec_… (webhook na /api/stripe/webhook)
  *   WEDDING_PRICE_CENTS     voliteľné, predvolene 1500 (= 15 €)
+ *
+ * Webhook (app/api/stripe/webhook/route.ts) okrem zaplatenia rieši aj
+ * vrátenie peňazí a spory — svadba sa vtedy znova stane nezverejnenou.
  */
 export function sellingEnabled(): boolean {
   return process.env.SELLING_ENABLED === "1" || process.env.SELLING_ENABLED === "true";
@@ -63,13 +71,47 @@ export async function createWeddingCheckout(input: {
   email: string;
   /** Origin hlavnej domény, kam sa používateľ vráti. */
   returnOrigin: string;
+  /**
+   * Kedy používateľ súhlasil so začatím poskytovania pred uplynutím lehoty
+   * na odstúpenie (a stratou práva odstúpiť) — uložené v Stripe ako dôkaz.
+   */
+  waiverAcceptedAt: Date;
 }): Promise<string> {
   const { wedding } = input;
+  const op = operator();
   const session = await stripe().checkout.sessions.create({
     mode: "payment",
     customer_email: input.email,
     client_reference_id: String(wedding.id),
-    metadata: { weddingId: String(wedding.id), userId: String(input.userId) },
+    metadata: {
+      weddingId: String(wedding.id),
+      userId: String(input.userId),
+      withdrawalWaiverAt: input.waiverAcceptedAt.toISOString(),
+    },
+    // Faktúra (PDF) — Stripe ju pošle zákazníkovi, ak je v Dashboard →
+    // Settings → Customer emails zapnuté „Successful payments“.
+    invoice_creation: {
+      enabled: true,
+      invoice_data: {
+        description: `Zverejnenie svadobnej stránky ${wedding.slug}`,
+        footer: [
+          `${op.name}, ${op.address}, IČO ${op.ico}`,
+          op.dic ? `DIČ ${op.dic}` : null,
+          op.icDph ? `IČ DPH ${op.icDph}` : "Nie som platiteľ DPH.",
+          op.register,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+          .slice(0, 5000),
+        metadata: { weddingId: String(wedding.id) },
+      },
+    },
+    custom_text: {
+      submit: {
+        message:
+          "Zaplatením súhlasíte so zverejnením stránky ihneď a beriete na vedomie, že tým strácate právo na odstúpenie od zmluvy do 14 dní.",
+      },
+    },
     payment_intent_data: {
       description: `Svadobná stránka ${wedding.slug}`,
       metadata: { weddingId: String(wedding.id) },
@@ -105,11 +147,70 @@ export async function fulfillCheckout(session: Stripe.Checkout.Session): Promise
   }
   const weddingId = Number(session.metadata?.weddingId);
   if (!Number.isInteger(weddingId) || weddingId <= 0) return null;
+  // Session ostáva „paid“ aj po vrátení peňazí / spore — starý odkaz
+  // z platby (?platba=cs_…) ani zopakovaný webhook nesmie svadbu znova zverejniť.
+  if (await paymentReversed(session.payment_intent)) return null;
+
+  const [newlyPaid] = await db
+    .update(weddings)
+    .set({ paidAt: new Date(), stripeSessionId: session.id })
+    .where(and(eq(weddings.id, weddingId), isNull(weddings.paidAt)))
+    .returning({ slug: weddings.slug, name: weddings.name });
+
+  // E-mail iba raz — pri prvom označení ako zaplatenej.
+  const to = session.customer_details?.email ?? session.customer_email;
+  if (newlyPaid && to) {
+    const url = await weddingOrigin(newlyPaid.slug);
+    after(() =>
+      sendEmail({
+        to,
+        subject: `Stránka ${newlyPaid.name} je zverejnená`,
+        paragraphs: [
+          "Ďakujeme za platbu!",
+          `Svadobná stránka <strong>${esc(newlyPaid.name)}</strong> je zverejnená a hostia ju už vidia.`,
+          "Faktúru ti pošle platobná brána Stripe v samostatnom e-maile.",
+        ],
+        button: { label: "Otvoriť stránku", url },
+      }),
+    );
+  }
+  return weddingId;
+}
+
+/** Boli peniaze za platbu vrátené (celé) alebo je na ňu spor? */
+async function paymentReversed(
+  paymentIntent: string | Stripe.PaymentIntent | null,
+): Promise<boolean> {
+  if (!paymentIntent) return false;
+  const id = typeof paymentIntent === "string" ? paymentIntent : paymentIntent.id;
+  const pi = await stripe().paymentIntents.retrieve(id, { expand: ["latest_charge"] });
+  const charge = pi.latest_charge;
+  return typeof charge === "object" && charge !== null && (charge.refunded || charge.disputed);
+}
+
+/**
+ * Vrátenie peňazí alebo spor (chargeback): svadba prestane byť zaplatená
+ * a hosťom sa znova ukáže „Stránka sa pripravuje“. Vyhraný spor ju vráti.
+ * Svadbu hľadáme podľa metadát PaymentIntentu (`payment_intent_data`).
+ */
+export async function setPaidByPaymentIntent(
+  paymentIntent: string | Stripe.PaymentIntent | null,
+  paid: boolean,
+): Promise<number | null> {
+  if (!paymentIntent) return null;
+  const pi =
+    typeof paymentIntent === "string"
+      ? await stripe().paymentIntents.retrieve(paymentIntent)
+      : paymentIntent;
+  const weddingId = Number(pi.metadata?.weddingId);
+  if (!Number.isInteger(weddingId) || weddingId <= 0) return null;
 
   await db
     .update(weddings)
-    .set({ paidAt: new Date(), stripeSessionId: session.id })
-    .where(and(eq(weddings.id, weddingId), isNull(weddings.paidAt)));
+    .set({ paidAt: paid ? new Date() : null })
+    .where(
+      and(eq(weddings.id, weddingId), paid ? isNull(weddings.paidAt) : isNotNull(weddings.paidAt)),
+    );
   return weddingId;
 }
 

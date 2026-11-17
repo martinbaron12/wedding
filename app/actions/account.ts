@@ -2,6 +2,7 @@
 
 import { and, count, eq, sql } from "drizzle-orm";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 
 import {
@@ -10,7 +11,8 @@ import {
   startSession,
   verifyCredentials,
 } from "@/app/lib/auth";
-import { createWeddingCheckout, sellingEnabled } from "@/app/lib/billing";
+import { createWeddingCheckout, formatPrice, sellingEnabled } from "@/app/lib/billing";
+import { esc, sendEmail } from "@/app/lib/email";
 import { seedDefaultCategories } from "@/app/lib/guest-categories-server";
 import { hashPassword, passwordProblem } from "@/app/lib/password";
 import { RATE_LIMIT_MESSAGE, isRateLimited, recordFailure } from "@/app/lib/rate-limit";
@@ -61,8 +63,12 @@ export async function registerAction(
   name: string,
   email: string,
   password: string,
+  acceptedTerms: boolean,
 ): Promise<Result> {
   await requirePlatformHost();
+  if (acceptedTerms !== true) {
+    return { ok: false, error: "Na založenie účtu treba súhlasiť s obchodnými podmienkami." };
+  }
   const normalized = String(email ?? "").trim().toLowerCase();
   const cleanName = String(name ?? "").trim().slice(0, 255);
   if (!EMAIL_RE.test(normalized) || normalized.length > 255) {
@@ -77,7 +83,12 @@ export async function registerAction(
 
   const [user] = await db
     .insert(users)
-    .values({ email: normalized, name: cleanName, passwordHash: await hashPassword(password) })
+    .values({
+      email: normalized,
+      name: cleanName,
+      passwordHash: await hashPassword(password),
+      termsAcceptedAt: new Date(),
+    })
     .onConflictDoNothing({ target: users.email })
     .returning({ id: users.id });
   if (!user) {
@@ -86,6 +97,21 @@ export async function registerAction(
   await recordFailure(limitKey);
 
   await startSession(null, user.id);
+  const origin = await platformOrigin();
+  after(() =>
+    sendEmail({
+      to: normalized,
+      subject: "Vitaj! Tvoj účet je pripravený",
+      paragraphs: [
+        `Ahoj${cleanName ? ` ${esc(cleanName)}` : ""},`,
+        "ďakujeme za registráciu. V účte si založíš svadbu, vyberieš adresu stránky a môžeš začať pridávať hostí, pozvánky a obsah stránky.",
+        sellingEnabled()
+          ? `Všetko si pripravíš zadarmo. Hosťom sa stránka zobrazí po jednorazovej platbe ${formatPrice()}.`
+          : "Ak by si niečo potreboval(a), stačí odpovedať na tento e-mail.",
+      ],
+      button: { label: "Otvoriť moje svadby", url: `${origin}/moje-svadby` },
+    }),
+  );
   return { ok: true, redirectTo: "/moje-svadby" };
 }
 
@@ -151,10 +177,15 @@ export async function openWeddingAction(weddingId: number): Promise<void> {
  * Platiť smie vlastník alebo organizátor svadby. Svadbu označí ako
  * zaplatenú až webhook / návrat z platby (app/lib/billing.ts).
  */
-export async function startCheckoutAction(weddingId: number): Promise<void> {
+export async function startCheckoutAction(weddingId: number, formData: FormData): Promise<void> {
   await requirePlatformHost();
   const user = await requireAccount();
   if (!sellingEnabled()) throw new Error("Platby nie sú zapnuté.");
+  // Spotrebiteľ musí pred platbou výslovne súhlasiť so začatím poskytovania
+  // pred uplynutím 14 dní (zákon č. 108/2024 Z. z.) — checkbox pri tlačidle.
+  if (formData.get("waiver") !== "on") {
+    throw new Error("Pred platbou treba potvrdiť súhlas so zverejnením stránky ihneď.");
+  }
 
   const [row] = await db
     .select({
@@ -176,6 +207,7 @@ export async function startCheckoutAction(weddingId: number): Promise<void> {
       userId: user.id,
       email: user.email,
       returnOrigin: await platformOrigin(),
+      waiverAcceptedAt: new Date(),
     }),
   );
 }

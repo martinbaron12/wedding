@@ -461,6 +461,12 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 255 }).notNull().unique(),
   name: varchar("name", { length: 255 }).notNull().default(""),
   passwordHash: text("password_hash").notNull(),
+  /**
+   * Kedy používateľ pri registrácii súhlasil s obchodnými podmienkami
+   * a vzal na vedomie zásady ochrany osobných údajov. NULL = účet spred
+   * zavedenia súhlasu (alebo založený skriptom `npm run user:add`).
+   */
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -482,6 +488,8 @@ export const weddingMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: memberRoleEnum("role").notNull(),
+    /** Posielať e-mail, keď hosť potvrdí účasť (prepínač v /nastavenia). */
+    notifyRsvp: boolean("notify_rsvp").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.weddingId, t.userId] })],
@@ -520,6 +528,23 @@ export const loginTokens = pgTable("login_tokens", {
     .references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+/**
+ * Odkazy na obnovenie zabudnutého hesla (/zabudnute-heslo → e-mail →
+ * /nove-heslo?t=…). Platia hodinu, v DB je iba SHA-256 tokenu, použitím
+ * (aj ostatné tokeny používateľa) sa zmažú.
+ */
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("password_resets_user_idx").on(t.userId)],
+);
 
 /**
  * Počítadlo neúspešných prihlásení (ochrana proti hádaniu hesla).
