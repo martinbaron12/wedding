@@ -19,13 +19,13 @@ type Props = {
 
 /**
  * Modálne okno na pridanie nového hosťa.
- * Povinné polia: Meno + Pozvánka. Kategória je voliteľná.
+ * Povinné polia: Meno + Pozvánka. Kategórie sú voliteľné (aj viac naraz).
  * Po úspešnom uložení: zavrie sa modal + router.refresh().
  */
 export default function AddGuestModal({ open, onClose, invitations }: Props) {
   const [name, setName] = useState("");
   const [invitationId, setInvitationId] = useState("");
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [categoryIds, setCategoryIds] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   // Client-only marker cez useSyncExternalStore — nahrádza pôvodný
@@ -44,7 +44,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
     if (open) {
       setName("");
       setInvitationId("");
-      setCategoryId(null);
+      setCategoryIds([]);
       setError(null);
     }
   }
@@ -92,7 +92,7 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
         await createGuest({
           name: trimmedName,
           invitationId: trimmedInvitationId,
-          categoryId,
+          categoryIds,
         });
         onClose();
         router.refresh();
@@ -192,9 +192,9 @@ export default function AddGuestModal({ open, onClose, invitations }: Props) {
 
           <div>
             <span className="block text-xs uppercase tracking-wider text-slate-500 mb-1">
-              Kategória
+              Kategórie
             </span>
-            <CategorySelect value={categoryId} onChange={setCategoryId} />
+            <CategorySelect value={categoryIds} onChange={setCategoryIds} />
           </div>
         </div>
 

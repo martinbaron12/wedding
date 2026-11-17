@@ -27,7 +27,8 @@ export default async function GuestsPage() {
   ]);
   const categoryCounts: Record<number, number> = {};
   for (const g of guests) {
-    if (g.categoryId !== null) categoryCounts[g.categoryId] = (categoryCounts[g.categoryId] ?? 0) + 1;
+    // Hosť vo viacerých kategóriách sa ráta v každej z nich.
+    for (const id of new Set(g.categoryIds)) categoryCounts[id] = (categoryCounts[id] ?? 0) + 1;
   }
   const childrenCount = guests.filter((g) => g.isChild).length;
 

@@ -3,7 +3,7 @@
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 
-import { categoryMeta } from "@/app/guests/categories";
+import { guestMeta } from "@/app/guests/categories";
 import { useCategories } from "@/app/guests/CategoriesContext";
 import type { Guest } from "@/db/schema";
 
@@ -45,7 +45,7 @@ export default function GuestChip({
 }) {
   const categories = useCategories();
   const isCouple = isCoupleId(guest.id);
-  const meta = isCouple ? COUPLE_META : categoryMeta(categories, guest.categoryId);
+  const meta = isCouple ? COUPLE_META : guestMeta(categories, guest.categoryIds);
 
   // `dragging` prop (z overlay) → nepoužívame useDraggable. Inak áno.
   // ESLint conditional-hook warning je tu OK, lebo `dragging` sa

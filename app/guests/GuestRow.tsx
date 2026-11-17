@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 
 import {
   deleteGuest,
-  updateGuestCategory,
+  updateGuestCategories,
   updateGuestIsChild,
   updateGuestName,
 } from "@/app/actions/guests";
@@ -16,7 +16,7 @@ import { formatInvitationLabelByCode } from "@/app/invitations/formatInvitation"
 import type { Guest, Invitation } from "@/db/schema";
 
 import { useCategories } from "./CategoriesContext";
-import { categoryMeta } from "./categories";
+import { guestMeta } from "./categories";
 import CategorySelect from "./CategorySelect";
 import ConfirmDialog from "./ConfirmDialog";
 import GuestDetailModal from "./GuestDetailModal";
@@ -76,7 +76,7 @@ export default function GuestRow({
   // Lokálny stav pre inline editovateľné polia. Inicializuje sa z `guest`.
   const [name, setName] = useState(guest.name);
   const categories = useCategories();
-  const [categoryId, setCategoryId] = useState<number | null>(guest.categoryId);
+  const [categoryIds, setCategoryIds] = useState<number[]>(guest.categoryIds);
   const [isChild, setIsChild] = useState(guest.isChild);
 
   // Sync z `guest` prop, keď sa zmení (napr. po router.refresh() z modalu
@@ -88,14 +88,14 @@ export default function GuestRow({
   if (prevGuest !== guest) {
     setPrevGuest(guest);
     setName(guest.name);
-    setCategoryId(guest.categoryId);
+    setCategoryIds(guest.categoryIds);
     setIsChild(guest.isChild);
   }
 
-  // Farby počítame z lokálneho `categoryId` (nie z prop `guest.categoryId`),
-  // aby sa vzhľad zmenil okamžite po prepnutí dropdownu — bez čakania
-  // na revalidáciu z DB.
-  const meta = categoryMeta(categories, categoryId);
+  // Farby počítame z lokálnych `categoryIds` (nie z prop `guest.categoryIds`),
+  // aby sa vzhľad zmenil okamžite po prepnutí výberu — bez čakania
+  // na revalidáciu z DB. Farba = prvá kategória hosťa.
+  const meta = guestMeta(categories, categoryIds);
 
   const [, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -133,16 +133,16 @@ export default function GuestRow({
     });
   }
 
-  function saveCategory(next: number | null) {
-    setCategoryId(next);
+  function saveCategories(next: number[]) {
+    setCategoryIds(next);
     setError(null);
     startTransition(async () => {
       try {
-        await updateGuestCategory(guest.id, next);
+        await updateGuestCategories(guest.id, next);
       } catch (e) {
         console.error(e);
         setError(e instanceof Error ? e.message : "Chyba pri ukladaní");
-        setCategoryId(guest.categoryId);
+        setCategoryIds(guest.categoryIds);
       }
     });
   }
@@ -315,13 +315,13 @@ export default function GuestRow({
           })()}
         </td>
 
-        {/* Kategória (dropdown) */}
+        {/* Kategórie (výber, aj viac naraz) */}
         <td className="px-2 py-2.5">
           <CategorySelect
             variant="chip"
-            value={categoryId}
-            onChange={saveCategory}
-            ariaLabel={`Kategória — ${guest.name}`}
+            value={categoryIds}
+            onChange={saveCategories}
+            ariaLabel={`Kategórie — ${guest.name}`}
             className="pointer-events-none md:pointer-events-auto"
           />
         </td>

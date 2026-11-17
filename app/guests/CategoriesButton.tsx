@@ -19,10 +19,6 @@ import { useIsClient } from "./useIsClient";
 
 const COLOR_KEYS = Object.keys(CATEGORY_COLORS) as CategoryColor[];
 
-function pluralGuests(n: number): string {
-  return n === 1 ? "hosť" : n >= 2 && n <= 4 ? "hostia" : "hostí";
-}
-
 /**
  * Tlačidlo „Kategórie" + modal na správu kategórií hostí svadby:
  * pridanie, premenovanie, farba, poradie, zmazanie.
@@ -207,7 +203,7 @@ function CategoriesModal({
           <>
             Kategória <strong>{toDelete?.label}</strong> sa zmaže.
             {deleteCount > 0
-              ? ` ${deleteCount} ${pluralGuests(deleteCount)} v nej ostane bez kategórie.`
+              ? ` Odoberie sa ${deleteCount} ${deleteCount === 1 ? "hosťovi" : "hosťom"} (ostatné kategórie im ostanú).`
               : " Nie je v nej žiadny hosť."}
           </>
         }

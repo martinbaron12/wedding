@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { isCategoryColor } from "@/app/guests/categories";
 import { requireAdmin } from "@/app/lib/auth";
 import { db } from "@/db";
-import { guestCategories, type GuestCategoryRow } from "@/db/schema";
+import { guestCategories, guests, type GuestCategoryRow } from "@/db/schema";
 
 /** Správa vlastných kategórií hostí (modal „Kategórie“ na /guests). */
 
@@ -69,12 +69,19 @@ export async function reorderCategories(orderedIds: number[]): Promise<void> {
   revalidate();
 }
 
-/** Zmaže kategóriu; jej hostia ostanú bez kategórie (FK ON DELETE SET NULL). */
+/** Zmaže kategóriu a odoberie ju všetkým hosťom (ostatné kategórie im ostanú). */
 export async function deleteCategory(id: number): Promise<void> {
   const weddingId = await requireAdmin();
-  await db
+  const [deleted] = await db
     .delete(guestCategories)
-    .where(and(eq(guestCategories.weddingId, weddingId), eq(guestCategories.id, id)));
+    .where(and(eq(guestCategories.weddingId, weddingId), eq(guestCategories.id, id)))
+    .returning({ id: guestCategories.id });
+  if (deleted) {
+    await db
+      .update(guests)
+      .set({ categoryIds: sql`array_remove(${guests.categoryIds}, ${deleted.id})` })
+      .where(and(eq(guests.weddingId, weddingId), sql`${deleted.id} = ANY(${guests.categoryIds})`));
+  }
   revalidate();
 }
 

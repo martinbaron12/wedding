@@ -115,7 +115,7 @@ export default function GuestDetailModal({
       message: guest.message,
       submitted: guest.submitted,
       submittedAt: guest.submittedAt ? guest.submittedAt.toISOString() : null,
-      categoryId: guest.categoryId,
+      categoryIds: guest.categoryIds,
       isChild,
     };
 

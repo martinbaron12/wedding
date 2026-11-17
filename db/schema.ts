@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgEnum,
   pgTable,
@@ -141,12 +142,19 @@ export const guests = pgTable("guests", {
    */
   category: guestCategoryEnum("category"),
   /**
-   * Kategória hosťa — vlastné kategórie svadby (`guest_categories`).
-   * NULL = bez kategórie. Zmazaním kategórie hostia ostanú bez nej.
+   * ZASTARANÉ — jedna kategória spred 0028 (nahradil `categoryIds`).
+   * Appka ju už nečíta ani nepíše; stĺpec ostáva, kým beží staršie
+   * nasadenie, zmaže ho ďalšia migrácia.
    */
   categoryId: integer("category_id").references((): AnyPgColumn => guestCategories.id, {
     onDelete: "set null",
   }),
+  /**
+   * Kategórie hosťa (môže byť vo viacerých) — ID z `guest_categories`
+   * tejto svadby. Prázdne = bez kategórie. Pole nemá FK, preto zmazanie
+   * kategórie jej ID z hostí odoberie samo (app/actions/guest-categories.ts).
+   */
+  categoryIds: integer("category_ids").array().notNull().default(sql`'{}'::integer[]`),
   /**
    * Poradie hosťa v admin tabuľke (drag & drop reordering).
    * Menšie číslo = vyššie v zozname.

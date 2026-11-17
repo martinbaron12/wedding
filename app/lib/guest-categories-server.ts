@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { DEFAULT_CATEGORIES } from "@/app/guests/categories";
 import { db } from "@/db";
@@ -21,15 +21,17 @@ export async function seedDefaultCategories(weddingId: number): Promise<void> {
 }
 
 /**
- * Overí, že kategória patrí tejto svadbe (ID prichádza z prehliadača).
- * `null` = bez kategórie.
+ * Overí, že kategórie patria tejto svadbe (ID prichádzajú z prehliadača),
+ * a vráti ich bez duplicít v poradí kategórií. Prázdne = bez kategórie.
  */
-export async function ownCategoryId(weddingId: number, categoryId: number | null): Promise<number | null> {
-  if (categoryId === null) return null;
-  const [row] = await db
+export async function ownCategoryIds(weddingId: number, categoryIds: number[]): Promise<number[]> {
+  const wanted = new Set((Array.isArray(categoryIds) ? categoryIds : []).filter(Number.isInteger));
+  if (wanted.size === 0) return [];
+  const rows = await db
     .select({ id: guestCategories.id })
     .from(guestCategories)
-    .where(and(eq(guestCategories.weddingId, weddingId), eq(guestCategories.id, categoryId)));
-  if (!row) throw new Error("Neznáma kategória.");
-  return row.id;
+    .where(and(eq(guestCategories.weddingId, weddingId), inArray(guestCategories.id, [...wanted])))
+    .orderBy(asc(guestCategories.orderIndex), asc(guestCategories.id));
+  if (rows.length !== wanted.size) throw new Error("Neznáma kategória.");
+  return rows.map((r) => r.id);
 }

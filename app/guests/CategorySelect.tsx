@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { UNCATEGORIZED_META, categoryMeta } from "./categories";
+import { UNCATEGORIZED_META, categoryMeta, guestCategoryIds } from "./categories";
 import { useCategories } from "./CategoriesContext";
 import { useAnchoredPopover } from "./useAnchoredPopover";
 
@@ -15,10 +15,12 @@ function normalize(s: string): string {
 }
 
 /**
- * Výber kategórie hosťa (farebné bodky, ✓ pri zvolenej) — v riadku
- * tabuľky hostí ako farebný chip (`variant="chip"`), vo formulároch ako
- * pole (`variant="input"`). Zoznam je v portáli, ovláda sa aj šípkami,
- * Enter a Esc (Esc nezavrie modal, v ktorom výber je).
+ * Výber kategórií hosťa (hosť môže byť vo viacerých) — farebné bodky,
+ * ✓ pri zvolených, kliknutie kategóriu zapne / vypne a zoznam ostane
+ * otvorený; „Bez kategórie“ všetky zruší. V riadku tabuľky ako farebný
+ * chip (`variant="chip"`), vo formulároch ako pole (`variant="input"`).
+ * Zoznam je v portáli, ovláda sa aj šípkami, Enter/medzerník a Esc
+ * (Esc nezavrie modal, v ktorom výber je).
  */
 export default function CategorySelect({
   value,
@@ -26,10 +28,10 @@ export default function CategorySelect({
   variant = "input",
   disabled = false,
   className = "",
-  ariaLabel = "Kategória",
+  ariaLabel = "Kategórie",
 }: {
-  value: number | null;
-  onChange: (next: number | null) => void;
+  value: number[];
+  onChange: (next: number[]) => void;
   variant?: "chip" | "input";
   disabled?: boolean;
   className?: string;
@@ -53,9 +55,10 @@ export default function CategorySelect({
     return options.filter((id) => id !== null && normalize(categoryMeta(categories, id).label).includes(q));
   }, [options, query, categories]);
 
-  // Neznáma (napr. práve zmazaná) kategória = bez kategórie.
-  const current = value !== null && categories.some((c) => c.id === value) ? value : null;
-  const meta = categoryMeta(categories, current);
+  // Neznáme (napr. práve zmazané) kategórie vynecháme; poradie = poradie kategórií.
+  const selected = guestCategoryIds(categories, value);
+  const meta = categoryMeta(categories, selected[0] ?? null);
+  const label = selected.length === 0 ? UNCATEGORIZED_META.label : selected.map((id) => categoryMeta(categories, id).label).join(", ");
 
   const closeSilently = useCallback(() => setOpen(false), []);
   const pos = useAnchoredPopover(open, triggerRef, popRef, closeSilently, 220);
@@ -63,7 +66,7 @@ export default function CategorySelect({
   function openList() {
     if (disabled) return;
     setQuery("");
-    setActive(Math.max(0, options.indexOf(current)));
+    setActive(Math.max(0, options.indexOf(selected[0] ?? null)));
     setOpen(true);
   }
 
@@ -72,10 +75,16 @@ export default function CategorySelect({
     triggerRef.current?.focus();
   }
 
-  function choose(id: number | null | undefined) {
+  /** Kategóriu zapne / vypne (zoznam ostane otvorený); `null` = zrušiť všetky a zavrieť. */
+  function toggle(id: number | null | undefined) {
     if (id === undefined) return;
-    if (id !== current) onChange(id);
-    close();
+    if (id === null) {
+      if (selected.length > 0) onChange([]);
+      close();
+      return;
+    }
+    const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+    onChange(guestCategoryIds(categories, next));
   }
 
   // Bez vyhľadávania drží klávesnicu zoznam (inak pole hľadania).
@@ -99,7 +108,7 @@ export default function CategorySelect({
       setActive((a) => Math.max(0, a - 1));
     } else if (e.key === "Enter" || (e.key === " " && !searchable)) {
       e.preventDefault();
-      choose(filtered[active]);
+      toggle(filtered[active]);
     } else if (e.key === "Escape") {
       e.stopPropagation();
       close();
@@ -147,9 +156,20 @@ export default function CategorySelect({
         }}
         className={`${triggerCls} disabled:opacity-60 ${className}`}
       >
-        <span className={`w-2 h-2 shrink-0 rounded-full ${current === null ? "bg-slate-300" : meta.dot}`} />
-        <span className={`flex-1 min-w-0 truncate ${variant === "input" && current === null ? "text-slate-400" : ""}`}>
-          {meta.label}
+        {selected.length === 0 ? (
+          <span className="w-2 h-2 shrink-0 rounded-full bg-slate-300" />
+        ) : (
+          <span className="flex shrink-0 -space-x-0.5">
+            {selected.slice(0, 4).map((id) => (
+              <span key={id} className={`w-2 h-2 rounded-full ring-1 ring-white ${categoryMeta(categories, id).dot}`} />
+            ))}
+          </span>
+        )}
+        <span
+          className={`flex-1 min-w-0 truncate ${variant === "input" && selected.length === 0 ? "text-slate-400" : ""}`}
+          title={selected.length > 1 ? label : undefined}
+        >
+          {label}
         </span>
         {chevron}
       </button>
@@ -185,13 +205,14 @@ export default function CategorySelect({
               role="listbox"
               tabIndex={-1}
               aria-label={ariaLabel}
+              aria-multiselectable="true"
               aria-activedescendant={!searchable && filtered[active] !== undefined ? `${listId}-${active}` : undefined}
               className="flex-1 overflow-y-auto p-1.5 focus:outline-none"
             >
               {filtered.length === 0 && <li className="px-3 py-6 text-center text-slate-400">Nič sa nenašlo</li>}
               {filtered.map((id, i) => {
                 const m = id === null ? UNCATEGORIZED_META : categoryMeta(categories, id);
-                const isSelected = id === current;
+                const isSelected = id === null ? selected.length === 0 : selected.includes(id);
                 return (
                   <li
                     key={id ?? "none"}
@@ -201,7 +222,7 @@ export default function CategorySelect({
                     aria-selected={isSelected}
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => choose(id)}
+                    onClick={() => toggle(id)}
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-xl cursor-pointer ${i === active ? "bg-brand-50" : ""} ${
                       id === null ? "text-slate-500" : "text-slate-800"
                     }`}

@@ -71,3 +71,17 @@ export function categoryMeta(
   const color = isCategoryColor(cat.color) ? CATEGORY_COLORS[cat.color] : CATEGORY_COLORS.slate;
   return { ...color, label: cat.label };
 }
+
+/**
+ * Kategórie hosťa, ktoré ešte existujú, v poradí kategórií svadby
+ * (zmazané / neznáme ID vynechá).
+ */
+export function guestCategoryIds(categories: GuestCategoryRow[], categoryIds: number[]): number[] {
+  const set = new Set(categoryIds);
+  return categories.filter((c) => set.has(c.id)).map((c) => c.id);
+}
+
+/** Farby hosťa (koliesko, zasadací poriadok) — podľa jeho prvej kategórie. */
+export function guestMeta(categories: GuestCategoryRow[], categoryIds: number[]): CategoryMeta {
+  return categoryMeta(categories, guestCategoryIds(categories, categoryIds)[0] ?? null);
+}

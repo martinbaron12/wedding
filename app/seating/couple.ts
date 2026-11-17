@@ -43,6 +43,7 @@ export function coupleToGuest(m: SeatingCoupleMember): Guest {
     editedAt: null,
     category: null,
     categoryId: null,
+    categoryIds: [],
     orderIndex: 0,
     isChild: false,
     seatingTableId: m.seatingTableId,

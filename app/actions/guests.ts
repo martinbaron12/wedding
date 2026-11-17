@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/app/lib/auth";
-import { ownCategoryId } from "@/app/lib/guest-categories-server";
+import { ownCategoryIds } from "@/app/lib/guest-categories-server";
 import { db } from "@/db";
 import {
   guests,
@@ -41,7 +41,7 @@ export type UpdateGuestInput = {
   message: string;
   submitted: boolean;
   submittedAt: string | null; // ISO 8601 alebo null
-  categoryId: number | null;
+  categoryIds: number[];
   isChild: boolean; // admin flag – hosť je dieťa
 };
 
@@ -68,7 +68,7 @@ export async function updateGuest(id: number, input: UpdateGuestInput) {
       message: input.message,
       submitted: input.submitted,
       submittedAt: input.submittedAt ? new Date(input.submittedAt) : null,
-      categoryId: await ownCategoryId(weddingId, input.categoryId),
+      categoryIds: await ownCategoryIds(weddingId, input.categoryIds),
       isChild: input.isChild,
       editedAt: new Date(),
     })
@@ -111,16 +111,13 @@ export async function reorderGuests(orderedIds: number[]) {
 }
 
 /**
- * Rýchly single-field update kategórie — používaný z dropdownu v riadku.
+ * Rýchly update kategórií hosťa — používaný z výberu v riadku tabuľky.
  */
-export async function updateGuestCategory(
-  id: number,
-  categoryId: number | null,
-) {
+export async function updateGuestCategories(id: number, categoryIds: number[]) {
   const weddingId = await requireAdmin();
   await db
     .update(guests)
-    .set({ categoryId: await ownCategoryId(weddingId, categoryId), editedAt: new Date() })
+    .set({ categoryIds: await ownCategoryIds(weddingId, categoryIds), editedAt: new Date() })
     .where(and(eq(guests.weddingId, weddingId), eq(guests.id, id)));
 
   revalidatePath("/guests");
@@ -203,7 +200,7 @@ export async function resetGuestRsvp(id: number) {
 export type CreateGuestInput = {
   name: string;
   invitationId: string;
-  categoryId: number | null;
+  categoryIds: number[];
 };
 
 /**
@@ -225,7 +222,7 @@ export async function createGuest(input: CreateGuestInput) {
       weddingId,
       name: input.name,
       invitationId: input.invitationId,
-      categoryId: await ownCategoryId(weddingId, input.categoryId),
+      categoryIds: await ownCategoryIds(weddingId, input.categoryIds),
       orderIndex: Number(maxOrder) + 1,
     })
     .returning();

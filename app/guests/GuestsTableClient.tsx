@@ -66,11 +66,11 @@ export default function GuestsTableClient({
     const nameQuery = normalizeForSearch(filter.nameQuery.trim());
 
     return initialGuests.filter((g) => {
-      // Kategórie (whitelist)
+      // Kategórie (whitelist) — hosť vyhovie, ak má aspoň jednu zo zvolených.
       if (catFilterActive) {
-        if (g.categoryId === null) {
+        if (g.categoryIds.length === 0) {
           if (!filter.uncategorized) return false;
-        } else if (!filter.categories.has(g.categoryId)) {
+        } else if (!g.categoryIds.some((id) => filter.categories.has(id))) {
           return false;
         }
       }

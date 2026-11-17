@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { UNCATEGORIZED_META, categoryMeta } from "@/app/guests/categories";
+import { UNCATEGORIZED_META, guestMeta } from "@/app/guests/categories";
 import { useCategories } from "@/app/guests/CategoriesContext";
 import ResetRsvpButton from "@/app/guests/ResetRsvpButton";
 import type { Guest } from "@/db/schema";
@@ -19,7 +19,7 @@ export default function GuestMiniRow({
   guest: Guest;
   highlight?: string;
 }) {
-  const meta = categoryMeta(useCategories(), guest.categoryId);
+  const meta = guestMeta(useCategories(), guest.categoryIds);
   const catMeta = meta === UNCATEGORIZED_META ? null : meta;
 
   return (
