@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 
+import ConfirmDialog from "@/app/guests/ConfirmDialog";
+
 import {
   changePassword,
   deleteWedding,
@@ -76,6 +78,7 @@ export default function SettingsForms({
   const [visibilityStatus, setVisibilityStatus] = useState<Status>(null);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleteStatus, setDeleteStatus] = useState<Status>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [isPending, startTransition] = useTransition();
 
@@ -112,11 +115,16 @@ export default function SettingsForms({
   function submitDelete(e: React.FormEvent) {
     e.preventDefault();
     setDeleteStatus(null);
-    if (!window.confirm("Naozaj natrvalo zmazať svadbu so všetkými hosťami, pozvánkami a fotkami?")) return;
+    setDeleteDialogOpen(true);
+  }
+
+  function confirmDelete() {
     startTransition(async () => {
       try {
+        // Pri úspechu server action presmeruje preč z administrácie.
         await deleteWedding(deleteConfirm);
       } catch (err) {
+        setDeleteDialogOpen(false);
         setDeleteStatus({ kind: "error", text: errorText(err) });
       }
     });
@@ -297,6 +305,23 @@ export default function SettingsForms({
               Natrvalo zmazať svadbu
             </button>
           </form>
+          <ConfirmDialog
+            open={deleteDialogOpen}
+            title="Natrvalo zmazať svadbu?"
+            message={
+              <>
+                Zmaže sa stránka <strong className="text-slate-800">{slug}</strong> so všetkými
+                hosťami, pozvánkami, potvrdeniami, zasadacím poriadkom, playlistom a fotkami.
+                Toto sa nedá vrátiť.
+              </>
+            }
+            confirmLabel="Áno, zmazať"
+            variant="danger"
+            isBusy={isPending}
+            busyLabel="Mažem…"
+            onConfirm={confirmDelete}
+            onCancel={() => setDeleteDialogOpen(false)}
+          />
         </section>
       )}
     </div>

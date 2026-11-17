@@ -15,6 +15,8 @@ type Props = {
   cancelLabel?: string;
   variant?: Variant;
   isBusy?: boolean;
+  /** Text tlačidla počas akcie (predvolene „Ukladám…“). */
+  busyLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -31,6 +33,7 @@ export default function ConfirmDialog({
   cancelLabel = "Zrušiť",
   variant = "primary",
   isBusy = false,
+  busyLabel = "Ukladám…",
   onConfirm,
   onCancel,
 }: Props) {
@@ -106,7 +109,7 @@ export default function ConfirmDialog({
             disabled={isBusy}
             className={`px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed ${confirmCls}`}
           >
-            {isBusy ? "Ukladám…" : confirmLabel}
+            {isBusy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>
