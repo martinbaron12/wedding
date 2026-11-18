@@ -1,5 +1,4 @@
 import { desc, eq } from "drizzle-orm";
-import Link from "next/link";
 
 import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
@@ -12,6 +11,7 @@ import { db } from "@/db";
 import { weddingMembers, weddings } from "@/db/schema";
 
 import CreateWeddingForm from "./CreateWeddingForm";
+import WaiverCheckbox from "./WaiverCheckbox";
 
 export const metadata = {
   title: "Moje svadby",
@@ -134,25 +134,7 @@ export default async function MyWeddingsPage({
                     </button>
                   </form>
                 </div>
-                {!w.paid && w.role !== "dj" && (
-                  <label className="basis-full flex items-start gap-2.5 text-xs text-slate-500 leading-relaxed">
-                    <input
-                      type="checkbox"
-                      name="waiver"
-                      form={`zaplatit-${w.id}`}
-                      required
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-brand-200 accent-amber-500"
-                    />
-                    <span>
-                      Súhlasím so zverejnením stránky ihneď po zaplatení a beriem na vedomie, že
-                      tým strácam právo odstúpiť od zmluvy do 14 dní (
-                      <Link href="/obchodne-podmienky" target="_blank" className="underline">
-                        obchodné podmienky
-                      </Link>
-                      ).
-                    </span>
-                  </label>
-                )}
+                {!w.paid && w.role !== "dj" && <WaiverCheckbox formId={`zaplatit-${w.id}`} />}
               </li>
             ))}
           </ul>
