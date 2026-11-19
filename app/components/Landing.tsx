@@ -1,22 +1,31 @@
 import Link from "next/link";
 
+import { operator } from "../lib/operator";
 import PageBackdrop from "./PageBackdrop";
 import SiteFooter from "./SiteFooter";
 
-const FEATURES = [
+const features = (baseHost: string) => [
   { icon: "💌", title: "Pozvánky a RSVP", text: "Každá pozvánka má vlastný kód, hostia potvrdia účasť online." },
   { icon: "📋", title: "Zoznam hostí", text: "Kategórie, stravovanie, poznámky — všetko na jednom mieste." },
   { icon: "🪑", title: "Zasadací poriadok", text: "Stoly a miesta ťahaním myšou, aj s mapou sály." },
   { icon: "🎵", title: "Playlist", text: "Hostia navrhujú a hlasujú za pesničky, DJ má vlastný prístup." },
   { icon: "🎨", title: "Vlastný dizajn", text: "Farby, písmo a obsah stránky si upravíte v editore." },
-  { icon: "🔗", title: "Vlastná adresa", text: "Stránka na adrese vasa-svadba.<doména>, pripravená na zdieľanie." },
+  { icon: "🔗", title: "Vlastná adresa", text: `Stránka na adrese vasa-svadba.${baseHost}, pripravená na zdieľanie.` },
 ];
 
 /**
  * Úvodná stránka hlavnej domény (bez svadby) — predstavenie produktu
  * a vstup do registrácie / účtu.
  */
-export default function Landing({ loggedIn, price }: { loggedIn: boolean; price?: string }) {
+export default function Landing({
+  loggedIn,
+  price,
+  baseHost,
+}: {
+  loggedIn: boolean;
+  price?: string;
+  baseHost: string;
+}) {
   const primary = loggedIn
     ? { href: "/moje-svadby", label: "Moje svadby" }
     : { href: "/registracia", label: "Vytvoriť svadobnú stránku" };
@@ -26,7 +35,7 @@ export default function Landing({ loggedIn, price }: { loggedIn: boolean; price?
       <PageBackdrop />
 
       <nav className="max-w-5xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
-        <span className="font-serif text-xl tracking-wide text-brand-900">Svadobná stránka</span>
+        <span className="font-serif text-xl tracking-wide text-brand-900">{operator().product}</span>
         {!loggedIn && (
           <Link
             href="/login"
@@ -60,7 +69,7 @@ export default function Landing({ loggedIn, price }: { loggedIn: boolean; price?
       </section>
 
       <section className="max-w-5xl mx-auto px-6 pb-24 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURES.map((f) => (
+        {features(baseHost).map((f) => (
           <div
             key={f.title}
             className="bg-white/80 backdrop-blur rounded-2xl border border-brand-100 shadow-sm p-5"

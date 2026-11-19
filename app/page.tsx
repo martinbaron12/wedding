@@ -7,7 +7,7 @@ import { canViewWedding, getCurrentRole, getCurrentUser } from "./lib/auth";
 import { formatPrice, sellingEnabled } from "./lib/billing";
 import { blockAnchor } from "./lib/page-blocks";
 import { getPage } from "./lib/page-server";
-import { isPlatformHost, requireWedding } from "./lib/wedding";
+import { isPlatformHost, requireWedding, weddingBaseHost } from "./lib/wedding";
 
 export default async function Home() {
   // Hlavná doména (bez svadby) → predstavenie produktu.
@@ -16,6 +16,7 @@ export default async function Home() {
       <Landing
         loggedIn={Boolean(await getCurrentUser())}
         price={sellingEnabled() ? formatPrice() : undefined}
+        baseHost={await weddingBaseHost()}
       />
     );
   }

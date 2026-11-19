@@ -10,7 +10,9 @@ import {
 
 import { DEFAULT_THEME, customFontId, themeCss } from "./lib/theme";
 import { getCustomFonts, getTheme } from "./lib/theme-server";
-import { getWedding } from "./lib/wedding";
+import { isPublished } from "./lib/billing";
+import { operator } from "./lib/operator";
+import { currentOrigin, getWedding } from "./lib/wedding";
 import "./globals.css";
 
 /**
@@ -61,9 +63,28 @@ const fontVariables = [playfair, cormorant, lora, ebGaramond, montserrat, nunito
 
 export async function generateMetadata(): Promise<Metadata> {
   const wedding = await getWedding();
+  const product = operator().product;
+  const metadataBase = new URL(await currentOrigin());
+
+  if (wedding) {
+    const title = isPublished(wedding) ? `${wedding.name} — Naša svadba` : product;
+    return {
+      metadataBase,
+      title,
+      description: "Všetky informácie o svadbe a potvrdenie účasti na jednom mieste.",
+      // Svadby sú súkromné — nech ich vyhľadávače neindexujú (viď robots.ts).
+      robots: { index: false, follow: false },
+      openGraph: { title, type: "website", locale: "sk_SK" },
+    };
+  }
+
+  const description =
+    "Svadobná stránka pre hostí, online potvrdzovanie účasti, zoznam hostí, zasadací poriadok aj playlist. Založíte ju za pár minút.";
   return {
-    title: wedding ? `${wedding.name} — Naša svadba` : "Svadobná stránka",
-    description: "Svadobná stránka — všetky informácie na jednom mieste.",
+    metadataBase,
+    title: { default: `${product} — vaša svadba na jednom mieste`, template: `%s | ${product}` },
+    description,
+    openGraph: { title: product, description, siteName: product, type: "website", locale: "sk_SK" },
   };
 }
 
