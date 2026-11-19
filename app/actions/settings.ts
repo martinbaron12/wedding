@@ -92,8 +92,11 @@ export async function deleteWedding(confirmSlug: string): Promise<void> {
   if (String(confirmSlug ?? "").trim().toLowerCase() !== wedding.slug) {
     throw new Error(`Pre potvrdenie napíš presne adresu svadby: ${wedding.slug}`);
   }
-  if (wedding.slug === rootWeddingSlug()) {
-    throw new Error("Táto svadba je na hlavnej doméne (ROOT_WEDDING_SLUG) — nedá sa zmazať.");
+  const defaultSlug = process.env.DEFAULT_WEDDING_SLUG?.trim().toLowerCase();
+  if (wedding.slug === rootWeddingSlug() || wedding.slug === defaultSlug) {
+    throw new Error(
+      "Táto svadba beží na vlastnej doméne (ROOT_WEDDING_SLUG / DEFAULT_WEDDING_SLUG) — nedá sa zmazať.",
+    );
   }
 
   // Súbory zistíme ešte pred zmazaním záznamov.
