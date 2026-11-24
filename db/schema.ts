@@ -614,3 +614,61 @@ export const photos = pgTable(
 );
 
 export type Photo = typeof photos.$inferSelect;
+
+/**
+ * Bezplatné svadobné odpočty / save the date na hlavnej doméne
+ * (`/odpocet/<slug>`) — bez účtu. Kto pozná tajný kľúč (v DB iba jeho
+ * SHA-256), môže odpočet upravovať. Obsah a dizajn sú v `data`
+ * (typ `CountdownData`, app/odpocet/lib/designs.ts), validuje ich server.
+ */
+export const countdowns = pgTable(
+  "countdowns",
+  {
+    id: serial("id").primaryKey(),
+    slug: varchar("slug", { length: 63 }).notNull().unique(),
+    editTokenHash: varchar("edit_token_hash", { length: 64 }).notNull(),
+    /** Okamih svadby (UTC) — z dátumu, času a časového pásma v `data`. */
+    eventAt: timestamp("event_at", { withTimezone: true }).notNull(),
+    data: jsonb("data").notNull(),
+    /** Fotka vo Vercel Blob (na zmazanie pri výmene). */
+    imageUrl: text("image_url"),
+    views: integer("views").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("countdowns_event_at_idx").on(t.eventAt)],
+);
+
+export type Countdown = typeof countdowns.$inferSelect;
+
+/**
+ * Nastavenia šablón odpočtov z platformového adminu (/admin/sablony):
+ * viditeľnosť, poradie a odznak. Šablóny samotné sú v kóde
+ * (`TEMPLATES`, app/odpocet/lib/designs.ts) — šablóna bez riadku tu
+ * je viditeľná, na konci zoznamu a s odznakom z kódu.
+ */
+export const countdownTemplateSettings = pgTable("countdown_template_settings", {
+  templateId: varchar("template_id", { length: 64 }).primaryKey(),
+  position: integer("position").notNull(),
+  hidden: boolean("hidden").notNull().default(false),
+  /** Odznak v galérii; "" = žiadny. */
+  badge: varchar("badge", { length: 16 }).notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Vlastné šablóny odpočtov vytvorené v /admin/sablony (napr. z obrázka
+ * cez AI). `style` je typ `Style` (app/odpocet/lib/designs.ts), pri čítaní
+ * sa vždy prečistí cez `sanitizeStyle`. Viditeľnosť, poradie a odznak sú
+ * ako pri ostatných šablónach v `countdown_template_settings`.
+ */
+export const countdownCustomTemplates = pgTable("countdown_custom_templates", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  name: varchar("name", { length: 80 }).notNull(),
+  kind: varchar("kind", { length: 16 }).notNull().default("countdown"),
+  style: jsonb("style").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type CountdownCustomTemplate = typeof countdownCustomTemplates.$inferSelect;

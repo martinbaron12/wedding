@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { and, eq, gt, isNull, lt, ne } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
 import { db } from "@/db";
@@ -270,4 +270,33 @@ export async function consumeLoginToken(weddingId: number, token: string): Promi
     )
     .returning({ userId: loginTokens.userId });
   return row?.userId ?? null;
+}
+
+/**
+ * Admin celej platformy (napr. /admin/sablony) — prihlásený účet na hlavnej
+ * doméne, ktorého e-mail je v `PLATFORM_ADMIN_EMAILS` (čiarkou oddelené).
+ */
+export function isPlatformAdmin(user: Pick<User, "email"> | null): boolean {
+  if (!user) return false;
+  const allowed = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(user.email.toLowerCase());
+}
+
+/** Pre stránky platformového adminu: neprihlásený → login, cudzí → 404. */
+export async function requirePlatformAdminPage(nextPath: string): Promise<User> {
+  if (!(await isPlatformHost())) notFound();
+  const user = await requireAccountPage(nextPath);
+  if (!isPlatformAdmin(user)) notFound();
+  return user;
+}
+
+/** Pre server actions platformového adminu. */
+export async function requirePlatformAdmin(): Promise<User> {
+  if (!(await isPlatformHost())) throw new Error("Nepovolené.");
+  const user = await getCurrentUser();
+  if (!isPlatformAdmin(user)) throw new Error("Nepovolené.");
+  return user!;
 }

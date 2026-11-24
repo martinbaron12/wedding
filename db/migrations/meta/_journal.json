@@ -211,6 +211,27 @@
       "when": 1794931215633,
       "tag": "0029_previous_outlaw_kid",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795264700251,
+      "tag": "0030_wonderful_true_believers",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795513032936,
+      "tag": "0031_rich_the_fallen",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795513892404,
+      "tag": "0032_fat_marrow",
+      "breakpoints": true
     }
   ]
 }

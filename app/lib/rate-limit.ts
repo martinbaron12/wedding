@@ -14,17 +14,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const RATE_LIMIT_MESSAGE = "Príliš veľa pokusov. Skús to znova o 15 minút.";
 
-export async function isRateLimited(key: string): Promise<boolean> {
+export async function isRateLimited(key: string, max = MAX_FAILURES): Promise<boolean> {
   const [row] = await db.select().from(loginAttempts).where(eq(loginAttempts.key, key));
-  return Boolean(row && row.resetAt > new Date() && row.count >= MAX_FAILURES);
+  return Boolean(row && row.resetAt > new Date() && row.count >= max);
 }
 
 /** Zaznamená neúspešný pokus (po vypršaní okna začne počítať odznova). */
-export async function recordFailure(key: string): Promise<void> {
+export async function recordFailure(key: string, windowMs = WINDOW_MS): Promise<void> {
   // Upratovanie: staré záznamy (obsahujú aj IP) nedržíme dlhšie, než treba
   // (sľubuje to /ochrana-osobnych-udajov).
   await db.delete(loginAttempts).where(lt(loginAttempts.resetAt, new Date(Date.now() - DAY_MS)));
-  const resetAt = new Date(Date.now() + WINDOW_MS);
+  const resetAt = new Date(Date.now() + windowMs);
   await db
     .insert(loginAttempts)
     .values({ key, count: 1, resetAt })

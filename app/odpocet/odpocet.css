@@ -1,0 +1,37 @@
+/* Animácie ozdôb odpočtu (app/odpocet/components/Ornaments.tsx). */
+
+@keyframes cd-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+@keyframes cd-float {
+  0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.9; }
+  100% { transform: translateY(-130cqi) rotate(25deg); opacity: 0; }
+}
+
+@keyframes cd-fall {
+  0% { transform: translateY(-20cqi) rotate(0deg); }
+  100% { transform: translateY(150cqi) rotate(540deg); }
+}
+
+@keyframes cd-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+
+.cd-twinkle { animation: cd-twinkle 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.cd-float { animation: cd-float 9s linear infinite; }
+.cd-fall { animation: cd-fall 11s linear infinite; }
+.cd-sway { animation: cd-sway 7s ease-in-out infinite; transform-origin: 0 0; }
+
+.cd-poster ::selection { background: color-mix(in srgb, var(--cd-accent) 35%, transparent); }
+
+/* Tenký posuvník pre vodorovné zoznamy v editore. */
+.cd-scroll { scrollbar-width: thin; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cd-twinkle, .cd-float, .cd-fall, .cd-sway { animation: none !important; }
+  .cd-float, .cd-fall { opacity: 0.6; }
+}

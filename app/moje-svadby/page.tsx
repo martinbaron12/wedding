@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 
 import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import SiteFooter from "@/app/components/SiteFooter";
 import { openWeddingAction, startCheckoutAction } from "@/app/actions/account";
-import { requireAccountPage } from "@/app/lib/auth";
+import { isPlatformAdmin, requireAccountPage } from "@/app/lib/auth";
 import { formatPrice, fulfillCheckoutById, isPaid, sellingEnabled } from "@/app/lib/billing";
 import { requirePlatformHost, weddingBaseHost, weddingOrigin } from "@/app/lib/wedding";
 import { db } from "@/db";
@@ -64,7 +65,17 @@ export default async function MyWeddingsPage({
             <h1 className="font-serif text-4xl md:text-5xl text-brand-900">Moje svadby</h1>
             <p className="text-sm text-slate-500 mt-1">{user.email}</p>
           </div>
-          <LogoutButton />
+          <div className="flex items-center gap-2">
+            {isPlatformAdmin(user) && (
+              <Link
+                href="/admin/sablony"
+                className="inline-flex items-center min-h-10 px-4 rounded-full border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50"
+              >
+                Admin šablón
+              </Link>
+            )}
+            <LogoutButton />
+          </div>
         </header>
 
         {paidWedding && (
