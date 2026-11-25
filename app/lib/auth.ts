@@ -273,7 +273,7 @@ export async function consumeLoginToken(weddingId: number, token: string): Promi
 }
 
 /**
- * Admin celej platformy (napr. /admin/sablony) — prihlásený účet na hlavnej
+ * Admin celej platformy (napr. /odpocet/admin) — prihlásený účet na hlavnej
  * doméne, ktorého e-mail je v `PLATFORM_ADMIN_EMAILS` (čiarkou oddelené).
  */
 export function isPlatformAdmin(user: Pick<User, "email"> | null): boolean {

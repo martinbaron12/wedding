@@ -60,7 +60,7 @@ type Props = {
   initialKind?: CountdownData["kind"];
   /** Ktorý typ je na stránke prvý (/odpocet vs /save-the-date). */
   primary?: CountdownData["kind"];
-  /** Viditeľné šablóny v poradí a s odznakmi z /admin/sablony. */
+  /** Viditeľné šablóny v poradí a s odznakmi z /odpocet/admin. */
   catalog?: CatalogEntry[];
 };
 

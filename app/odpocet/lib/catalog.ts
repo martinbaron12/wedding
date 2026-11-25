@@ -2,7 +2,7 @@ import { TEMPLATES, type Template } from "./designs";
 
 /**
  * Katalóg šablón = šablóny z kódu + vlastné šablóny z adminu + nastavenia
- * z /admin/sablony (viditeľnosť, poradie, odznak). Bezpečné aj pre klienta.
+ * z /odpocet/admin (viditeľnosť, poradie, odznak). Bezpečné aj pre klienta.
  */
 
 export const BADGES = ["", "new", "hot", "photo"] as const;

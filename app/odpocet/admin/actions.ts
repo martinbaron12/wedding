@@ -15,7 +15,8 @@ import { countdownCustomTemplates, countdownTemplateSettings } from "@/db/schema
 import { proposeTemplateFromImage, type Proposal } from "./ai";
 
 function revalidateTemplates() {
-  revalidatePath("/admin/sablony");
+  revalidatePath("/odpocet/admin");
+  revalidatePath("/save-the-date/admin");
   revalidatePath("/odpocet");
   revalidatePath("/save-the-date");
 }
@@ -78,7 +79,7 @@ export async function proposeTemplateAction(
     const proposal = await proposeTemplateFromImage(imageBase64, type, String(hint ?? "").slice(0, 500));
     return { ok: true, proposal };
   } catch (err) {
-    console.error("[admin/sablony] AI návrh zlyhal", err);
+    console.error("[odpocet/admin] AI návrh zlyhal", err);
     return { ok: false, error: err instanceof Error ? err.message : "AI návrh zlyhal." };
   }
 }

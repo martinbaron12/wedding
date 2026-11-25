@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import ConfirmDialog from "@/app/guests/ConfirmDialog";
 import Poster from "@/app/odpocet/components/Poster";
 import { BADGE_ICON, BADGES, type Badge, type CatalogEntry } from "@/app/odpocet/lib/catalog";
-import { templateById, type Template } from "@/app/odpocet/lib/designs";
+import { templateById, type Kind, type Template } from "@/app/odpocet/lib/designs";
 
 import { deleteCustomTemplateAction, resetTemplateSettingsAction, saveTemplateSettingsAction } from "./actions";
 import TemplateStudio, { sampleData } from "./TemplateStudio";
@@ -35,10 +35,11 @@ function matches(e: CatalogEntry, f: Filter): boolean {
   return true;
 }
 
-export default function TemplateAdmin({ initial }: { initial: CatalogEntry[] }) {
+export default function TemplateAdmin({ initial, primary }: { initial: CatalogEntry[]; primary: Kind }) {
+  const std = primary === "save-the-date";
   const [saved, setSaved] = useState(initial);
   const [list, setList] = useState(initial);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(std ? "std" : "countdown");
   const [dragId, setDragId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -147,9 +148,16 @@ export default function TemplateAdmin({ initial }: { initial: CatalogEntry[] }) 
             <Link href="/moje-svadby" className="text-xs text-slate-500 hover:text-slate-800">
               ← Môj účet
             </Link>
-            <h1 className="font-serif text-2xl text-slate-900">Šablóny odpočtov</h1>
+            <h1 className="font-serif text-2xl text-slate-900">{std ? "Admin · Save the Date" : "Admin · Odpočet"}</h1>
             <p className="text-sm text-slate-500">
-              Viditeľných {visibleCount} z {list.length} · poradie platí pre /odpocet aj /save-the-date (prvý typ stránky ide vždy na začiatok)
+              Viditeľných {visibleCount} z {list.length} · poradie platí pre /odpocet aj /save-the-date (prvý typ stránky ide vždy na začiatok) ·{" "}
+              <Link href={std ? "/save-the-date" : "/odpocet"} className="underline hover:text-slate-800">
+                otvoriť stránku
+              </Link>{" "}
+              ·{" "}
+              <Link href={std ? "/odpocet/admin" : "/save-the-date/admin"} className="underline hover:text-slate-800">
+                {std ? "admin odpočtu" : "admin Save the Date"}
+              </Link>
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

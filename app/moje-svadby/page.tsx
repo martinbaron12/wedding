@@ -68,10 +68,10 @@ export default async function MyWeddingsPage({
           <div className="flex items-center gap-2">
             {isPlatformAdmin(user) && (
               <Link
-                href="/admin/sablony"
+                href="/odpocet/admin"
                 className="inline-flex items-center min-h-10 px-4 rounded-full border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50"
               >
-                Admin šablón
+                Admin odpočtu
               </Link>
             )}
             <LogoutButton />

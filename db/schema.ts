@@ -642,7 +642,7 @@ export const countdowns = pgTable(
 export type Countdown = typeof countdowns.$inferSelect;
 
 /**
- * Nastavenia šablón odpočtov z platformového adminu (/admin/sablony):
+ * Nastavenia šablón odpočtov z platformového adminu (/odpocet/admin):
  * viditeľnosť, poradie a odznak. Šablóny samotné sú v kóde
  * (`TEMPLATES`, app/odpocet/lib/designs.ts) — šablóna bez riadku tu
  * je viditeľná, na konci zoznamu a s odznakom z kódu.
@@ -657,7 +657,7 @@ export const countdownTemplateSettings = pgTable("countdown_template_settings", 
 });
 
 /**
- * Vlastné šablóny odpočtov vytvorené v /admin/sablony (napr. z obrázka
+ * Vlastné šablóny odpočtov vytvorené v /odpocet/admin (napr. z obrázka
  * cez AI). `style` je typ `Style` (app/odpocet/lib/designs.ts), pri čítaní
  * sa vždy prečistí cez `sanitizeStyle`. Viditeľnosť, poradie a odznak sú
  * ako pri ostatných šablónach v `countdown_template_settings`.

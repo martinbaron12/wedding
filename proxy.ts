@@ -46,6 +46,7 @@ export const config = {
     "/editor/:path*",
     "/nastavenia/:path*",
     "/moje-svadby/:path*",
-    "/admin/:path*",
+    "/odpocet/admin/:path*",
+    "/save-the-date/admin/:path*",
   ],
 };
