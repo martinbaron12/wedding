@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
-  checkSlugAction,
   createCountdownAction,
   deleteCountdownAction,
   updateCountdownAction,
@@ -24,6 +23,7 @@ import {
   LIMITS,
   ORNAMENTS,
   PALETTES,
+  SLUG_PREFIX_MAX,
   SLUG_RE,
   suggestSlug,
   registerTemplates,
@@ -38,13 +38,23 @@ import {
 import { BADGE_ICON, buildCatalog, type CatalogEntry } from "../lib/catalog";
 import { LANG_FLAGS, LANG_LABELS, LANGS, UI, UI_LANGS, type Lang, type UiLang } from "../lib/i18n";
 import { readMine, removeMine, saveMine, type MineItem } from "../lib/mine";
+import CustomEditor, { type CustomMode } from "./CustomEditor";
 import OwnerPanel from "./OwnerPanel";
 import Poster from "./Poster";
+import Upsell from "./Upsell";
 import { uploadCountdownImage } from "./upload-image";
 
 const DEFAULT_CATALOG = buildCatalog([]);
 
 type Tab = "templates" | "content" | "design" | "photo";
+
+/** Šablóny po stranách — 4 × 3 namiesto dlhého scrollovania. */
+const TEMPLATES_PER_PAGE = 12;
+
+/** Šablóna alebo úplne vlastný dizajn (stránka z blokov / voľný plagát). */
+type DesignMode = "template" | CustomMode;
+const DESIGN_MODES: DesignMode[] = ["template", "blocks", "canvas"];
+const designModeKey = (primary: CountdownData["kind"]) => `nasden:design-mode:${primary}`;
 
 /** Každá stránka (/odpocet, /save-the-date) má vlastný rozpracovaný návrh. */
 const draftKey = (primary: CountdownData["kind"]) => (primary === "save-the-date" ? "nasden:std-draft" : "nasden:odpocet-draft");
@@ -83,9 +93,13 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
   });
   const [slug, setSlug] = useState(edit?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(edit));
-  const [slugState, setSlugState] = useState<"idle" | "checking" | "ok" | "taken" | "invalid">("idle");
   const [tab, setTab] = useState<Tab>(edit ? "content" : "templates");
-  const [filter, setFilter] = useState<TemplateFilter>("all");
+  const [filter, setFilterState] = useState<TemplateFilter>("all");
+  const [tplPage, setTplPage] = useState(0);
+  const setFilter = (f: TemplateFilter) => {
+    setFilterState(f);
+    setTplPage(0);
+  };
   const [saving, setSaving] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +109,15 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
   const [photoError, setPhotoError] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [contentLangTouched, setContentLangTouched] = useState(Boolean(edit));
+  const [designMode, setDesignModeState] = useState<DesignMode>("template");
+  const setDesignMode = (m: DesignMode) => {
+    setDesignModeState(m);
+    try {
+      localStorage.setItem(designModeKey(primary), m);
+    } catch {
+      /* nič */
+    }
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
@@ -105,6 +128,12 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
       setMine(readMine());
       if (edit || restored.current) return;
       restored.current = true;
+      try {
+        const m = localStorage.getItem(designModeKey(primary)) as DesignMode | null;
+        if (m && DESIGN_MODES.includes(m)) setDesignModeState(m);
+      } catch {
+        /* nič */
+      }
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       let draft: { data?: CountdownData; slug?: string; slugTouched?: boolean } | null = null;
       try {
@@ -143,27 +172,8 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
   const autoSlug = suggestSlug(data);
   const effectiveSlug = slugTouched ? slug : autoSlug;
 
-  useEffect(() => {
-    if (edit || !slugTouched) return;
-    if (!slug) {
-      const id = setTimeout(() => setSlugState("idle"), 0);
-      return () => clearTimeout(id);
-    }
-    if (slug.length < 3 || !SLUG_RE.test(slug)) {
-      const id = setTimeout(() => setSlugState("invalid"), 0);
-      return () => clearTimeout(id);
-    }
-    let alive = true;
-    const id = setTimeout(async () => {
-      setSlugState("checking");
-      const r = await checkSlugAction(slug);
-      if (alive) setSlugState(r.available ? "ok" : r.error === "slugInvalid" ? "invalid" : "taken");
-    }, 450);
-    return () => {
-      alive = false;
-      clearTimeout(id);
-    };
-  }, [slug, slugTouched, edit]);
+  // Začiatok odkazu sa kontroluje len na klientovi — server za neho pridá náhodnú koncovku, takže je vždy voľný.
+  const slugState = !slugTouched || !slug ? "idle" : slug.replace(/-+$/, "").length <= SLUG_PREFIX_MAX && SLUG_RE.test(slug.replace(/-+$/, "")) ? "ok" : "invalid";
 
   const set = <K extends keyof CountdownData>(key: K, value: CountdownData[K]) => setData((d) => ({ ...d, [key]: value }));
   const setStyle = <K extends keyof Style>(key: K, value: Style[K]) => setData((d) => ({ ...d, style: { ...d.style, [key]: value } }));
@@ -191,7 +201,16 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
   const surprise = () => {
     const pool = orderedTemplates.filter((x) => x.id !== data.template);
     if (!pool.length) return;
-    applyTemplate(pool[Math.floor(Math.random() * pool.length)].id);
+    const pick = pool[Math.floor(Math.random() * pool.length)].id;
+    applyTemplate(pick);
+    // Prejdeme na stranu, kde vybraná šablóna je.
+    const list = orderedTemplates.filter((x) => templateMatches(x, filter));
+    const at = list.findIndex((x) => x.id === pick);
+    if (at >= 0) setTplPage(Math.floor(at / TEMPLATES_PER_PAGE));
+    else {
+      setFilterState("all");
+      setTplPage(Math.floor(orderedTemplates.findIndex((x) => x.id === pick) / TEMPLATES_PER_PAGE));
+    }
   };
 
   const sampleNames = (d: CountdownData): CountdownData =>
@@ -254,8 +273,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
           /* nič */
         }
         setCreated({ slug: r.slug, token: r.token });
-        setMine(readMine());
-        window.scrollTo({ top: editorRef.current?.offsetTop ? editorRef.current.offsetTop - 16 : 0, behavior: "smooth" });
+        router.push(`/odpocet/${r.slug}/hotovo?k=${encodeURIComponent(r.token)}`);
       }
     } catch {
       setError(t.errors.generic);
@@ -270,14 +288,6 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
     if (!r.ok) return setError(errorText(r.error));
     removeMine(edit.slug);
     router.push("/odpocet");
-  };
-
-  const startAnother = () => {
-    setCreated(null);
-    setData((d) => ({ ...defaultData(d.lang, d.timeZone), lang: d.lang }));
-    setSlug("");
-    setSlugTouched(false);
-    setTab("templates");
   };
 
   const eventAtIso = data.date ? eventInstant(data.date, data.time, data.timeZone).toISOString() : null;
@@ -306,47 +316,12 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
     </nav>
   );
 
-  if (created) {
-    return (
-      <main className="flex-1 bg-gradient-to-b from-rose-50 via-white to-sky-50">
-        {nav}
-        <div ref={editorRef} className="max-w-5xl mx-auto px-4 sm:px-6 pb-16 grid gap-8 lg:grid-cols-[380px_1fr] items-start">
-          <div className="lg:sticky lg:top-6">
-            <Poster data={data} className="shadow-2xl shadow-black/10 rounded-2xl" />
-          </div>
-          <div className="flex flex-col gap-5">
-            <div>
-              <h1 className="font-serif text-3xl sm:text-4xl text-slate-900">{t.doneTitle}</h1>
-              <p className="text-slate-600 mt-2">{t.doneText}</p>
-            </div>
-            <OwnerPanel t={t} slug={created.slug} token={created.token} origin={origin} data={data} eventAtIso={eventAtIso} />
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/odpocet/${created.slug}`}
-                className="inline-flex items-center min-h-11 px-5 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
-              >
-                {t.open} →
-              </Link>
-              <Link
-                href={`/odpocet/${created.slug}/upravit?k=${encodeURIComponent(created.token)}`}
-                className="inline-flex items-center min-h-11 px-5 rounded-full bg-white border border-slate-200 text-slate-800 text-sm font-medium hover:bg-slate-50"
-              >
-                {t.continueEditing}
-              </Link>
-              <button
-                type="button"
-                onClick={startAnother}
-                className="inline-flex items-center min-h-11 px-5 rounded-full text-slate-600 text-sm hover:text-slate-900"
-              >
-                {t.createAnother}
-              </button>
-            </div>
-            <Upsell t={t} product={product} />
-          </div>
-        </div>
-      </main>
-    );
-  }
+
+
+  const filteredTemplates = orderedTemplates.filter((x) => templateMatches(x, filter));
+  const pageCount = Math.max(1, Math.ceil(filteredTemplates.length / TEMPLATES_PER_PAGE));
+  const currentPage = Math.min(tplPage, pageCount - 1);
+  const pagedTemplates = filteredTemplates.slice(currentPage * TEMPLATES_PER_PAGE, (currentPage + 1) * TEMPLATES_PER_PAGE);
 
   const tabs: [Tab, string, string][] = [
     ["templates", t.tabTemplates, "✨"],
@@ -390,6 +365,38 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
           </div>
         )}
 
+        {!edit && (
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap rounded-full bg-white border border-slate-200 p-1 shadow-sm" role="tablist">
+              {DESIGN_MODES.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={designMode === m}
+                  onClick={() => setDesignMode(m)}
+                  className={`min-h-11 px-4 rounded-full text-sm font-medium transition ${designMode === m ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                >
+                  {m === "template" ? `✨ ${t.designTemplate}` : m === "blocks" ? `▤ ${t.customBlocks}` : `🖼 ${t.customCanvas}`}
+                </button>
+              ))}
+            </div>
+            {designMode !== "template" && <p className="text-sm text-slate-500 basis-full">{t.customText}</p>}
+          </div>
+        )}
+
+        {!edit && designMode !== "template" ? (
+          <CustomEditor
+            key={designMode}
+            embedded
+            mode={designMode}
+            kind={primary}
+            initialData={data}
+            uiLang={uiLang}
+            origin={origin}
+            product={product}
+          />
+        ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_540px] items-start">
           {/* Ovládanie */}
           <div className="min-w-0 rounded-[28px] bg-white/90 backdrop-blur border border-slate-200/80 shadow-xl shadow-slate-900/5 overflow-hidden">
@@ -448,8 +455,8 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
                       </Chip>
                     ))}
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-                    {orderedTemplates.filter((x) => templateMatches(x, filter)).map((tpl) => {
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                    {pagedTemplates.map((tpl) => {
                       const active = data.template === tpl.id;
                       return (
                         <button
@@ -476,6 +483,15 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
                       );
                     })}
                   </div>
+                  {pageCount > 1 && (
+                    <nav className="mt-5 flex flex-wrap items-center justify-center gap-1" aria-label={t.tabTemplates}>
+                      <PageBtn label="‹" disabled={currentPage === 0} onClick={() => setTplPage(currentPage - 1)} />
+                      {Array.from({ length: pageCount }, (_, i) => (
+                        <PageBtn key={i} label={String(i + 1)} active={i === currentPage} onClick={() => setTplPage(i)} />
+                      ))}
+                      <PageBtn label="›" disabled={currentPage === pageCount - 1} onClick={() => setTplPage(currentPage + 1)} />
+                    </nav>
+                  )}
                 </div>
               )}
 
@@ -571,18 +587,16 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
                           value={effectiveSlug}
                           onChange={(e) => {
                             setSlugTouched(true);
-                            setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-{2,}/g, "-").slice(0, 40));
+                            setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-{2,}/g, "-").slice(0, SLUG_PREFIX_MAX));
                           }}
                           placeholder="ema-adam"
                           className="flex-1 min-w-0 min-h-12 px-3 sm:px-1 text-base sm:text-sm outline-none bg-transparent"
                         />
-                        <span className="flex items-center pr-4 text-sm" aria-live="polite">
-                          {slugTouched &&
-                            (slugState === "checking" ? "…" : slugState === "ok" ? "✅" : slugState === "taken" ? "❌" : slugState === "invalid" ? "⚠️" : "")}
+                        <span className="flex items-center pr-4 text-sm text-slate-400 whitespace-nowrap" aria-hidden="true">
+                          -xxxxxx {slugState === "invalid" ? "⚠️" : ""}
                         </span>
                       </div>
-                      {slugTouched && slugState === "taken" && <p className="text-xs text-rose-600 mt-1.5">{t.errors.slugTaken}</p>}
-                      {slugTouched && slugState === "invalid" && <p className="text-xs text-amber-700 mt-1.5">{t.errors.slugInvalid}</p>}
+                      {slugState === "invalid" && <p className="text-xs text-amber-700 mt-1.5">{t.errors.slugInvalid}</p>}
                     </Field>
                   )}
                 </div>
@@ -666,6 +680,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
             )}
           </aside>
         </div>
+        )}
 
         {edit && (
           <div className="mt-10 max-w-3xl">
@@ -687,7 +702,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
       )}
 
       {/* Spodná lišta (mobil) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/90 backdrop-blur px-4 py-3 flex gap-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+      <div className={`${designMode !== "template" && !edit ? "hidden" : "lg:hidden"} fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/90 backdrop-blur px-4 py-3 flex gap-3`} style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         <button
           type="button"
           onClick={() => setPreviewOpen(true)}
@@ -733,6 +748,22 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       </div>
       {children}
     </div>
+  );
+}
+
+function PageBtn({ label, onClick, active, disabled }: { label: string; onClick: () => void; active?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-current={active ? "page" : undefined}
+      className={`min-w-10 min-h-10 px-3 rounded-full text-sm tabular-nums transition disabled:opacity-30 ${
+        active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
+      }`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -1137,21 +1168,6 @@ function HowItWorks({ t }: { t: (typeof UI)[UiLang] }) {
   );
 }
 
-function Upsell({ t, product }: { t: (typeof UI)[UiLang]; product: string }) {
-  return (
-    <Link
-      href="/"
-      className="group block rounded-[28px] bg-gradient-to-br from-brand-600 to-brand-800 text-white p-6 sm:p-8 shadow-xl hover:shadow-2xl transition"
-    >
-      <p className="text-xs uppercase tracking-[0.25em] text-white/70">{t.upsellKicker}</p>
-      <h3 className="font-serif text-2xl sm:text-3xl mt-2">{t.upsellTitle}</h3>
-      <p className="mt-2 text-white/80 max-w-2xl">{t.upsellText}</p>
-      <span className="mt-5 inline-flex items-center gap-2 min-h-11 px-5 rounded-full bg-white text-brand-800 font-medium text-sm">
-        {t.upsellCta} {product} <span className="transition group-hover:translate-x-1">→</span>
-      </span>
-    </Link>
-  );
-}
 
 function Mine({ t, items, host }: { t: (typeof UI)[UiLang]; items: MineItem[]; host: string }) {
   return (

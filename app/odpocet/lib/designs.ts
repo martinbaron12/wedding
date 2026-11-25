@@ -106,6 +106,8 @@ export type Style = {
   focusY: number;
 };
 
+import type { CustomDesign } from "./custom";
+
 export type CountdownData = {
   kind: Kind;
   lang: Lang;
@@ -122,6 +124,8 @@ export type CountdownData = {
   template: string;
   style: Style;
   image: string | null;
+  /** Vlastný dizajn namiesto šablóny (stránka z blokov alebo voľný plagát). */
+  custom?: CustomDesign | null;
 };
 
 export const LIMITS = { name: 40, joiner: 8, place: 90, message: 200 };
@@ -680,11 +684,14 @@ export function suggestSlug(data: Pick<CountdownData, "name1" | "name2">): strin
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
+    .slice(0, SLUG_PREFIX_MAX)
     .replace(/-+$/, "");
 }
 
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Max. dĺžka začiatku odkazu — server za neho vždy pridá `-` a 6 náhodných znakov. */
+export const SLUG_PREFIX_MAX = 33;
 
 /** Fotka musí byť z nášho Blob úložiska (cesta `odpocet/`). */
 export function isAllowedImage(url: string): boolean {

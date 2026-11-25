@@ -7,7 +7,8 @@ import { headers } from "next/headers";
 import { db } from "@/db";
 import { countdowns, type Countdown } from "@/db/schema";
 
-import { isAllowedImage, parseData, type CountdownData } from "./designs";
+import { parseCountdown } from "./custom";
+import { isAllowedImage, type CountdownData } from "./designs";
 
 /** Kľúč na úpravy (do odkazu) a jeho hash (do DB). */
 export function newEditToken(): { token: string; hash: string } {
@@ -34,7 +35,7 @@ export async function getCountdown(slug: string): Promise<Countdown | null> {
 
 /** Uložené dáta prejdú znova validáciou (keby sa formát časom zmenil). */
 export function countdownData(row: Countdown): CountdownData {
-  const parsed = parseData(row.data);
+  const parsed = parseCountdown(row.data);
   if (parsed.ok) return parsed.data;
   // Nemalo by nastať — uložené dáta už raz validáciou prešli.
   return { ...(row.data as CountdownData) };

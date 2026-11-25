@@ -78,7 +78,7 @@ export async function renderCountdownImage(data: CountdownData, format: ImageFor
   const kicker = std ? c.saveTheDate : c.kicker;
   const daysText = phase === "before" ? String(days) : "";
   const daysLabel = phase === "before" ? unitLabel(data.lang, "d", days) : "";
-  const statusText = phase === "today" ? c.today : phase === "after" ? c.married : std ? c.invitation : c.until;
+  const statusText = phase === "today" ? c.today : phase === "after" ? c.married : c.until;
   const sinceText = phase === "after" && days > 0 ? `${c.together} ${days} ${unitLabel(data.lang, "d", days)}` : "";
 
   const upper = (t: string) => t.toLocaleUpperCase(data.lang);
@@ -88,7 +88,7 @@ export async function renderCountdownImage(data: CountdownData, format: ImageFor
   const day = weekday(data.lang, data.date);
   const stdMeta = [data.time, data.place].filter(Boolean).join(" · ");
   const nameChars = `${bigDate}${nameText}${kickerText}${daysText}${phase !== "before" ? statusText : ""}${initials(data)}&0123456789`;
-  const bodyChars = `${upper(c.invitation)}${bigDate}${upper(day)}${stdMeta}${upper(dateText)}${data.place}${upper(daysLabel)}${upper(statusText)}${upper(sinceText)}${footer}${upper(kicker)}0123456789·`;
+  const bodyChars = `${bigDate}${upper(day)}${stdMeta}${upper(dateText)}${data.place}${upper(daysLabel)}${upper(statusText)}${upper(sinceText)}${footer}${upper(kicker)}0123456789·`;
 
   const [nameData, bodyData] = await Promise.all([
     loadGoogleFont(nameF.google, nameF.weight, nameChars),
@@ -241,9 +241,11 @@ export async function renderCountdownImage(data: CountdownData, format: ImageFor
           {statusText}
         </div>
       )}
-      <div style={{ display: "flex", fontSize: (wide ? 1.4 : 2.4) * u, letterSpacing: (wide ? 0.4 : 0.7) * u, color: muted, marginTop: (wide ? 1 : 2) * u }}>
-        {std ? upper(c.invitation) : phase === "before" ? upper(statusText) : upper(sinceText)}
-      </div>
+      {!std && (
+        <div style={{ display: "flex", fontSize: (wide ? 1.4 : 2.4) * u, letterSpacing: (wide ? 0.4 : 0.7) * u, color: muted, marginTop: (wide ? 1 : 2) * u }}>
+          {phase === "before" ? upper(statusText) : upper(sinceText)}
+        </div>
+      )}
     </div>
   );
 

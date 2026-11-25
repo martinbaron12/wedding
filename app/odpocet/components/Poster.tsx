@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import {
-  eventInstant,
   fontDef,
   fontFamily,
   initials,
-  todayIn,
   WINDOW_LAYOUTS,
   type CountdownData,
   type Style,
 } from "../lib/designs";
+import CanvasPoster from "./CanvasPoster";
+import { computeParts, useNow, type Parts, type Phase } from "./countdown-time";
 import { CONTENT, formatDate, unitLabel, weekday, type Lang } from "../lib/i18n";
 import Ornaments, { Rings } from "./Ornaments";
 
@@ -24,57 +24,22 @@ import Ornaments, { Rings } from "./Ornaments";
  */
 
 const DEMO = { d: 128, h: 9, m: 41, s: 27 };
-type Parts = { d: number; h: number; m: number; s: number };
-type Phase = "before" | "today" | "after";
 
-function useNow(enabled: boolean): number | null {
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    const tick = () => setNow(Date.now());
-    const first = setTimeout(tick, 0);
-    const id = setInterval(tick, 1000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(id);
-    };
-  }, [enabled]);
-  return now;
-}
-
-function computeParts(data: CountdownData, now: number | null): { phase: Phase; parts: Parts | null; since: number } {
-  if (!data.date) return { phase: "before", parts: DEMO, since: 0 };
-  if (now == null) return { phase: "before", parts: null, since: 0 };
-  const target = eventInstant(data.date, data.time, data.timeZone).getTime();
-  const diff = target - now;
-  const isToday = todayIn(data.timeZone, now) === data.date;
-  if (diff <= 0) {
-    if (isToday) return { phase: "today", parts: null, since: 0 };
-    return { phase: "after", parts: null, since: Math.floor(-diff / 86_400_000) };
-  }
-  return {
-    phase: "before",
-    parts: {
-      d: Math.floor(diff / 86_400_000),
-      h: Math.floor(diff / 3_600_000) % 24,
-      m: Math.floor(diff / 60_000) % 60,
-      s: Math.floor(diff / 1000) % 60,
-    },
-    since: 0,
-  };
-}
-
-export default function Poster({
-  data,
-  demo = false,
-  className,
-  rounded = true,
-}: {
+type PosterProps = {
   data: CountdownData;
   demo?: boolean;
   className?: string;
   rounded?: boolean;
-}) {
+};
+
+/** Plagát odpočtu — zo šablóny, alebo voľný plagát (vlastný dizajn). */
+export default function Poster(props: PosterProps) {
+  const custom = props.data.custom;
+  if (custom?.type === "canvas") return <CanvasPoster {...props} canvas={custom.canvas} />;
+  return <TemplatePoster {...props} />;
+}
+
+function TemplatePoster({ data, demo = false, className, rounded = true }: PosterProps) {
   const now = useNow(!demo && Boolean(data.date));
   const { phase, parts, since } = demo
     ? { phase: "before" as Phase, parts: DEMO, since: 0 }
@@ -222,13 +187,6 @@ export default function Poster({
     </p>
   ) : null;
 
-  const footnote =
-    data.kind === "save-the-date" ? (
-      <div style={{ fontSize: `calc(2.3cqi * ${ts})`, letterSpacing: "0.25em", textTransform: "uppercase", color: muted, textAlign: s.layout === "editorial" ? "left" : "center" }}>
-        {c.invitation}
-      </div>
-    ) : null;
-
   const divider = <Divider color={s.accent} />;
 
   let body: ReactNode;
@@ -249,7 +207,6 @@ export default function Poster({
         <div style={{ display: "flex", flexDirection: "column", gap: "3cqi" }}>
           {countdown}
           {message}
-          {footnote}
         </div>
       </div>
     );
@@ -275,7 +232,6 @@ export default function Poster({
         {details}
         {countdown}
         {message}
-        {footnote}
       </div>
     );
   } else {
@@ -300,7 +256,6 @@ export default function Poster({
         {details}
         {countdown}
         {message}
-        {footnote}
       </div>
     );
   }

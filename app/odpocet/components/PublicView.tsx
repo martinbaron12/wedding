@@ -8,6 +8,7 @@ import { CONTENT, uiFor } from "../lib/i18n";
 import { mineToken } from "../lib/mine";
 import Poster from "./Poster";
 import ShareBar from "./ShareBar";
+import StoryView from "./StoryView";
 
 /**
  * Verejná stránka odpočtu: plagát, zdieľanie, kalendár a pozvánka
@@ -40,6 +41,51 @@ export default function PublicView({
   const backdrop = s.bg2 ? `linear-gradient(160deg, ${s.bg} 0%, ${s.bg2} 100%)` : s.bg;
   const title = namesText(data);
 
+  const custom = data.custom;
+  if (custom?.type === "blocks" && !embed) {
+    return (
+      <main className="flex-1 flex flex-col">
+        <StoryView data={data} doc={custom.story} slug={slug} animate fullPage>
+        <div className="mx-auto w-full max-w-[560px] pt-6 pb-4 flex flex-col gap-5">
+          {editToken && (
+            <Link
+              href={`/odpocet/${slug}/upravit?k=${encodeURIComponent(editToken)}`}
+              className="self-center inline-flex items-center gap-2 min-h-11 px-5 rounded-full bg-white border border-slate-200 text-slate-800 text-sm font-medium shadow-sm hover:bg-slate-50"
+            >
+              ✏️ {uiFor(data.lang).edit}
+              <span className="text-xs font-normal text-slate-500">· {uiFor(data.lang).ownerOnly}</span>
+            </Link>
+          )}
+          <section className="rounded-3xl bg-white/90 border border-brand-100 shadow-lg p-4 sm:p-5">
+            <ShareBar url={url} slug={slug} data={data} title={title} eventAtIso={eventAtIso} />
+          </section>
+          <Link
+            href={`/save-the-date?lang=${data.lang}&ref=${encodeURIComponent(slug)}`}
+            className="group rounded-3xl bg-slate-900 text-white p-5 flex items-center gap-4 shadow-xl hover:bg-slate-800 transition"
+          >
+            <span className="text-3xl" aria-hidden="true">
+              💍
+            </span>
+            <span className="flex-1">
+              <span className="block font-medium">{c.createOwn}</span>
+              <span className="block text-sm text-white/70">{c.createOwnSub}</span>
+            </span>
+            <span className="text-xl transition group-hover:translate-x-1" aria-hidden="true">
+              →
+            </span>
+          </Link>
+          <p className="text-center text-xs" style={{ color: `color-mix(in srgb, ${custom.story.theme.text} 60%, transparent)` }}>
+            {c.poweredBy}{" "}
+            <Link href="/" className="underline underline-offset-2 hover:opacity-80">
+              {product}
+            </Link>
+          </p>
+        </div>
+        </StoryView>
+      </main>
+    );
+  }
+
   if (embed) {
     return (
       <main className="min-h-screen grid place-items-center p-2" style={{ background: "transparent" }}>
@@ -70,6 +116,7 @@ export default function PublicView({
             className="self-center inline-flex items-center gap-2 min-h-11 px-5 rounded-full bg-white/85 backdrop-blur border border-white text-slate-800 text-sm font-medium shadow-sm hover:bg-white"
           >
             ✏️ {uiFor(data.lang).edit}
+            <span className="text-xs font-normal text-slate-500">· {uiFor(data.lang).ownerOnly}</span>
           </Link>
         )}
 

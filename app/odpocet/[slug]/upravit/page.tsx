@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { operator } from "@/app/lib/operator";
 import { currentOrigin, requirePlatformHost } from "@/app/lib/wedding";
 
+import CustomEditor from "../../components/CustomEditor";
 import Editor from "../../components/Editor";
 import { getVisibleTemplates } from "../../lib/template-settings";
 import { UI_LANGS, isUiLang, langFromAcceptLanguage } from "../../lib/i18n";
@@ -33,6 +34,10 @@ export default async function EditCountdownPage({ params, searchParams }: Props)
   const data = countdownData(row);
   const fromHeader = langFromAcceptLanguage((await headers()).get("accept-language"), UI_LANGS);
   const uiLang = isUiLang(data.lang) ? data.lang : isUiLang(fromHeader) ? fromHeader : "en";
+
+  if (data.custom) {
+    return <CustomEditor mode={data.custom.type} uiLang="sk" origin={await currentOrigin()} product={operator().product} edit={{ slug, token: k!, data }} />;
+  }
 
   return (
     <Editor

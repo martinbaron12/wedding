@@ -29,3 +29,14 @@ export async function uploadCountdownImage(file: File): Promise<string> {
   });
   return result.url;
 }
+
+/** Fotka do vlastného Save the Date (editor z blokov / voľný plagát) — s rozmermi. */
+export async function uploadCountdownPhoto(file: File): Promise<{ url: string; thumbUrl: string; width: number; height: number }> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  bitmap.close();
+  const url = await uploadCountdownImage(file);
+  return { url, thumbUrl: url, width, height };
+}
