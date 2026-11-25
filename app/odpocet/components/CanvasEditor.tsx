@@ -369,7 +369,7 @@ export default function CanvasEditor({
       {/* Plagát */}
       <div className="lg:sticky lg:top-4">
         <p className="text-xs uppercase tracking-widest text-slate-500 mb-2 text-center">Ťahaj myšou (Alt = bez prichytávania) · ďalší klik vyberie vrstvu pod ňou</p>
-        <div ref={posterRef} className="relative mx-auto w-full max-w-[520px] lg:max-w-[min(520px,calc((100vh-16rem)*0.8))]" onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
+        <div ref={posterRef} className="relative mx-auto w-full max-w-[520px] lg:max-w-[min(520px,calc((var(--evh,100vh)-16rem)*0.8))]" onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
           <CanvasPoster data={data} canvas={canvas} selectedId={selectedId} onLayerPointerDown={onLayerPointerDown} className="shadow-2xl rounded-2xl" />
           <GuideOverlay guides={guides} />
         </div>

@@ -55,3 +55,13 @@
     animation: none;
   }
 }
+
+/* Editor na počítači o 15 % menší — zmestí sa viac naraz. `--evh` je výška okna
+   prepočítaná cez zoom, aby náhľady dál siahali po spodok obrazovky. */
+@media (min-width: 1024px) {
+  .editor-zoom {
+    zoom: 0.85;
+    --evh: calc(100vh / 0.85);
+    max-width: calc(80rem / 0.85);
+  }
+}

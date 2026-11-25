@@ -483,7 +483,7 @@ function Shell({ embedded, nav, children }: { embedded: boolean; nav: ReactNode;
   return (
     <main className="flex-1 bg-gradient-to-b from-rose-50 via-white to-sky-50 pb-28">
       {nav}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">{children}</div>
+      <div className="editor-zoom max-w-7xl mx-auto px-4 sm:px-6">{children}</div>
     </main>
   );
 }

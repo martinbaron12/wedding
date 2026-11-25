@@ -146,7 +146,7 @@ export default function StoryEditor({
           <PanelTitle>🧱 Bloky</PanelTitle>
           <div
             ref={listRef}
-            className="p-3 sm:p-4 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto"
+            className="p-3 sm:p-4 lg:max-h-[calc(var(--evh,100vh)-9rem)] lg:overflow-y-auto"
           >
             <div className={panel === "blocks" ? "" : "hidden xl:block"}>
               <div className="grid gap-2">
@@ -255,7 +255,7 @@ export default function StoryEditor({
         {/* Vzhľad — na širokej obrazovke vpravo od náhľadu */}
         <div className="hidden xl:block xl:order-3 rounded-3xl bg-white border border-slate-200 shadow-sm overflow-hidden xl:sticky xl:top-4">
           <PanelTitle>🎨 Vzhľad</PanelTitle>
-          <div className="p-4 max-h-[calc(100vh-9rem)] overflow-y-auto">
+          <div className="p-4 max-h-[calc(var(--evh,100vh)-9rem)] overflow-y-auto">
             <LookPanel theme={doc.theme} onChange={setTheme} />
           </div>
         </div>
@@ -264,7 +264,7 @@ export default function StoryEditor({
         <div className="xl:order-2 lg:sticky lg:top-4 flex flex-col items-center gap-3">
           <div
             ref={previewRef}
-            className="w-full max-w-[390px] h-[min(720px,calc(100vh-13rem))] min-h-[480px] overflow-y-auto overscroll-contain rounded-[46px] border-[10px] border-slate-900 shadow-2xl bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="w-full max-w-[390px] h-[min(720px,calc(var(--evh,100vh)-13rem))] min-h-[480px] overflow-y-auto overscroll-contain rounded-[46px] border-[10px] border-slate-900 shadow-2xl bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <StoryView
               data={data}

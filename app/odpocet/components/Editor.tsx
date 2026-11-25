@@ -347,7 +347,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
 
       {!edit && <Hero t={t} lang={uiLang} primary={primary} onStart={() => editorRef.current?.scrollIntoView({ behavior: "smooth" })} />}
 
-      <section ref={editorRef} id="editor" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16 scroll-mt-4">
+      <section ref={editorRef} id="editor" className="editor-zoom max-w-7xl mx-auto px-4 sm:px-6 pb-16 scroll-mt-4">
         {edit && (
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -669,7 +669,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
           <aside className="hidden lg:flex flex-col gap-4 sticky top-6">
             <div className="text-xs uppercase tracking-[0.25em] text-slate-400 text-center">{t.preview}</div>
             {/* Čo najväčší náhľad, ale celý aj s tlačidlom na obrazovke. */}
-            <div className="mx-auto w-full" style={{ maxWidth: "calc((100vh - 170px) * 0.8)" }}>
+            <div className="mx-auto w-full" style={{ maxWidth: "calc((var(--evh, 100vh) - 170px) * 0.8)" }}>
               <Poster data={previewData} className="shadow-2xl shadow-black/15 rounded-2xl" />
             </div>
             {saveButton}
