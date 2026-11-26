@@ -1,0 +1,1 @@
+ALTER TABLE "countdowns" ADD COLUMN "internal" boolean DEFAULT false NOT NULL;

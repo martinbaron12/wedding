@@ -24,6 +24,8 @@ export type Summary = {
   views: number;
   viewed: number;
   upcoming: number;
+  /** Interné (admin) odkazy, ktoré sa do čísel nerátajú. */
+  internal: number;
 };
 
 export type DayRow = { day: string; std: number; countdown: number };
@@ -53,7 +55,9 @@ export async function getSummary(): Promise<Summary> {
       count(*) filter (where views > 0) as viewed,
       count(*) filter (where event_at > now()) as upcoming
     from countdowns
+    where not internal
   `);
+  const hidden = await db.execute<Record<string, unknown>>(sql`select count(*) as n from countdowns where internal`);
   const r = rows[0] ?? {};
   const total = num(r.total);
   const std = num(r.std);
@@ -72,6 +76,7 @@ export async function getSummary(): Promise<Summary> {
     views: num(r.views),
     viewed: num(r.viewed),
     upcoming: num(r.upcoming),
+    internal: num(hidden.rows[0]?.n),
   };
 }
 
@@ -90,7 +95,7 @@ export async function getDaily(days: number): Promise<DayRow[]> {
       count(c.id) filter (where (c.data->>'kind') = 'save-the-date') as std,
       count(c.id) filter (where coalesce(c.data->>'kind', '') <> 'save-the-date') as countdown
     from d
-    left join countdowns c on (c.created_at at time zone ${TZ})::date = d.day
+    left join countdowns c on (c.created_at at time zone ${TZ})::date = d.day and not c.internal
     group by d.day
     order by d.day
   `);
@@ -101,7 +106,7 @@ async function countBy(expr: ReturnType<typeof sql>, where = sql`true`, limit = 
   const { rows } = await db.execute<Record<string, unknown>>(sql`
     select coalesce(${expr}, '—') as key, count(*) as count
     from countdowns
-    where ${where}
+    where not internal and ${where}
     group by 1
     order by 2 desc, 1
     limit ${limit}
@@ -129,18 +134,24 @@ function toLinks(rows: Record<string, unknown>[]): LinkRow[] {
 const LINK_COLS = sql`slug, data->>'name1' as name1, data->>'name2' as name2, data->>'kind' as kind, ${MODE} as mode, views, created_at, event_at`;
 
 export async function getTopViewed(): Promise<LinkRow[]> {
-  const { rows } = await db.execute<Record<string, unknown>>(sql`select ${LINK_COLS} from countdowns where views > 0 order by views desc, created_at desc limit 10`);
+  const { rows } = await db.execute<Record<string, unknown>>(sql`select ${LINK_COLS} from countdowns where not internal and views > 0 order by views desc, created_at desc limit 10`);
   return toLinks(rows);
 }
 
 export async function getRecent(): Promise<LinkRow[]> {
-  const { rows } = await db.execute<Record<string, unknown>>(sql`select ${LINK_COLS} from countdowns order by created_at desc limit 10`);
+  const { rows } = await db.execute<Record<string, unknown>>(sql`select ${LINK_COLS} from countdowns where not internal order by created_at desc limit 10`);
   return toLinks(rows);
 }
 
 export async function getUpcoming(): Promise<LinkRow[]> {
   const { rows } = await db.execute<Record<string, unknown>>(
-    sql`select ${LINK_COLS} from countdowns where event_at > now() and event_at < now() + interval '30 days' order by event_at limit 10`,
+    sql`select ${LINK_COLS} from countdowns where not internal and event_at > now() and event_at < now() + interval '30 days' order by event_at limit 10`,
   );
+  return toLinks(rows);
+}
+
+/** Interné odkazy (vytvorené adminom alebo skryté ručne). */
+export async function getInternal(): Promise<LinkRow[]> {
+  const { rows } = await db.execute<Record<string, unknown>>(sql`select ${LINK_COLS} from countdowns where internal order by created_at desc limit 50`);
   return toLinks(rows);
 }

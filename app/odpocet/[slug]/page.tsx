@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { eq, sql } from "drizzle-orm";
 
+import { getCurrentUser, isPlatformAdmin } from "@/app/lib/auth";
 import { operator } from "@/app/lib/operator";
 import { currentOrigin, requirePlatformHost } from "@/app/lib/wedding";
 import { db } from "@/db";
@@ -46,7 +47,10 @@ export default async function CountdownPage({ params, searchParams }: Props) {
   const row = await getCountdown(slug);
   if (!row) notFound();
 
+  // Otvorenia adminom (testovanie) sa do zobrazení nerátajú.
+  const byAdmin = isPlatformAdmin(await getCurrentUser());
   after(async () => {
+    if (byAdmin) return;
     await db
       .update(countdowns)
       .set({ views: sql`${countdowns.views} + 1` })

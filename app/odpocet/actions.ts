@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import { eq } from "drizzle-orm";
 
+import { getCurrentUser, isPlatformAdmin } from "@/app/lib/auth";
 import { isRateLimited, recordFailure } from "@/app/lib/rate-limit";
 import { requirePlatformHost } from "@/app/lib/wedding";
 import { db } from "@/db";
@@ -73,6 +74,8 @@ export async function createCountdownAction(
       eventAt: eventInstant(data.date, data.time, data.timeZone),
       data,
       imageUrl: data.image,
+      // Odkazy, ktoré vytvorí admin (testovanie), sa nerátajú do metrík.
+      internal: isPlatformAdmin(await getCurrentUser()),
     });
   } catch (err) {
     // Súbeh — niekto iný práve uložil rovnaký odkaz.

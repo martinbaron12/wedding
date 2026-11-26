@@ -7,8 +7,9 @@ import { templateById } from "@/app/odpocet/lib/designs";
 import { LANG_FLAGS, LANG_LABELS } from "@/app/odpocet/lib/i18n";
 import { getTemplateCatalog } from "@/app/odpocet/lib/template-settings";
 
+import { setCountdownInternalAction } from "./actions";
 import DailyChart from "./DailyChart";
-import { getDaily, getLangs, getRecent, getSummary, getTopTemplates, getTopViewed, getUpcoming, type CountRow, type LinkRow } from "./metrics";
+import { getDaily, getInternal, getLangs, getRecent, getSummary, getTopTemplates, getTopViewed, getUpcoming, type CountRow, type LinkRow } from "./metrics";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function AdminPage({ searchParams }: Props) {
   const { d } = await searchParams;
   const days = RANGES.find((r) => String(r) === d) ?? 30;
 
-  const [summary, daily, templates, langs, topViewed, recent, upcoming, catalog] = await Promise.all([
+  const [summary, daily, templates, langs, topViewed, recent, upcoming, internal, catalog] = await Promise.all([
     getSummary(),
     getDaily(days),
     getTopTemplates(),
@@ -31,6 +32,7 @@ export default async function AdminPage({ searchParams }: Props) {
     getTopViewed(),
     getRecent(),
     getUpcoming(),
+    getInternal(),
     getTemplateCatalog(),
   ]);
 
@@ -62,7 +64,10 @@ export default async function AdminPage({ searchParams }: Props) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid gap-6">
         <header>
           <h1 className="font-serif text-3xl text-slate-900">Save the Date a odpočet</h1>
-          <p className="text-sm text-slate-500 mt-1">Bezplatné odkazy z /save-the-date a /odpocet. Čísla sú živé z databázy, dni v slovenskom čase.</p>
+          <p className="text-sm text-slate-500 mt-1">
+            Bezplatné odkazy z /save-the-date a /odpocet. Čísla sú živé z databázy, dni v slovenskom čase. Bez interných odkazov
+            {summary.internal ? ` (${summary.internal} skrytých — dole)` : ""}: čo vytvoríš prihlásený ako admin, sa nepočíta, a tvoje otvorenia sa nerátajú do načítaní.
+          </p>
         </header>
 
         {/* Hlavné čísla */}
@@ -155,6 +160,14 @@ export default async function AdminPage({ searchParams }: Props) {
             <LinkTable rows={upcoming} show="event" empty="Žiadna svadba v najbližších 30 dňoch." />
           </Card>
         </section>
+
+        {internal.length > 0 && (
+          <section>
+            <Card title={`Interné — nerátajú sa (${summary.internal})`} note="Vytvorené prihláseným adminom alebo skryté ručne. Tlačidlom ich vrátiš do metrík.">
+              <LinkTable rows={internal} show="created" empty="" internal />
+            </Card>
+          </section>
+        )}
       </div>
     </main>
   );
@@ -206,7 +219,7 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("sk-SK", { day
 const fmtDateTime = (iso: string) =>
   new Date(iso).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Bratislava" });
 
-function LinkTable({ rows, show, empty }: { rows: LinkRow[]; show: "views" | "created" | "event"; empty: string }) {
+function LinkTable({ rows, show, empty, internal = false }: { rows: LinkRow[]; show: "views" | "created" | "event"; empty: string; internal?: boolean }) {
   if (!rows.length) return <p className="text-sm text-slate-400">{empty}</p>;
   return (
     <div className="-mx-2 overflow-x-auto">
@@ -216,6 +229,9 @@ function LinkTable({ rows, show, empty }: { rows: LinkRow[]; show: "views" | "cr
             <th className="font-medium px-2 py-1.5">Odkaz</th>
             <th className="font-medium px-2 py-1.5">Druh</th>
             <th className="font-medium px-2 py-1.5 text-right">{show === "views" ? "Načítania" : show === "created" ? "Vytvorené" : "Svadba"}</th>
+            <th className="px-1 py-1.5">
+              <span className="sr-only">Akcia</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -232,6 +248,17 @@ function LinkTable({ rows, show, empty }: { rows: LinkRow[]; show: "views" | "cr
               </td>
               <td className="px-2 py-2 whitespace-nowrap text-right tabular-nums text-slate-900">
                 {show === "views" ? r.views : show === "created" ? fmtDateTime(r.createdAt) : fmtDate(r.eventAt)}
+              </td>
+              <td className="px-1 py-2 text-right">
+                <form action={setCountdownInternalAction.bind(null, r.slug, !internal)}>
+                  <button
+                    type="submit"
+                    title={internal ? "Vrátiť do metrík" : "Skryť z metrík (napr. môj test)"}
+                    className="min-h-8 px-2.5 rounded-full text-xs text-slate-500 hover:text-slate-900 hover:bg-slate-100 whitespace-nowrap"
+                  >
+                    {internal ? "↩ Vrátiť" : "Skryť"}
+                  </button>
+                </form>
               </td>
             </tr>
           ))}

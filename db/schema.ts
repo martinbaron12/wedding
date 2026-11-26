@@ -633,6 +633,8 @@ export const countdowns = pgTable(
     /** Fotka vo Vercel Blob (na zmazanie pri výmene). */
     imageUrl: text("image_url"),
     views: integer("views").notNull().default(0),
+    /** Interný / testovací (vytvoril platformový admin) — nepočíta sa do metrík v /admin. */
+    internal: boolean("internal").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
