@@ -61,7 +61,54 @@ function phaseOf(data: CountdownData, now: number): { phase: "before" | "today" 
   return { phase: "after", days: Math.floor(-diff / 86_400_000) };
 }
 
-export async function renderCountdownImage(data: CountdownData, format: ImageFormat, footer: string): Promise<ImageResponse> {
+/**
+ * Vlastný dizajn (bloky / voľný plagát) nemá štýl šablóny — obrázok preberie
+ * jeho farby, písma a prvú fotku, aby náhľad pri zdieľaní sedel s tým, čo hostia uvidia.
+ */
+function withCustomLook(data: CountdownData): CountdownData {
+  const custom = data.custom;
+  if (!custom) return data;
+  const plain = { frame: "none" as const, uppercase: false, nameScale: 1, overlay: 0.35, focusY: 50 };
+  if (custom.type === "blocks") {
+    const t = custom.story.theme;
+    const names = custom.story.blocks.find((b) => b.type === "names");
+    const nameFont = names && "look" in names ? t[names.look.font] : t.script;
+    const photo = custom.story.blocks.find((b) => b.type === "photo" && b.url);
+    return {
+      ...data,
+      image: photo && photo.type === "photo" ? photo.url : null,
+      style: { ...data.style, ...plain, bg: t.bg, bg2: t.bg2, text: t.text, accent: t.accent, nameFont, bodyFont: t.body, ...(photo && photo.type === "photo" ? { focusY: photo.focusY } : {}) },
+    };
+  }
+  const layers = custom.canvas.layers;
+  const texts = layers.filter((l) => l.type === "text").sort((a, b) => b.size - a.size);
+  const main = texts[0];
+  const small = texts.at(-1);
+  const accent =
+    texts.find((l) => l.color.toLowerCase() !== main?.color.toLowerCase())?.color ??
+    layers.find((l) => l.type === "deco" || l.type === "shape" || l.type === "ornament")?.color ??
+    main?.color ??
+    data.style.accent;
+  const photo = layers.find((l) => l.type === "image" && l.url);
+  return {
+    ...data,
+    image: photo && photo.type === "image" ? photo.url : null,
+    style: {
+      ...data.style,
+      ...plain,
+      bg: custom.canvas.bg,
+      bg2: custom.canvas.bg2,
+      text: main?.color ?? data.style.text,
+      accent,
+      nameFont: main?.font ?? data.style.nameFont,
+      bodyFont: small?.font ?? data.style.bodyFont,
+      ...(photo && photo.type === "image" ? { focusY: photo.focusY } : {}),
+    },
+  };
+}
+
+export async function renderCountdownImage(input: CountdownData, format: ImageFormat, footer: string): Promise<ImageResponse> {
+  const data = withCustomLook(input);
   const size = FORMAT_SIZE[format];
   const s = data.style;
   const c = CONTENT[data.lang];

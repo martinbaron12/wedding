@@ -120,6 +120,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
   };
   const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const stepsRef = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
 
   // Časové pásmo prehliadača, rozpracovaný návrh a zoznam „mojich“ odpočtov.
@@ -266,7 +267,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
           if (r.error === "slugTaken" || r.error === "slugInvalid") setTab("content");
           return setError(errorText(r.error));
         }
-        saveMine({ slug: r.slug, token: r.token, title: namesText(data), date: data.date, createdAt: Date.now() });
+        saveMine({ slug: r.slug, token: r.token, title: namesText(data), date: data.date, createdAt: nowMs() });
         try {
           localStorage.removeItem(draftKey(primary));
         } catch {
@@ -323,12 +324,33 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
   const currentPage = Math.min(tplPage, pageCount - 1);
   const pagedTemplates = filteredTemplates.slice(currentPage * TEMPLATES_PER_PAGE, (currentPage + 1) * TEMPLATES_PER_PAGE);
 
+  // Šablóna ide ako sprievodca po krokoch: Šablóna → Obsah → Fotka → Dizajn → uložiť.
   const tabs: [Tab, string, string][] = [
     ["templates", t.tabTemplates, "✨"],
     ["content", t.tabContent, "✍️"],
-    ["design", t.tabDesign, "🎨"],
     ["photo", t.tabPhoto, "📷"],
+    ["design", t.tabDesign, "🎨"],
   ];
+  const stepIndex = tabs.findIndex(([id]) => id === tab);
+  const nextStep = tabs[stepIndex + 1];
+  const prevStep = tabs[stepIndex - 1];
+  const goStep = (id: Tab) => {
+    setTab(id);
+    // Na mobile je začiatok karty často nad obrazovkou — vráť sa na začiatok kroku.
+    requestAnimationFrame(() => {
+      const top = stepsRef.current?.getBoundingClientRect().top ?? 0;
+      if (top < 0) stepsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+  const goNext = () => {
+    if (!nextStep) return save();
+    if (tab === "content") {
+      if (!data.name1.trim() && !data.name2.trim()) return setError(t.errors.names);
+      if (!data.date) return setError(t.errors.date);
+    }
+    setError(null);
+    goStep(nextStep[0]);
+  };
 
   const saveButton = (
     <button
@@ -399,8 +421,8 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
         ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_540px] items-start">
           {/* Ovládanie */}
-          <div className="min-w-0 rounded-[28px] bg-white/90 backdrop-blur border border-slate-200/80 shadow-xl shadow-slate-900/5 overflow-hidden">
-            <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-wrap items-center gap-3 justify-between">
+          <div className="min-w-0 rounded-[28px] bg-white/90 backdrop-blur border border-slate-200/80 shadow-xl shadow-slate-900/5 overflow-clip">
+            <div ref={stepsRef} className="scroll-mt-4 p-3 sm:p-4 border-b border-slate-100 flex flex-wrap items-center gap-3 justify-between">
               <Segmented
                 value={data.kind}
                 onChange={(v) => set("kind", v)}
@@ -416,21 +438,34 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
                       ]
                 }
               />
-              <div className="flex gap-1 overflow-x-auto cd-scroll" role="tablist">
-                {tabs.map(([id, label, icon]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === id}
-                    onClick={() => setTab(id)}
-                    className={`shrink-0 min-h-11 px-3.5 rounded-full text-sm font-medium transition ${
-                      tab === id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span aria-hidden="true">{icon}</span> {label}
-                  </button>
-                ))}
+              <div className="flex items-center gap-1 overflow-x-auto cd-scroll" role="tablist" aria-label={t.stepLabel}>
+                {tabs.map(([id, label], i) => {
+                  const current = tab === id;
+                  const done = i < stepIndex;
+                  return (
+                    <div key={id} className="flex items-center gap-1 shrink-0">
+                      {i > 0 && <span aria-hidden="true" className={`h-px w-3 sm:w-5 ${i <= stepIndex ? "bg-slate-900" : "bg-slate-200"}`} />}
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={current}
+                        onClick={() => goStep(id)}
+                        className={`inline-flex items-center gap-2 min-h-11 pl-1.5 ${current ? "pr-3.5" : "pr-1.5 sm:pr-3.5"} rounded-full text-sm font-medium transition ${
+                          current ? "bg-slate-900 text-white" : done ? "text-slate-900 hover:bg-slate-100" : "text-slate-500 hover:bg-slate-100"
+                        }`}
+                      >
+                        <span
+                          className={`size-7 grid place-items-center rounded-full text-xs font-semibold ${
+                            current ? "bg-white text-slate-900" : done ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {done ? "✓" : i + 1}
+                        </span>
+                        <span className={current ? "" : "hidden sm:inline"}>{label}</span>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -662,6 +697,28 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
               )}
 
               {error && <p className="mt-5 rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">{error}</p>}
+
+              {/* Navigácia sprievodcu */}
+              <div className={`mt-6 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 px-4 sm:px-6 py-4 border-t border-slate-100 bg-white/95 backdrop-blur lg:sticky lg:bottom-0 lg:z-10 rounded-b-[28px] ${prevStep ? "flex" : "hidden lg:flex"} items-center justify-between gap-3`}>
+                {prevStep ? (
+                  <button type="button" onClick={() => goStep(prevStep[0])} className="min-h-12 px-5 rounded-full text-slate-600 font-medium hover:bg-slate-100">
+                    ← {t.stepBack}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {nextStep ? (
+                  <button
+                    type="button"
+                    onClick={goNext}
+                    className="hidden lg:inline-flex items-center gap-2 min-h-12 px-6 rounded-full bg-slate-900 text-white font-medium shadow-lg shadow-slate-900/15 hover:bg-slate-800 active:scale-[0.98] transition"
+                  >
+                    {t.stepNext}: {nextStep[1]} →
+                  </button>
+                ) : (
+                  <div className="hidden lg:block w-full max-w-xs">{saveButton}</div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -710,7 +767,19 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
         >
           👁 {t.preview}
         </button>
-        <div className="flex-1">{saveButton}</div>
+        <div className="flex-1">
+          {nextStep && !edit ? (
+            <button
+              type="button"
+              onClick={goNext}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-12 px-6 rounded-full bg-slate-900 text-white font-medium shadow-lg shadow-slate-900/20 active:scale-[0.98] transition"
+            >
+              {t.stepNext}: {nextStep[1]} →
+            </button>
+          ) : (
+            saveButton
+          )}
+        </div>
       </div>
 
       {previewOpen && (
@@ -733,6 +802,9 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
 }
 
 /* ---------------------------------------------------------------- */
+
+/** Mimo komponentu — React Compiler inak považuje volanie za nečisté počas renderu. */
+const nowMs = () => Date.now();
 
 const input =
   "w-full min-h-12 rounded-2xl border border-slate-200 bg-white px-4 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent";

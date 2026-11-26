@@ -26,13 +26,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = CONTENT[data.lang];
   const title = `${namesText(data)} — ${formatDate(data.lang, data.date)}`;
   const description = data.kind === "save-the-date" ? c.stdShareText : c.shareText;
+  // Verzia v adrese obrázka — po úprave dizajnu dostane Messenger/WhatsApp/CDN nový obrázok, nie starý z cache.
+  const image = { url: `/odpocet/${slug}/obrazok?f=og&v=${row.updatedAt.getTime().toString(36)}`, width: 1200, height: 630, alt: title };
   return {
     title: { absolute: title },
     description,
     // Obsah od používateľov — do vyhľadávačov nepatrí.
     robots: { index: false, follow: true },
-    openGraph: { title, description, type: "website", siteName: operator().product, url: `/odpocet/${slug}` },
-    twitter: { card: "summary_large_image", title, description },
+    openGraph: { title, description, type: "website", siteName: operator().product, url: `/odpocet/${slug}`, images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 

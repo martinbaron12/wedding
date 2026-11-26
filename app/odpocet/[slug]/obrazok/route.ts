@@ -18,7 +18,9 @@ export async function GET(request: Request, ctx: RouteContext<"/odpocet/[slug]/o
   const host = (await currentOrigin()).replace(/^https?:\/\//, "");
   const img = await renderCountdownImage(countdownData(row), format, `${host}/odpocet/${slug}`);
   const headers = new Headers(img.headers);
-  headers.set("Cache-Control", "public, max-age=600");
+  // S verziou (`v`) sa adresa po každej úprave zmení, takže sa smie cachovať dlhšie
+  // (počet dní v náhľade sa aj tak mení raz za deň).
+  headers.set("Cache-Control", new URL(request.url).searchParams.has("v") ? "public, max-age=3600, s-maxage=3600" : "public, max-age=600");
   headers.set("Content-Disposition", `inline; filename="${slug}-${format}.png"`);
   return new Response(img.body, { status: 200, headers });
 }
