@@ -36,7 +36,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/odpocet/[slug]/
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//nasden//odpocet//SK",
+    "PRODID:-//weddingo//odpocet//SK",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

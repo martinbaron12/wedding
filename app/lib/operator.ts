@@ -12,7 +12,7 @@
  *   OPERATOR_IC_DPH    IČ DPH (iba platca DPH; bez neho „Nie som platiteľ DPH“)
  *   OPERATOR_REGISTER  zápis v registri, napr. „Živnostenský register OÚ Bratislava, č. …“
  *   SUPPORT_EMAIL      kontaktný e-mail pre zákazníkov
- *   PRODUCT_NAME       názov služby (predvolene „Svadobná stránka“)
+ *   PRODUCT_NAME       názov služby (predvolene „Weddingo“)
  */
 
 function env(name: string): string | null {
@@ -32,7 +32,7 @@ export function operator() {
     icDph: env("OPERATOR_IC_DPH"),
     register: filled("OPERATOR_REGISTER", "zápis v registri"),
     email: filled("SUPPORT_EMAIL", "kontaktný e-mail"),
-    product: env("PRODUCT_NAME") ?? "Svadobná stránka",
+    product: env("PRODUCT_NAME") ?? "Weddingo",
   };
 }
 

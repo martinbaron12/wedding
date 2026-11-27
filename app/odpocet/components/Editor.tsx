@@ -753,6 +753,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
       </section>
 
       {!edit && <HowItWorks t={t} />}
+      {!edit && <Faq t={t} />}
       {!edit && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
           <Upsell t={t} product={product} />
@@ -1241,6 +1242,26 @@ function HowItWorks({ t }: { t: (typeof UI)[UiLang] }) {
   );
 }
 
+
+/** Časté otázky — viditeľný text pre ľudí aj vyhľadávače (rovnaké ako FAQ v JSON-LD). */
+function Faq({ t }: { t: (typeof UI)[UiLang] }) {
+  return (
+    <section className="max-w-3xl mx-auto px-4 sm:px-6 pb-16">
+      <h2 className="font-serif text-3xl text-slate-900 text-center">{t.faqTitle}</h2>
+      <div className="mt-8 grid gap-3">
+        {t.faq.map(([q, a]) => (
+          <details key={q} className="group rounded-2xl bg-white/80 border border-slate-200 px-5 py-4 shadow-sm">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-900 [&::-webkit-details-marker]:hidden">
+              <h3>{q}</h3>
+              <span className="text-xl text-slate-400 transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+            </summary>
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">{a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function Mine({ t, items, host }: { t: (typeof UI)[UiLang]; items: MineItem[]; host: string }) {
   return (
