@@ -51,7 +51,7 @@ export default function PublicView({
         <div className="mx-auto w-full max-w-[560px] pt-6 pb-4 flex flex-col gap-5">
           {editToken && (
             <Link
-              href={`/odpocet/${slug}/upravit?k=${encodeURIComponent(editToken)}`}
+              href={`/save-the-date/${slug}/upravit?k=${encodeURIComponent(editToken)}`}
               className="self-center inline-flex items-center gap-2 min-h-11 px-5 rounded-full bg-white border border-slate-200 text-slate-800 text-sm font-medium shadow-sm hover:bg-slate-50"
             >
               ✏️ {uiFor(data.lang).edit}
@@ -114,7 +114,7 @@ export default function PublicView({
 
         {editToken && (
           <Link
-            href={`/odpocet/${slug}/upravit?k=${encodeURIComponent(editToken)}`}
+            href={`/save-the-date/${slug}/upravit?k=${encodeURIComponent(editToken)}`}
             className="self-center inline-flex items-center gap-2 min-h-11 px-5 rounded-full bg-white/85 backdrop-blur border border-white text-slate-800 text-sm font-medium shadow-sm hover:bg-white"
           >
             ✏️ {uiFor(data.lang).edit}

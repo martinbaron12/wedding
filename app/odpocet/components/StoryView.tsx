@@ -340,7 +340,7 @@ function Block({
 
     case "button":
     case "calendar": {
-      const href = b.type === "calendar" ? (slug ? `/odpocet/${slug}/kalendar` : undefined) : b.url || undefined;
+      const href = b.type === "calendar" ? (slug ? `/save-the-date/${slug}/kalendar` : undefined) : b.url || undefined;
       const solid = b.variant === "solid";
       return (
         <a

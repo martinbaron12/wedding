@@ -1,8 +1,8 @@
 import { currentOrigin, isPlatformHost } from "@/app/lib/wedding";
 
-import { namesText } from "../../lib/designs";
-import { CONTENT } from "../../lib/i18n";
-import { countdownData, getCountdown } from "../../lib/server";
+import { namesText } from "@/app/odpocet/lib/designs";
+import { CONTENT } from "@/app/odpocet/lib/i18n";
+import { countdownData, getCountdown } from "@/app/odpocet/lib/server";
 
 function esc(text: string): string {
   return text.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
@@ -13,13 +13,13 @@ function utc(d: Date): string {
 }
 
 /** Udalosť do kalendára (Apple, Outlook) — .ics. */
-export async function GET(_request: Request, ctx: RouteContext<"/odpocet/[slug]/kalendar">) {
+export async function GET(_request: Request, ctx: RouteContext<"/save-the-date/[slug]/kalendar">) {
   if (!(await isPlatformHost())) return new Response("Not found", { status: 404 });
   const { slug } = await ctx.params;
   const row = await getCountdown(slug);
   if (!row) return new Response("Not found", { status: 404 });
   const data = countdownData(row);
-  const url = `${await currentOrigin()}/odpocet/${slug}`;
+  const url = `${await currentOrigin()}/save-the-date/${slug}`;
   const title = `${CONTENT[data.lang].wedding}: ${namesText(data)}`;
 
   let when: string[];

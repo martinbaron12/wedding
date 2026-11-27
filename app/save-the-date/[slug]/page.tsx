@@ -9,10 +9,10 @@ import { currentOrigin, requirePlatformHost } from "@/app/lib/wedding";
 import { db } from "@/db";
 import { countdowns } from "@/db/schema";
 
-import PublicView from "../components/PublicView";
-import { namesText } from "../lib/designs";
-import { CONTENT, formatDate } from "../lib/i18n";
-import { countdownData, getCountdown } from "../lib/server";
+import PublicView from "@/app/odpocet/components/PublicView";
+import { namesText } from "@/app/odpocet/lib/designs";
+import { CONTENT, formatDate } from "@/app/odpocet/lib/i18n";
+import { countdownData, getCountdown } from "@/app/odpocet/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +28,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${namesText(data)} — ${formatDate(data.lang, data.date)}`;
   const description = data.kind === "save-the-date" ? c.stdShareText : c.shareText;
   // Verzia v adrese obrázka — po úprave dizajnu dostane Messenger/WhatsApp/CDN nový obrázok, nie starý z cache.
-  const image = { url: `/odpocet/${slug}/obrazok?f=og&v=${row.updatedAt.getTime().toString(36)}`, width: 1200, height: 630, alt: title };
+  const image = { url: `/save-the-date/${slug}/obrazok?f=og&v=${row.updatedAt.getTime().toString(36)}`, width: 1200, height: 630, alt: title };
   return {
     title: { absolute: title },
     description,
     // Obsah od používateľov — do vyhľadávačov nepatrí.
     robots: { index: false, follow: true },
-    openGraph: { title, description, type: "website", siteName: operator().product, url: `/odpocet/${slug}`, images: [image] },
+    openGraph: { title, description, type: "website", siteName: operator().product, url: `/save-the-date/${slug}`, images: [image] },
     twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
@@ -61,7 +61,7 @@ export default async function CountdownPage({ params, searchParams }: Props) {
     <PublicView
       slug={slug}
       data={countdownData(row)}
-      url={`${await currentOrigin()}/odpocet/${slug}`}
+      url={`${await currentOrigin()}/save-the-date/${slug}`}
       eventAtIso={row.eventAt.toISOString()}
       embed={embed === "1"}
       product={operator().product}

@@ -235,10 +235,10 @@ function LinkTable({ rows, show, empty, internal = false }: { rows: LinkRow[]; s
           {rows.map((r) => (
             <tr key={r.slug} className="border-t border-slate-100">
               <td className="px-2 py-2 max-w-0 w-full">
-                <a href={`/odpocet/${r.slug}`} target="_blank" rel="noreferrer" className="block truncate text-slate-900 hover:underline">
+                <a href={`/save-the-date/${r.slug}`} target="_blank" rel="noreferrer" className="block truncate text-slate-900 hover:underline">
                   {[r.name1, r.name2].filter(Boolean).join(" & ") || r.slug}
                 </a>
-                <span className="block truncate text-xs text-slate-400">/odpocet/{r.slug}</span>
+                <span className="block truncate text-xs text-slate-400">/save-the-date/{r.slug}</span>
               </td>
               <td className="px-2 py-2 whitespace-nowrap text-slate-600" title={r.mode}>
                 {MODE_ICON[r.mode] ?? ""} {r.kind === "save-the-date" ? "STD" : "Odpočet"}

@@ -6,14 +6,14 @@ import { notFound } from "next/navigation";
 import { operator } from "@/app/lib/operator";
 import { currentOrigin, requirePlatformHost } from "@/app/lib/wedding";
 
-import CanvasPoster from "../../components/CanvasPoster";
-import OwnerPanel from "../../components/OwnerPanel";
-import Poster from "../../components/Poster";
-import StoryView from "../../components/StoryView";
-import Upsell from "../../components/Upsell";
-import { WEDDING_SITE_READY } from "../../lib/launch";
-import { UI, UI_LANGS, isUiLang, langFromAcceptLanguage } from "../../lib/i18n";
-import { countdownData, getCountdown, tokenMatches } from "../../lib/server";
+import CanvasPoster from "@/app/odpocet/components/CanvasPoster";
+import OwnerPanel from "@/app/odpocet/components/OwnerPanel";
+import Poster from "@/app/odpocet/components/Poster";
+import StoryView from "@/app/odpocet/components/StoryView";
+import Upsell from "@/app/odpocet/components/Upsell";
+import { WEDDING_SITE_READY } from "@/app/odpocet/lib/launch";
+import { UI, UI_LANGS, isUiLang, langFromAcceptLanguage } from "@/app/odpocet/lib/i18n";
+import { countdownData, getCountdown, tokenMatches } from "@/app/odpocet/lib/server";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ export default async function CountdownDonePage({ params, searchParams }: Props)
   const std = data.kind === "save-the-date";
   const home = "/save-the-date";
   const product = operator().product;
-  const url = `/odpocet/${slug}`;
+  const url = `/save-the-date/${slug}`;
   const title = std && uiLang === "sk" ? "Hotovo! Vaše Save the Date je online 🎉" : t.doneTitle;
 
   return (

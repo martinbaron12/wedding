@@ -1,13 +1,13 @@
 import { currentOrigin, isPlatformHost } from "@/app/lib/wedding";
 
-import { renderCountdownImage, type ImageFormat } from "../../lib/og";
-import { countdownData, getCountdown } from "../../lib/server";
+import { renderCountdownImage, type ImageFormat } from "@/app/odpocet/lib/og";
+import { countdownData, getCountdown } from "@/app/odpocet/lib/server";
 
 /**
  * Obrázok odpočtu na stiahnutie / zdieľanie:
  * `?f=story` (1080×1920, Instagram story), `?f=square` (1080×1080), `?f=og`.
  */
-export async function GET(request: Request, ctx: RouteContext<"/odpocet/[slug]/obrazok">) {
+export async function GET(request: Request, ctx: RouteContext<"/save-the-date/[slug]/obrazok">) {
   if (!(await isPlatformHost())) return new Response("Not found", { status: 404 });
   const { slug } = await ctx.params;
   const row = await getCountdown(slug);
@@ -16,7 +16,7 @@ export async function GET(request: Request, ctx: RouteContext<"/odpocet/[slug]/o
   const f = new URL(request.url).searchParams.get("f");
   const format: ImageFormat = f === "square" || f === "og" ? f : "story";
   const host = (await currentOrigin()).replace(/^https?:\/\//, "");
-  const img = await renderCountdownImage(countdownData(row), format, `${host}/odpocet/${slug}`);
+  const img = await renderCountdownImage(countdownData(row), format, `${host}/save-the-date/${slug}`);
   const headers = new Headers(img.headers);
   // S verziou (`v`) sa adresa po každej úprave zmení, takže sa smie cachovať dlhšie
   // (počet dní v náhľade sa aj tak mení raz za deň).

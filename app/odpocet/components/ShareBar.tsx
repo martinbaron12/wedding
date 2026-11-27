@@ -81,7 +81,7 @@ export default function ShareBar({ url, slug, data, title, compact = false, even
   const storyImage = async (format: "story" | "square") => {
     setBusy(true);
     try {
-      const res = await fetch(`/odpocet/${slug}/obrazok?f=${format}&v=${Date.now()}`);
+      const res = await fetch(`/save-the-date/${slug}/obrazok?f=${format}&v=${Date.now()}`);
       const blob = await res.blob();
       const file = new File([blob], `${slug}-${format}.png`, { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) {
@@ -180,7 +180,7 @@ export default function ShareBar({ url, slug, data, title, compact = false, even
                 >
                   {c.googleCal}
                 </a>
-                <a href={`/odpocet/${slug}/kalendar`} className="block px-3 py-2.5 rounded-xl hover:bg-slate-50 text-slate-700">
+                <a href={`/save-the-date/${slug}/kalendar`} className="block px-3 py-2.5 rounded-xl hover:bg-slate-50 text-slate-700">
                   {c.icsCal} (.ics)
                 </a>
               </div>

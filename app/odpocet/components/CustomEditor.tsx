@@ -289,7 +289,7 @@ export default function CustomEditor({ mode, uiLang, product, edit, embedded = f
         moveVersions(versionsKey, linkKey);
         quickSaveVersion(linkKey, custom, `Uložené ${stamp()}`);
         setCreated({ slug: r.slug, token: r.token });
-        router.push(`/odpocet/${r.slug}/hotovo?k=${encodeURIComponent(r.token)}`);
+        router.push(`/save-the-date/${r.slug}/hotovo?k=${encodeURIComponent(r.token)}`);
       }
     } catch {
       setError(t.errors.generic);
@@ -391,7 +391,7 @@ export default function CustomEditor({ mode, uiLang, product, edit, embedded = f
       </button>
       {edit && (
         <div className="flex flex-wrap gap-2">
-            <Link href={`/odpocet/${edit.slug}`} target="_blank" className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-full border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:border-slate-500 hover:bg-slate-50 transition">
+            <Link href={`/save-the-date/${edit.slug}`} target="_blank" className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-full border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:border-slate-500 hover:bg-slate-50 transition">
               {t.open} ↗
             </Link>
             <button type="button" onClick={() => setConfirmDelete(true)} className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-full border border-rose-200 bg-white text-sm font-medium text-rose-600 hover:border-rose-400 hover:bg-rose-50 transition">

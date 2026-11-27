@@ -5,11 +5,11 @@ import { notFound } from "next/navigation";
 import { operator } from "@/app/lib/operator";
 import { currentOrigin, requirePlatformHost } from "@/app/lib/wedding";
 
-import CustomEditor from "../../components/CustomEditor";
-import Editor from "../../components/Editor";
-import { getVisibleTemplates } from "../../lib/template-settings";
-import { UI_LANGS, isUiLang, langFromAcceptLanguage } from "../../lib/i18n";
-import { countdownData, getCountdown, tokenMatches } from "../../lib/server";
+import CustomEditor from "@/app/odpocet/components/CustomEditor";
+import Editor from "@/app/odpocet/components/Editor";
+import { getVisibleTemplates } from "@/app/odpocet/lib/template-settings";
+import { UI_LANGS, isUiLang, langFromAcceptLanguage } from "@/app/odpocet/lib/i18n";
+import { countdownData, getCountdown, tokenMatches } from "@/app/odpocet/lib/server";
 
 export const dynamic = "force-dynamic";
 

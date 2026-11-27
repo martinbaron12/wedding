@@ -23,7 +23,7 @@ export default function OwnerPanel({
   data: CountdownData;
   eventAtIso: string | null;
 }) {
-  const url = `${origin}/odpocet/${slug}`;
+  const url = `${origin}/save-the-date/${slug}`;
   const editUrl = `${url}/upravit?k=${encodeURIComponent(token)}`;
   const embed = `<iframe src="${url}?embed=1" title="${namesText(data).replace(/"/g, "")}" style="border:0;width:100%;max-width:480px;aspect-ratio:4/5" loading="lazy"></iframe>`;
   const [qr, setQr] = useState<string | null>(null);

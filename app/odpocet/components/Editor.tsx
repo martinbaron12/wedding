@@ -275,7 +275,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
           /* nič */
         }
         setCreated({ slug: r.slug, token: r.token });
-        router.push(`/odpocet/${r.slug}/hotovo?k=${encodeURIComponent(r.token)}`);
+        router.push(`/save-the-date/${r.slug}/hotovo?k=${encodeURIComponent(r.token)}`);
       }
     } catch {
       setError(t.errors.generic);
@@ -376,11 +376,11 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
             <div>
               <h1 className="font-serif text-3xl text-slate-900">{t.editTitle}</h1>
               <p className="text-sm text-slate-500 mt-1">
-                {host}/odpocet/{edit.slug} · {edit.views} {t.views}
+                {host}/save-the-date/{edit.slug} · {edit.views} {t.views}
               </p>
             </div>
             <Link
-              href={`/odpocet/${edit.slug}`}
+              href={`/save-the-date/${edit.slug}`}
               className="inline-flex items-center min-h-11 px-5 rounded-full bg-white border border-slate-200 text-slate-800 text-sm font-medium hover:bg-slate-50"
             >
               {t.view} →
@@ -618,7 +618,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
                   {!edit && (
                     <Field label={t.link} hint={t.linkHint}>
                       <div className="flex items-stretch rounded-2xl border border-slate-200 bg-white focus-within:ring-2 focus-within:ring-brand-400 overflow-hidden">
-                        <span className="hidden sm:flex items-center pl-4 pr-1 text-sm text-slate-400 whitespace-nowrap">{host}/odpocet/</span>
+                        <span className="hidden sm:flex items-center pl-4 pr-1 text-sm text-slate-400 whitespace-nowrap">{host}/save-the-date/</span>
                         <input
                           value={effectiveSlug}
                           onChange={(e) => {
@@ -1273,14 +1273,14 @@ function Mine({ t, items, host }: { t: (typeof UI)[UiLang]; items: MineItem[]; h
             <span className="min-w-0">
               <span className="block font-medium text-slate-900 truncate">{m.title || m.slug}</span>
               <span className="block text-xs text-slate-400 truncate">
-                {host}/odpocet/{m.slug}
+                {host}/save-the-date/{m.slug}
               </span>
             </span>
             <span className="flex gap-2 shrink-0">
-              <Link href={`/odpocet/${m.slug}`} className="text-sm text-slate-600 hover:text-slate-900">
+              <Link href={`/save-the-date/${m.slug}`} className="text-sm text-slate-600 hover:text-slate-900">
                 {t.view}
               </Link>
-              <Link href={`/odpocet/${m.slug}/upravit?k=${encodeURIComponent(m.token)}`} className="text-sm font-medium text-brand-700 hover:underline">
+              <Link href={`/save-the-date/${m.slug}/upravit?k=${encodeURIComponent(m.token)}`} className="text-sm font-medium text-brand-700 hover:underline">
                 {t.edit}
               </Link>
             </span>
