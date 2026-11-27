@@ -151,7 +151,7 @@ export default function TemplateAdmin({ initial, primary }: { initial: CatalogEn
             <h1 className="font-serif text-2xl text-slate-900">{std ? "Admin · Save the Date" : "Admin · Odpočet"}</h1>
             <p className="text-sm text-slate-500">
               Viditeľných {visibleCount} z {list.length} · poradie platí pre /odpocet aj /save-the-date (prvý typ stránky ide vždy na začiatok) ·{" "}
-              <Link href={std ? "/save-the-date" : "/odpocet"} className="underline hover:text-slate-800">
+              <Link href="/save-the-date" className="underline hover:text-slate-800">
                 otvoriť stránku
               </Link>{" "}
               ·{" "}

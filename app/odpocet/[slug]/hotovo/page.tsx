@@ -11,6 +11,7 @@ import OwnerPanel from "../../components/OwnerPanel";
 import Poster from "../../components/Poster";
 import StoryView from "../../components/StoryView";
 import Upsell from "../../components/Upsell";
+import { WEDDING_SITE_READY } from "../../lib/launch";
 import { UI, UI_LANGS, isUiLang, langFromAcceptLanguage } from "../../lib/i18n";
 import { countdownData, getCountdown, tokenMatches } from "../../lib/server";
 
@@ -40,7 +41,7 @@ export default async function CountdownDonePage({ params, searchParams }: Props)
   const uiLang = custom ? "sk" : isUiLang(data.lang) ? data.lang : isUiLang(fromHeader) ? fromHeader : "en";
   const t = UI[uiLang];
   const std = data.kind === "save-the-date";
-  const home = std ? "/save-the-date" : "/odpocet";
+  const home = "/save-the-date";
   const product = operator().product;
   const url = `/odpocet/${slug}`;
   const title = std && uiLang === "sk" ? "Hotovo! Vaše Save the Date je online 🎉" : t.doneTitle;
@@ -48,7 +49,7 @@ export default async function CountdownDonePage({ params, searchParams }: Props)
   return (
     <main className="flex-1 bg-gradient-to-b from-rose-50 via-white to-sky-50">
       <nav className="max-w-7xl mx-auto w-full flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
-        <Link href="/" className="font-serif text-xl tracking-wide text-slate-900">
+        <Link href={WEDDING_SITE_READY ? "/" : home} className="font-serif text-xl tracking-wide text-slate-900">
           {product}
         </Link>
         <Link href={home} className="text-sm text-slate-600 hover:text-slate-900">

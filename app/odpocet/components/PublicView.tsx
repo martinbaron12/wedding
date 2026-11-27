@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { namesText, type CountdownData } from "../lib/designs";
 import { CONTENT, uiFor } from "../lib/i18n";
+import { WEDDING_SITE_READY } from "../lib/launch";
 import { mineToken } from "../lib/mine";
 import Poster from "./Poster";
 import ShareBar from "./ShareBar";
@@ -31,6 +32,7 @@ export default function PublicView({
 }) {
   const c = CONTENT[data.lang];
   const s = data.style;
+  const createHref = `/save-the-date?lang=${data.lang}`;
   const [editToken, setEditToken] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,7 +78,7 @@ export default function PublicView({
           </Link>
           <p className="text-center text-xs" style={{ color: `color-mix(in srgb, ${custom.story.theme.text} 60%, transparent)` }}>
             {c.poweredBy}{" "}
-            <Link href="/" className="underline underline-offset-2 hover:opacity-80">
+            <Link href={WEDDING_SITE_READY ? "/" : createHref} className="underline underline-offset-2 hover:opacity-80">
               {product}
             </Link>
           </p>
@@ -125,7 +127,7 @@ export default function PublicView({
         </section>
 
         <Link
-          href={`/odpocet?lang=${data.lang}&ref=${encodeURIComponent(slug)}`}
+          href={`/save-the-date?lang=${data.lang}&ref=${encodeURIComponent(slug)}`}
           className="group rounded-3xl bg-slate-900 text-white p-5 flex items-center gap-4 shadow-xl hover:bg-slate-800 transition"
         >
           <span className="text-3xl" aria-hidden="true">
@@ -142,7 +144,7 @@ export default function PublicView({
 
         <p className="text-center text-xs" style={{ color: `color-mix(in srgb, ${s.text} 65%, transparent)` }}>
           {c.poweredBy}{" "}
-          <Link href="/" className="underline underline-offset-2 hover:opacity-80">
+          <Link href={WEDDING_SITE_READY ? "/" : createHref} className="underline underline-offset-2 hover:opacity-80">
             {product}
           </Link>
         </p>

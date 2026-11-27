@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import ComingSoon from "./components/ComingSoon";
 import Landing from "./components/Landing";
@@ -7,11 +8,14 @@ import { canViewWedding, getCurrentRole, getCurrentUser } from "./lib/auth";
 import { formatPrice, sellingEnabled } from "./lib/billing";
 import { blockAnchor } from "./lib/page-blocks";
 import { getPage } from "./lib/page-server";
+import { WEDDING_SITE_READY } from "./odpocet/lib/launch";
 import { isPlatformHost, requireWedding, weddingBaseHost } from "./lib/wedding";
 
 export default async function Home() {
   // Hlavná doména (bez svadby) → predstavenie produktu.
   if (await isPlatformHost()) {
+    // Kým celá svadobná stránka nie je spustená, hlavná doména vedie na Save the Date.
+    if (!WEDDING_SITE_READY) redirect("/save-the-date");
     return (
       <Landing
         loggedIn={Boolean(await getCurrentUser())}

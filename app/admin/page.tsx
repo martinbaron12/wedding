@@ -52,10 +52,7 @@ export default async function AdminPage({ searchParams }: Props) {
           <div className="flex flex-wrap gap-1 text-sm">
             <span className="min-h-9 inline-flex items-center px-3 rounded-full bg-slate-100 font-medium text-slate-900">📊 Metriky</span>
             <Link href="/save-the-date/admin" className="min-h-9 inline-flex items-center px-3 rounded-full text-slate-600 hover:bg-slate-100">
-              💌 Šablóny Save the Date
-            </Link>
-            <Link href="/odpocet/admin" className="min-h-9 inline-flex items-center px-3 rounded-full text-slate-600 hover:bg-slate-100">
-              ⏳ Šablóny odpočtu
+              🎨 Šablóny
             </Link>
           </div>
         </div>
@@ -65,7 +62,7 @@ export default async function AdminPage({ searchParams }: Props) {
         <header>
           <h1 className="font-serif text-3xl text-slate-900">Save the Date a odpočet</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Bezplatné odkazy z /save-the-date a /odpocet. Čísla sú živé z databázy, dni v slovenskom čase. Bez interných odkazov
+            Bezplatné odkazy z /save-the-date (Save the Date aj odpočet). Čísla sú živé z databázy, dni v slovenskom čase. Bez interných odkazov
             {summary.internal ? ` (${summary.internal} skrytých — dole)` : ""}: čo vytvoríš prihlásený ako admin, sa nepočíta, a tvoje otvorenia sa nerátajú do načítaní.
           </p>
         </header>

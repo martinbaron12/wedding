@@ -15,6 +15,7 @@ import { removeMine, saveMine } from "../lib/mine";
 import { sanitizeStory, starterStory, type StoryDoc } from "../lib/story";
 import CanvasEditor from "./CanvasEditor";
 import StoryEditor from "./StoryEditor";
+import { WEDDING_SITE_READY } from "../lib/launch";
 import Versions, { loadVersions, moveVersions, quickSaveVersion } from "./Versions";
 
 export type CustomMode = CustomDesign["type"];
@@ -23,7 +24,8 @@ type Kind = CountdownData["kind"];
 
 /** Rozpracovaný návrh — zvlášť pre každý režim a typ (odpočet / Save the Date). */
 const draftKey = (mode: CustomMode, kind: Kind) => `nasden:custom-${mode}-${kind}`;
-const HOME: Record<Kind, string> = { countdown: "/odpocet", "save-the-date": "/save-the-date" };
+// Odpočet aj Save the Date sa vytvárajú na /save-the-date.
+const HOME: Record<Kind, string> = { countdown: "/save-the-date", "save-the-date": "/save-the-date" };
 
 type Props = {
   mode: CustomMode;
@@ -308,7 +310,7 @@ export default function CustomEditor({ mode, uiLang, product, edit, embedded = f
 
   const nav = (
     <nav className="max-w-7xl mx-auto w-full flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
-      <Link href="/" className="font-serif text-xl tracking-wide text-slate-900">
+      <Link href={WEDDING_SITE_READY ? "/" : HOME[kind]} className="font-serif text-xl tracking-wide text-slate-900">
         {product}
       </Link>
       <Link href={HOME[kind]} className="text-sm text-slate-600 hover:text-slate-900">

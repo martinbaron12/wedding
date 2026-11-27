@@ -38,7 +38,7 @@ export default function Landing({
         <span className="font-serif text-xl tracking-wide text-brand-900">{operator().product}</span>
         <span className="flex items-center gap-2">
           <Link
-            href="/odpocet"
+            href="/save-the-date"
             className="hidden sm:inline-flex items-center min-h-11 px-4 py-2 rounded-full text-brand-800 text-sm font-medium hover:bg-white/60 transition-colors"
           >
             Odpočet zadarmo
@@ -78,7 +78,7 @@ export default function Landing({
 
       <section className="max-w-5xl mx-auto px-6 pb-10">
         <Link
-          href="/odpocet"
+          href="/save-the-date"
           className="group flex flex-col sm:flex-row sm:items-center gap-4 rounded-3xl bg-gradient-to-r from-rose-100 via-white to-sky-100 border border-white shadow-lg p-5 sm:p-6 hover:shadow-xl transition"
         >
           <span className="text-4xl" aria-hidden="true">

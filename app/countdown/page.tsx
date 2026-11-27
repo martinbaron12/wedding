@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Anglický alias: /countdown → /odpocet v angličtine. */
+/** Anglický alias: /countdown → /save-the-date v angličtine. */
 export default function CountdownAlias() {
-  redirect("/odpocet?lang=en");
+  redirect("/save-the-date?lang=en");
 }
