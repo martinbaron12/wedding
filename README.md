@@ -2,7 +2,7 @@
 
 **All-in-one wedding website & planning platform.** Couples get their own wedding site on a custom subdomain, plus a complete toolkit to manage guests, RSVPs, seating, music and photos — all in one place.
 
-🔗 **Live demo:** [wedding-alpha-olive.vercel.app](https://wedding-alpha-olive.vercel.app)
+🔗 **Live:** [nasden.online](https://nasden.online/)
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
