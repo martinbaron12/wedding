@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 
 import { namesText, type CountdownData } from "../lib/designs";
 import { CONTENT, uiFor } from "../lib/i18n";
-import { WEDDING_SITE_READY } from "../lib/launch";
 import { mineToken } from "../lib/mine";
 import Poster from "./Poster";
 import ShareBar from "./ShareBar";
@@ -32,7 +31,6 @@ export default function PublicView({
 }) {
   const c = CONTENT[data.lang];
   const s = data.style;
-  const createHref = `/save-the-date?lang=${data.lang}`;
   const [editToken, setEditToken] = useState<string | null>(null);
 
   useEffect(() => {
@@ -78,7 +76,7 @@ export default function PublicView({
           </Link>
           <p className="text-center text-xs" style={{ color: `color-mix(in srgb, ${custom.story.theme.text} 60%, transparent)` }}>
             {c.poweredBy}{" "}
-            <Link href={WEDDING_SITE_READY ? "/" : createHref} className="underline underline-offset-2 hover:opacity-80">
+            <Link href="/" className="underline underline-offset-2 hover:opacity-80">
               {product}
             </Link>
           </p>
@@ -144,7 +142,7 @@ export default function PublicView({
 
         <p className="text-center text-xs" style={{ color: `color-mix(in srgb, ${s.text} 65%, transparent)` }}>
           {c.poweredBy}{" "}
-          <Link href={WEDDING_SITE_READY ? "/" : createHref} className="underline underline-offset-2 hover:opacity-80">
+          <Link href="/" className="underline underline-offset-2 hover:opacity-80">
             {product}
           </Link>
         </p>

@@ -1,9 +1,8 @@
 import Link from "next/link";
 
 import type { UI, UiLang } from "../lib/i18n";
-import { WEDDING_SITE_READY } from "../lib/launch";
 
-/** Pozvánka na celú svadobnú stránku — kým nie je spustená, iba „pripravujeme“. */
+/** Pozvánka na celú svadobnú stránku. */
 export default function Upsell({ t, product }: { t: (typeof UI)[UiLang]; product: string }) {
   const body = (
     <>
@@ -12,16 +11,6 @@ export default function Upsell({ t, product }: { t: (typeof UI)[UiLang]; product
       <p className="mt-2 text-white/80 max-w-2xl">{t.upsellText}</p>
     </>
   );
-  if (!WEDDING_SITE_READY) {
-    return (
-      <div className="block rounded-[28px] bg-gradient-to-br from-brand-600 to-brand-800 text-white p-6 sm:p-8 shadow-xl">
-        {body}
-        <span className="mt-5 inline-flex items-center gap-2 min-h-11 px-5 rounded-full bg-white/15 border border-white/30 text-white font-medium text-sm">
-          {t.upsellSoon}
-        </span>
-      </div>
-    );
-  }
   return (
     <Link
       href="/"

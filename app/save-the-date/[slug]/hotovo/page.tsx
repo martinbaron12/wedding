@@ -11,7 +11,6 @@ import OwnerPanel from "@/app/odpocet/components/OwnerPanel";
 import Poster from "@/app/odpocet/components/Poster";
 import StoryView from "@/app/odpocet/components/StoryView";
 import Upsell from "@/app/odpocet/components/Upsell";
-import { WEDDING_SITE_READY } from "@/app/odpocet/lib/launch";
 import { UI, UI_LANGS, isUiLang, langFromAcceptLanguage } from "@/app/odpocet/lib/i18n";
 import { countdownData, getCountdown, tokenMatches } from "@/app/odpocet/lib/server";
 
@@ -49,7 +48,7 @@ export default async function CountdownDonePage({ params, searchParams }: Props)
   return (
     <main className="flex-1 bg-gradient-to-b from-rose-50 via-white to-sky-50">
       <nav className="max-w-7xl mx-auto w-full flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
-        <Link href={WEDDING_SITE_READY ? "/" : home} className="font-serif text-xl tracking-wide text-slate-900">
+        <Link href="/" className="font-serif text-xl tracking-wide text-slate-900">
           {product}
         </Link>
         <Link href={home} className="text-sm text-slate-600 hover:text-slate-900">

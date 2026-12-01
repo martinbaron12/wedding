@@ -41,7 +41,6 @@ import { readMine, removeMine, saveMine, type MineItem } from "../lib/mine";
 import CustomEditor, { type CustomMode } from "./CustomEditor";
 import OwnerPanel from "./OwnerPanel";
 import Poster from "./Poster";
-import { WEDDING_SITE_READY } from "../lib/launch";
 import Upsell from "./Upsell";
 import { uploadCountdownImage } from "./upload-image";
 
@@ -298,7 +297,7 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
 
   const nav = (
     <nav className="max-w-7xl mx-auto w-full flex items-center justify-between gap-3 px-4 sm:px-6 py-4">
-      <Link href={WEDDING_SITE_READY ? "/" : "/save-the-date"} className="font-serif text-xl tracking-wide text-slate-900">
+      <Link href="/" className="font-serif text-xl tracking-wide text-slate-900">
         {product}
       </Link>
       <label className="flex items-center gap-2 text-sm text-slate-600">
