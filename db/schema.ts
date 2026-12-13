@@ -8,6 +8,7 @@ import {
   boolean,
   jsonb,
   timestamp,
+  date,
   integer,
   real,
   uniqueIndex,
@@ -52,6 +53,13 @@ export const weddings = pgTable("weddings", {
    * „Stránka sa pripravuje“ aj pri zaplatenej svadbe, členovia všetko.
    */
   hidden: boolean("hidden").notNull().default(false),
+  /**
+   * Dátum svadby (YYYY-MM-DD) — z neho checklist (/checklist) počíta
+   * termíny úloh a odpočet. NULL = ešte nezadaný.
+   */
+  weddingDate: date("wedding_date", { mode: "string" }),
+  /** Celkový rozpočet svadby v centoch (/rozpocet). NULL = nezadaný. */
+  budgetTotal: integer("budget_total"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -674,3 +682,81 @@ export const countdownCustomTemplates = pgTable("countdown_custom_templates", {
 });
 
 export type CountdownCustomTemplate = typeof countdownCustomTemplates.$inferSelect;
+
+/** Podúloha v checkliste (uložená v `checklist_tasks.subtasks`). */
+export type ChecklistSubtask = { id: string; text: string; done: boolean };
+
+/**
+ * Svadobný checklist (/checklist) — úlohy páru. Fáza (`phase`, kľúč z
+ * app/lib/checklist.ts) určuje odporúčaný termín relatívne k dátumu
+ * svadby, `due_date` ho môže prepísať pevným dátumom.
+ */
+export const checklistTasks = pgTable(
+  "checklist_tasks",
+  {
+    id: serial("id").primaryKey(),
+    weddingId: weddingId(),
+    title: varchar("title", { length: 200 }).notNull(),
+    notes: text("notes").notNull().default(""),
+    category: varchar("category", { length: 20 }).notNull().default("other"),
+    phase: varchar("phase", { length: 10 }).notNull().default("3m"),
+    dueDate: date("due_date", { mode: "string" }),
+    /** Kto úlohu rieši — kľúč z ASSIGNEES (app/lib/checklist.ts), "" = nikto. */
+    assignee: varchar("assignee", { length: 10 }).notNull().default(""),
+    starred: boolean("starred").notNull().default(false),
+    done: boolean("done").notNull().default(false),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    subtasks: jsonb("subtasks").$type<ChecklistSubtask[]>().notNull().default([]),
+    orderIndex: integer("order_index").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("checklist_tasks_wedding_idx").on(t.weddingId)],
+);
+
+export type ChecklistTask = typeof checklistTasks.$inferSelect;
+
+/** Platba k položke rozpočtu (uložená v `budget_items.payments`), suma v centoch. */
+export type BudgetPayment = {
+  id: string;
+  amount: number;
+  /** `deposit` = záloha, `final` = doplatok, `payment` = iná splátka. */
+  kind: "deposit" | "payment" | "final";
+  /** YYYY-MM-DD */
+  date: string;
+};
+
+/**
+ * Rozpočet svadby (/rozpocet) — položky výdavkov. Sumy sú v centoch (EUR).
+ * Položka môže byť naviazaná na úlohu z checklistu (`task_id`), vtedy ju
+ * checklist zobrazí pri úlohe a rozpočet ukáže stav úlohy.
+ */
+export const budgetItems = pgTable(
+  "budget_items",
+  {
+    id: serial("id").primaryKey(),
+    weddingId: weddingId(),
+    title: varchar("title", { length: 200 }).notNull(),
+    /** Kľúč z CATEGORIES (app/lib/checklist.ts) — rovnaké kategórie ako úlohy. */
+    category: varchar("category", { length: 20 }).notNull().default("other"),
+    /** Plánovaná suma. */
+    planned: integer("planned").notNull().default(0),
+    /** Skutočná cena (z ponuky / faktúry). NULL = zatiaľ iba odhad. */
+    actual: integer("actual"),
+    /** Súčet `payments` — prepočíta ho server pri každej zmene platieb. */
+    paid: integer("paid").notNull().default(0),
+    /** Platby (záloha, splátky, doplatok). */
+    payments: jsonb("payments").$type<BudgetPayment[]>().notNull().default([]),
+    /** Dohodnutá záloha. NULL = bez zálohy. */
+    deposit: integer("deposit"),
+    vendor: varchar("vendor", { length: 120 }).notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    /** Splatnosť doplatku. */
+    dueDate: date("due_date", { mode: "string" }),
+    taskId: integer("task_id").references(() => checklistTasks.id, { onDelete: "set null" }),
+    orderIndex: integer("order_index").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("budget_items_wedding_idx").on(t.weddingId), index("budget_items_task_idx").on(t.taskId)],
+);
+
+export type BudgetItem = typeof budgetItems.$inferSelect;

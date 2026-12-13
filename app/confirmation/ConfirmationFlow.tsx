@@ -142,7 +142,7 @@ export default function ConfirmationFlow({
                 setCode(e.target.value);
                 if (error) setError(null);
               }}
-              className="w-full px-4 py-3.5 rounded-2xl border-2 border-brand-200 bg-brand-50 text-brand-900 text-lg tracking-widest uppercase text-center focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
+              className="w-full px-4 py-3.5 rounded-2xl border-2 border-brand-200 bg-brand-50 text-brand-900 text-lg tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400"
             />
             {error && (
               <p className="mt-3 text-sm text-rose-600 text-center">{error}</p>

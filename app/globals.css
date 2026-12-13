@@ -121,3 +121,64 @@ html {
     animation: none;
   }
 }
+
+/* ---------- checklist (/checklist) ---------- */
+
+@keyframes cl-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.28); }
+  70% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+@keyframes cl-draw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes cl-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes cl-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@keyframes cl-ping {
+  0% { transform: scale(1); opacity: 0.7; }
+  80%, 100% { transform: scale(1.7); opacity: 0; }
+}
+
+@keyframes cl-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+
+@keyframes cl-strike {
+  from { background-size: 0% 2px; }
+  to { background-size: 100% 2px; }
+}
+
+.cl-pop { animation: cl-pop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.cl-draw { stroke-dasharray: 24; animation: cl-draw 0.35s 0.08s ease-out both; }
+.cl-in { animation: cl-in 0.35s ease-out both; }
+.cl-shimmer { animation: cl-shimmer 2.6s ease-in-out infinite; }
+.cl-ping { animation: cl-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; }
+.cl-slide-in { animation: cl-slide-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+
+/* Prečiarknutie, ktoré sa „nakreslí“ zľava doprava. */
+.cl-strike {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 55%;
+  background-size: 100% 2px;
+  animation: cl-strike 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-pop, .cl-draw, .cl-in, .cl-shimmer, .cl-ping, .cl-slide-in, .cl-strike {
+    animation: none;
+  }
+}

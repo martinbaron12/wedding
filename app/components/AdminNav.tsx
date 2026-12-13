@@ -11,6 +11,8 @@ const ADMIN_TABS: AdminTab[] = [
   { href: "/guests", label: "Hostia" },
   { href: "/invitations", label: "Pozvánky" },
   { href: "/seating", label: "Zasadací poriadok" },
+  { href: "/checklist", label: "Checklist" },
+  { href: "/rozpocet", label: "Rozpočet" },
   { href: "/editor", label: "Hlavná stránka" },
   { href: "/editor/potvrdenie", label: "Formulár potvrdenia" },
   { href: "/design", label: "Dizajn" },
