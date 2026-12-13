@@ -134,7 +134,9 @@ export default function CategorySelect({
 
   const triggerCls =
     variant === "chip"
-      ? `inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded-full border text-xs font-medium transition-shadow hover:shadow-sm ${meta.chipBg} ${meta.chipBorder} ${meta.chipText}`
+      ? selected.length > 1
+        ? "inline-flex items-center gap-1 max-w-full p-0.5 pr-1.5 rounded-2xl border border-transparent text-xs text-slate-400 transition-colors hover:border-brand-200 hover:bg-white"
+        : `inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 rounded-full border text-xs font-medium transition-shadow hover:shadow-sm ${meta.chipBg} ${meta.chipBorder} ${meta.chipText}`
       : "w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-brand-100 bg-white text-sm text-slate-800 text-left focus:outline-none focus:ring-2 focus:ring-brand-300";
 
   return (
@@ -156,7 +158,7 @@ export default function CategorySelect({
         }}
         className={`${triggerCls} disabled:opacity-60 ${className}`}
       >
-        {selected.length === 0 ? (
+        {variant === "chip" && selected.length > 1 ? null : selected.length === 0 ? (
           <span className="w-2 h-2 shrink-0 rounded-full bg-slate-300" />
         ) : (
           <span className="flex shrink-0 -space-x-0.5">
@@ -165,12 +167,39 @@ export default function CategorySelect({
             ))}
           </span>
         )}
-        <span
-          className={`flex-1 min-w-0 truncate ${variant === "input" && selected.length === 0 ? "text-slate-400" : ""}`}
-          title={selected.length > 1 ? label : undefined}
-        >
-          {label}
-        </span>
+        {variant === "chip" && selected.length > 1 ? (
+          // Viac kategórií = každá vlastný farebný štítok.
+          <span className="flex flex-wrap gap-1 min-w-0" title={label}>
+            {selected.map((id) => {
+              const m = categoryMeta(categories, id);
+              return (
+                <span key={id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ${m.chipBg} ${m.chipBorder} ${m.chipText}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${m.dot}`} />
+                  {m.label}
+                </span>
+              );
+            })}
+          </span>
+        ) : variant === "input" && selected.length > 1 ? (
+          <span className="flex flex-1 flex-wrap gap-1 min-w-0" title={label}>
+            {selected.map((id) => {
+              const m = categoryMeta(categories, id);
+              return (
+                <span key={id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs ${m.chipBg} ${m.chipBorder} ${m.chipText}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${m.dot}`} />
+                  {m.label}
+                </span>
+              );
+            })}
+          </span>
+        ) : (
+          <span
+            className={`flex-1 min-w-0 truncate ${variant === "input" && selected.length === 0 ? "text-slate-400" : ""}`}
+            title={selected.length > 1 ? label : undefined}
+          >
+            {label}
+          </span>
+        )}
         {chevron}
       </button>
 
@@ -182,6 +211,9 @@ export default function CategorySelect({
             className="fixed z-[70] flex flex-col rounded-2xl border border-brand-100 bg-white shadow-xl shadow-brand-900/15 overflow-hidden text-sm"
             onKeyDown={onKeyDown}
           >
+            <div className="px-3.5 pt-2.5 pb-1.5 text-[11px] text-slate-400 border-b border-brand-50">
+              Môžeš vybrať aj viac kategórií naraz.
+            </div>
             {searchable && (
               <div className="p-2 border-b border-brand-50">
                 <input
@@ -227,9 +259,20 @@ export default function CategorySelect({
                       id === null ? "text-slate-500" : "text-slate-800"
                     }`}
                   >
-                    <span className="w-4 shrink-0 text-brand-600" aria-hidden="true">
-                      {isSelected ? "✓" : ""}
-                    </span>
+                    {id === null ? (
+                      <span className="w-4 shrink-0 text-brand-600 text-center" aria-hidden="true">
+                        {isSelected ? "✓" : ""}
+                      </span>
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center text-[10px] leading-none ${
+                          isSelected ? "bg-brand-600 border-brand-600 text-white" : "border-slate-300 bg-white"
+                        }`}
+                      >
+                        {isSelected ? "✓" : ""}
+                      </span>
+                    )}
                     <span
                       className={`w-2.5 h-2.5 shrink-0 rounded-full ${
                         id === null ? "border border-dashed border-slate-400" : m.dot

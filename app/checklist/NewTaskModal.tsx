@@ -96,7 +96,7 @@ export default function NewTaskModal({ categories, category: initialCategory, as
           e.preventDefault();
           submit();
         }}
-        className="cl-pop relative w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl"
+        className="cl-pop relative w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 pt-5 pb-3 bg-gradient-to-br from-brand-50 to-white">
           <div>

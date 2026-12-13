@@ -113,7 +113,7 @@ export default function TaskDrawer({
     <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-label="Detail úlohy">
       <button aria-label="Zavrieť" onClick={onClose} className="absolute inset-0 bg-brand-950/30 backdrop-blur-[2px] cl-in" />
 
-      <aside className="cl-pop relative w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
+      <aside className="cl-pop relative w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto overflow-x-hidden rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
         {/* hlavička */}
         <div className={`relative px-5 pt-5 pb-4 ${task.done ? "bg-gradient-to-br from-emerald-50 to-white" : "bg-gradient-to-br from-brand-50 to-white"}`}>
           <div className="flex items-center justify-between mb-3">
@@ -164,7 +164,7 @@ export default function TaskDrawer({
           )}
         </div>
 
-        <div className="flex-1 px-5 py-4 grid gap-6 content-start">
+        <div className="flex-1 min-w-0 px-5 py-4 grid grid-cols-[minmax(0,1fr)] gap-6 content-start">
           {/* stav */}
           <Field label="Stav">
             <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">

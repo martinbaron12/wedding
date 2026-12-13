@@ -8,6 +8,7 @@ import { updateGuest, type UpdateGuestInput } from "@/app/actions/guests";
 import { intoleranceLabel } from "@/app/lib/rsvp-form";
 import type { Guest, Invitation } from "@/db/schema";
 
+import CategorySelect from "./CategorySelect";
 import InvitationSelect from "./InvitationSelect";
 import { useIsClient } from "./useIsClient";
 
@@ -40,6 +41,7 @@ export default function GuestDetailModal({
   const [name, setName] = useState(guest.name);
   const [invitationId, setInvitationId] = useState(guest.invitationId);
   const [isChild, setIsChild] = useState(guest.isChild);
+  const [categoryIds, setCategoryIds] = useState<number[]>(guest.categoryIds);
 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +71,7 @@ export default function GuestDetailModal({
       setName(openGuest.name);
       setInvitationId(openGuest.invitationId);
       setIsChild(openGuest.isChild);
+      setCategoryIds(openGuest.categoryIds);
       setError(null);
     }
   }
@@ -98,7 +101,8 @@ export default function GuestDetailModal({
   const dirty =
     name !== guest.name ||
     invitationId !== guest.invitationId ||
-    isChild !== guest.isChild;
+    isChild !== guest.isChild ||
+    [...categoryIds].sort().join() !== [...guest.categoryIds].sort().join();
 
   function handleSave() {
     setError(null);
@@ -115,7 +119,7 @@ export default function GuestDetailModal({
       message: guest.message,
       submitted: guest.submitted,
       submittedAt: guest.submittedAt ? guest.submittedAt.toISOString() : null,
-      categoryIds: guest.categoryIds,
+      categoryIds,
       isChild,
     };
 
@@ -202,6 +206,10 @@ export default function GuestDetailModal({
                 />
               </Field>
             </div>
+
+            <Field label="Kategórie (aj viac naraz)">
+              <CategorySelect value={categoryIds} onChange={setCategoryIds} />
+            </Field>
 
             <label className="flex items-center gap-3 cursor-pointer">
               <input
