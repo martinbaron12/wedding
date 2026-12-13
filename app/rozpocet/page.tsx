@@ -3,7 +3,7 @@ import { getChecklist } from "@/app/actions/checklist";
 import AdminNav from "@/app/components/AdminNav";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import { requireAdminPage } from "@/app/lib/auth";
-import { resolvePhases } from "@/app/lib/checklist";
+import { resolveCategories } from "@/app/lib/checklist";
 import { requireWedding } from "@/app/lib/wedding";
 
 import BudgetClient from "./BudgetClient";
@@ -29,8 +29,7 @@ export default async function BudgetPage() {
             initialItems={items}
             initialTotal={wedding.budgetTotal}
             tasks={tasks.map((t) => ({ id: t.id, title: t.title, done: t.done, phase: t.phase, dueDate: t.dueDate }))}
-            weddingDate={wedding.weddingDate}
-            phases={resolvePhases(wedding.checklistPhases)}
+            initialCategories={resolveCategories(wedding.categories)}
             today={today}
           />
         </div>

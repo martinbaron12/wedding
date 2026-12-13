@@ -1,85 +1,97 @@
 /**
- * Svadobný checklist — fázy, kategórie, kto úlohu rieši a odporúčaný plán.
+ * Svadobný checklist — kategórie, urgencia, kto úlohu rieši a odporúčaný plán.
  * Bez importov z DB, používa ho server (app/actions/checklist.ts) aj klient
  * (app/checklist/ChecklistClient.tsx).
  */
 
-/** Kľúč fázy — predvolené „12m“, „day“…; vlastné „p“ + náhodné znaky. */
-export type PhaseKey = string;
-
-export type Phase = {
-  key: PhaseKey;
-  label: string;
-  /** Odporúčaný termín: koľko dní pred svadbou (0 = deň D, záporné = po svadbe). */
-  daysBefore: number;
-  emoji: string;
+/**
+ * Kedy sa úloha z odporúčaného plánu robí — koľko dní pred svadbou
+ * (záporné = po svadbe). Z neho sa pri načítaní plánu vypočíta termín.
+ */
+export const TEMPLATE_DAYS_BEFORE: Record<string, number> = {
+  "12m": 365,
+  "9m": 270,
+  "6m": 180,
+  "3m": 90,
+  "1m": 30,
+  "2w": 7,
+  week: 1,
+  day: 0,
+  after: -30,
 };
 
-export const DEFAULT_PHASES: Phase[] = [
-  { key: "12m", label: "12 a viac mesiacov pred", daysBefore: 365, emoji: "💍" },
-  { key: "9m", label: "9 – 12 mesiacov pred", daysBefore: 270, emoji: "🗓️" },
-  { key: "6m", label: "6 – 9 mesiacov pred", daysBefore: 180, emoji: "👗" },
-  { key: "3m", label: "3 – 6 mesiacov pred", daysBefore: 90, emoji: "💌" },
-  { key: "1m", label: "1 – 3 mesiace pred", daysBefore: 30, emoji: "🎶" },
-  { key: "2w", label: "Posledný mesiac", daysBefore: 7, emoji: "📋" },
-  { key: "week", label: "Posledný týždeň", daysBefore: 1, emoji: "💅" },
-  { key: "day", label: "Deň D", daysBefore: 0, emoji: "💒" },
-  { key: "after", label: "Po svadbe", daysBefore: -30, emoji: "🌴" },
+/* ---------- urgencia ---------- */
+
+export type PriorityKey = "" | "low" | "medium" | "high" | "urgent";
+
+export const PRIORITIES: { key: PriorityKey; label: string; short: string; emoji: string; rank: number; badge: string }[] = [
+  { key: "urgent", label: "Urgentné", short: "Urgentné", emoji: "🔥", rank: 4, badge: "bg-rose-100 text-rose-700 border-rose-200 font-semibold" },
+  { key: "high", label: "Vysoká", short: "Vysoká", emoji: "🔺", rank: 3, badge: "bg-orange-100 text-orange-700 border-orange-200" },
+  { key: "medium", label: "Stredná", short: "Stredná", emoji: "🔸", rank: 2, badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  { key: "low", label: "Nízka", short: "Nízka", emoji: "🔹", rank: 1, badge: "bg-sky-50 text-sky-700 border-sky-200" },
+  { key: "", label: "Bez urgencie", short: "—", emoji: "·", rank: 0, badge: "bg-slate-50 text-slate-500 border-slate-200" },
 ];
 
-export const MAX_PHASES = 20;
-export const MAX_DAYS_BEFORE = 1000;
+/* ---------- stav úlohy ---------- */
 
-/** Fázy svadby — uložené vlastné, inak predvolené; od najskoršej. */
-export function resolvePhases(stored: Phase[] | null | undefined): Phase[] {
-  return [...(stored?.length ? stored : DEFAULT_PHASES)].sort((a, b) => b.daysBefore - a.daysBefore);
+export type TaskStatus = "todo" | "progress" | "done";
+
+export const STATUSES: { key: TaskStatus; label: string; emoji: string; rank: number; badge: string }[] = [
+  { key: "todo", label: "Nezačatá", emoji: "○", rank: 1, badge: "bg-slate-50 text-slate-600 border-slate-200" },
+  { key: "progress", label: "V procese", emoji: "◐", rank: 0, badge: "bg-amber-50 text-amber-800 border-amber-300 font-semibold" },
+  { key: "done", label: "Hotová", emoji: "✓", rank: 2, badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+];
+
+export function statusOf(t: { done: boolean; inProgress: boolean }): TaskStatus {
+  return t.done ? "done" : t.inProgress ? "progress" : "todo";
 }
 
-export function phaseByKey(phases: Phase[], key: string): Phase | undefined {
-  return phases.find((p) => p.key === key);
+export function statusInfo(key: TaskStatus) {
+  return STATUSES.find((s) => s.key === key) ?? STATUSES[0];
 }
 
-/** Fáza pre novú úlohu, keď nie je dátum svadby — okolo 3 mesiacov pred. */
-export function defaultPhaseFor(phases: Phase[]): PhaseKey {
-  return nearestPhase(phases, 90).key;
+/** Stav → stĺpce v DB (`done` ostáva kvôli kompatibilite hlavným príznakom). */
+export function statusPatch(status: TaskStatus): { done: boolean; inProgress: boolean } {
+  return { done: status === "done", inProgress: status === "progress" };
 }
 
-/** Fáza s termínom najbližším k danému počtu dní pred svadbou. */
-export function nearestPhase(phases: Phase[], daysBefore: number): Phase {
-  return phases.reduce((best, p) => (Math.abs(p.daysBefore - daysBefore) < Math.abs(best.daysBefore - daysBefore) ? p : best));
+export function isPriority(v: unknown): v is PriorityKey {
+  return typeof v === "string" && PRIORITIES.some((p) => p.key === v);
 }
 
-const DEFAULT_SHORT: Record<string, string> = { "12m": "12+ m", "9m": "9 m", "6m": "6 m", "3m": "3 m", "1m": "1 m", "2w": "2 t", week: "týž.", day: "Deň D", after: "Po" };
-
-/** Krátky popis do pásu fáz — pri nezmenenej predvolenej fáze jej skratka, inak z termínu. */
-export function phaseShortLabel(p: Phase): string {
-  const def = DEFAULT_PHASES.find((d) => d.key === p.key);
-  return def && def.label === p.label && def.daysBefore === p.daysBefore ? DEFAULT_SHORT[p.key] : phaseShort(p.daysBefore);
+export function priorityOf(key: string) {
+  return PRIORITIES.find((p) => p.key === key) ?? PRIORITIES[PRIORITIES.length - 1];
 }
 
-/** Krátky popis do pásu fáz, odvodený z termínu. */
-export function phaseShort(daysBefore: number): string {
-  if (daysBefore === 0) return "Deň D";
-  if (daysBefore < 0) return "Po";
-  if (daysBefore >= 365 && daysBefore % 365 === 0) return `${daysBefore / 365} r`;
-  if (daysBefore >= 30) return `${Math.round(daysBefore / 30)} m`;
-  if (daysBefore >= 7) return `${Math.round(daysBefore / 7)} t`;
-  return `${daysBefore} d`;
+/* ---------- odkaz ---------- */
+
+/** Odkaz od používateľa → platná http(s) adresa, "" = žiadny. Vyhodí chybu pri nezmysle. */
+export function cleanLink(v: unknown): string {
+  let s = String(v ?? "").trim();
+  if (!s) return "";
+  if (s.length > 500) throw new Error("Odkaz je príliš dlhý.");
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = `https://${s}`;
+  let url: URL;
+  try {
+    url = new URL(s);
+  } catch {
+    throw new Error("Neplatný odkaz.");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Odkaz musí začínať http:// alebo https://.");
+  return url.toString();
 }
 
-/** Termín fázy ľudsky: „3 mesiace pred“, „v deň D“, „2 týždne po“. */
-export function phaseTiming(daysBefore: number): string {
-  if (daysBefore === 0) return "v deň svadby";
-  const n = Math.abs(daysBefore);
-  const side = daysBefore > 0 ? "pred" : "po";
-  if (n % 365 === 0) return `${n / 365} ${plural(n / 365, "rok", "roky", "rokov")} ${side}`;
-  if (n % 30 === 0) return `${n / 30} ${plural(n / 30, "mesiac", "mesiace", "mesiacov")} ${side}`;
-  if (n % 7 === 0) return `${n / 7} ${plural(n / 7, "týždeň", "týždne", "týždňov")} ${side}`;
-  return `${n} ${plural(n, "deň", "dni", "dní")} ${side}`;
+/** Krátky popis odkazu — doména bez www. */
+export function linkLabel(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
 }
 
-/** Ikonky na výber pri fáze — dá sa zadať aj ľubovoľné iné emoji. */
-export const PHASE_ICON_CHOICES = [
+/** Ikonky na výber pri kategórii — dá sa zadať aj ľubovoľné iné emoji. */
+export const EMOJI_CHOICES = [
   "💍", "💕", "💖", "💞", "🥂", "🍾", "🎉", "🎊", "✨", "🌟",
   "🗓️", "📋", "📝", "✅", "📌", "⏳", "🔔", "💌", "✉️", "🎁",
   "👗", "🤵", "👰", "👠", "💄", "💅", "💐", "🌸", "🌹", "🌷",
@@ -88,7 +100,7 @@ export const PHASE_ICON_CHOICES = [
 ] as const;
 
 /** Jedno emoji / znak (jeden grafém), max 16 jednotiek UTF-16. */
-export function cleanPhaseIcon(v: unknown): string | null {
+export function cleanEmoji(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const s = v.trim();
   if (!s || s.length > 16) return null;
@@ -96,60 +108,91 @@ export function cleanPhaseIcon(v: unknown): string | null {
   return n === 1 ? s : null;
 }
 
-export function newPhaseKey(): PhaseKey {
-  return "p" + Math.random().toString(36).slice(2, 8);
-}
 
-/** Overí zoznam fáz od klienta. Vyhodí chybu s hláškou pre používateľa. */
-export function cleanPhases(v: unknown): Phase[] {
-  if (!Array.isArray(v) || v.length === 0) throw new Error("Aspoň jedna fáza musí ostať.");
-  if (v.length > MAX_PHASES) throw new Error(`Najviac ${MAX_PHASES} fáz.`);
-  const keys = new Set<string>();
-  const out = v.map((raw): Phase => {
-    const p = (raw ?? {}) as Record<string, unknown>;
-    const key = String(p.key ?? "");
-    if (!/^[a-z0-9]{1,10}$/.test(key) || keys.has(key)) throw new Error("Neplatná fáza.");
-    keys.add(key);
-    const label = String(p.label ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
-    if (!label) throw new Error("Každá fáza potrebuje názov.");
-    const daysBefore = Number(p.daysBefore);
-    if (!Number.isInteger(daysBefore) || Math.abs(daysBefore) > MAX_DAYS_BEFORE) throw new Error("Neplatný termín fázy.");
-    const emoji = cleanPhaseIcon(p.emoji);
-    if (!emoji) throw new Error("Ikonka fázy musí byť jedno emoji.");
-    return { key, label, daysBefore, emoji };
-  });
-  return out.sort((a, b) => b.daysBefore - a.daysBefore);
-}
+/** Kľúč kategórie — predvolené „venue“, „food“…; vlastné „c“ + náhodné znaky. */
+export type CategoryKey = string;
 
-export type CategoryKey = "venue" | "food" | "attire" | "photo" | "music" | "guests" | "decor" | "paper" | "travel" | "other";
+export const CATEGORY_COLORS = ["sky", "orange", "rose", "indigo", "purple", "pink", "emerald", "amber", "teal", "slate", "lime", "red"] as const;
+export type CategoryColor = (typeof CATEGORY_COLORS)[number];
 
-export type ChecklistCategory = {
-  key: CategoryKey;
-  label: string;
-  emoji: string;
-  /** Statické Tailwind triedy (dynamicky zložené by build vyhodil). */
-  chip: string;
-  bar: string;
-  glow: string;
+/** Statické Tailwind triedy (dynamicky zložené by build vyhodil). */
+export const COLOR_STYLES: Record<CategoryColor, { chip: string; bar: string; glow: string; swatch: string }> = {
+  sky: { chip: "bg-sky-100 text-sky-800 border-sky-200", bar: "from-sky-400 to-sky-600", glow: "shadow-sky-500/20", swatch: "bg-sky-400" },
+  orange: { chip: "bg-orange-100 text-orange-800 border-orange-200", bar: "from-orange-300 to-orange-500", glow: "shadow-orange-500/20", swatch: "bg-orange-400" },
+  rose: { chip: "bg-rose-100 text-rose-800 border-rose-200", bar: "from-rose-300 to-rose-500", glow: "shadow-rose-500/20", swatch: "bg-rose-400" },
+  indigo: { chip: "bg-indigo-100 text-indigo-800 border-indigo-200", bar: "from-indigo-300 to-indigo-500", glow: "shadow-indigo-500/20", swatch: "bg-indigo-400" },
+  purple: { chip: "bg-purple-100 text-purple-800 border-purple-200", bar: "from-purple-300 to-purple-500", glow: "shadow-purple-500/20", swatch: "bg-purple-400" },
+  pink: { chip: "bg-pink-100 text-pink-800 border-pink-200", bar: "from-pink-300 to-pink-500", glow: "shadow-pink-500/20", swatch: "bg-pink-400" },
+  emerald: { chip: "bg-emerald-100 text-emerald-800 border-emerald-200", bar: "from-emerald-300 to-emerald-500", glow: "shadow-emerald-500/20", swatch: "bg-emerald-400" },
+  amber: { chip: "bg-amber-100 text-amber-800 border-amber-200", bar: "from-amber-300 to-amber-500", glow: "shadow-amber-500/20", swatch: "bg-amber-400" },
+  teal: { chip: "bg-teal-100 text-teal-800 border-teal-200", bar: "from-teal-300 to-teal-500", glow: "shadow-teal-500/20", swatch: "bg-teal-400" },
+  slate: { chip: "bg-slate-100 text-slate-700 border-slate-200", bar: "from-slate-300 to-slate-500", glow: "shadow-slate-500/20", swatch: "bg-slate-400" },
+  lime: { chip: "bg-lime-100 text-lime-800 border-lime-200", bar: "from-lime-300 to-lime-500", glow: "shadow-lime-500/20", swatch: "bg-lime-400" },
+  red: { chip: "bg-red-100 text-red-800 border-red-200", bar: "from-red-300 to-red-500", glow: "shadow-red-500/20", swatch: "bg-red-400" },
 };
 
-export const CATEGORIES: ChecklistCategory[] = [
-  { key: "venue", label: "Miesto a obrad", emoji: "🏛️", chip: "bg-sky-100 text-sky-800 border-sky-200", bar: "from-sky-400 to-sky-600", glow: "shadow-sky-500/20" },
-  { key: "food", label: "Jedlo a torta", emoji: "🍰", chip: "bg-orange-100 text-orange-800 border-orange-200", bar: "from-orange-300 to-orange-500", glow: "shadow-orange-500/20" },
-  { key: "attire", label: "Oblečenie a krása", emoji: "👗", chip: "bg-rose-100 text-rose-800 border-rose-200", bar: "from-rose-300 to-rose-500", glow: "shadow-rose-500/20" },
-  { key: "photo", label: "Foto a video", emoji: "📸", chip: "bg-indigo-100 text-indigo-800 border-indigo-200", bar: "from-indigo-300 to-indigo-500", glow: "shadow-indigo-500/20" },
-  { key: "music", label: "Hudba a zábava", emoji: "🎶", chip: "bg-purple-100 text-purple-800 border-purple-200", bar: "from-purple-300 to-purple-500", glow: "shadow-purple-500/20" },
-  { key: "guests", label: "Hostia a pozvánky", emoji: "💌", chip: "bg-pink-100 text-pink-800 border-pink-200", bar: "from-pink-300 to-pink-500", glow: "shadow-pink-500/20" },
-  { key: "decor", label: "Výzdoba a kvety", emoji: "💐", chip: "bg-emerald-100 text-emerald-800 border-emerald-200", bar: "from-emerald-300 to-emerald-500", glow: "shadow-emerald-500/20" },
-  { key: "paper", label: "Úrady a papiere", emoji: "📜", chip: "bg-amber-100 text-amber-800 border-amber-200", bar: "from-amber-300 to-amber-500", glow: "shadow-amber-500/20" },
-  { key: "travel", label: "Svadobná cesta", emoji: "✈️", chip: "bg-teal-100 text-teal-800 border-teal-200", bar: "from-teal-300 to-teal-500", glow: "shadow-teal-500/20" },
-  { key: "other", label: "Ostatné", emoji: "✨", chip: "bg-slate-100 text-slate-700 border-slate-200", bar: "from-slate-300 to-slate-500", glow: "shadow-slate-500/20" },
+/** Uložená kategória (checklist aj rozpočet). */
+export type CategoryDef = { key: CategoryKey; label: string; emoji: string; color: CategoryColor };
+
+/** Kategória aj s triedami na zobrazenie. */
+export type ChecklistCategory = CategoryDef & { chip: string; bar: string; glow: string; swatch: string };
+
+export const DEFAULT_CATEGORIES: CategoryDef[] = [
+  { key: "venue", label: "Miesto a obrad", emoji: "🏛️", color: "sky" },
+  { key: "food", label: "Jedlo a torta", emoji: "🍰", color: "orange" },
+  { key: "attire", label: "Oblečenie a krása", emoji: "👗", color: "rose" },
+  { key: "photo", label: "Foto a video", emoji: "📸", color: "indigo" },
+  { key: "music", label: "Hudba a zábava", emoji: "🎶", color: "purple" },
+  { key: "guests", label: "Hostia a pozvánky", emoji: "💌", color: "pink" },
+  { key: "decor", label: "Výzdoba a kvety", emoji: "💐", color: "emerald" },
+  { key: "paper", label: "Úrady a papiere", emoji: "📜", color: "amber" },
+  { key: "travel", label: "Svadobná cesta", emoji: "✈️", color: "teal" },
+  { key: "other", label: "Ostatné", emoji: "✨", color: "slate" },
 ];
 
-export const CATEGORY_BY_KEY = Object.fromEntries(CATEGORIES.map((c) => [c.key, c])) as Record<CategoryKey, ChecklistCategory>;
+export const MAX_CATEGORIES = 30;
 
-export function isChecklistCategory(v: unknown): v is CategoryKey {
-  return typeof v === "string" && Object.hasOwn(CATEGORY_BY_KEY, v);
+function styled(c: CategoryDef): ChecklistCategory {
+  return { ...c, ...(COLOR_STYLES[c.color] ?? COLOR_STYLES.slate) };
+}
+
+/** Kategórie svadby — uložené vlastné, inak predvolené (poradie ako uložené). */
+export function resolveCategories(stored: ReadonlyArray<Omit<CategoryDef, "color"> & { color: string }> | null | undefined): ChecklistCategory[] {
+  const list = stored?.length ? stored : DEFAULT_CATEGORIES;
+  return list.map((c) => styled({ ...c, color: CATEGORY_COLORS.includes(c.color as CategoryColor) ? (c.color as CategoryColor) : "slate" }));
+}
+
+/** Kategória úlohy / položky; neznámu (napr. zmazanú) zaradí do poslednej. */
+export function categoryOf<T extends CategoryDef>(categories: T[], key: string): T {
+  return categories.find((c) => c.key === key) ?? categories.find((c) => c.key === "other") ?? categories[categories.length - 1];
+}
+
+/** Kategória pre úlohu / položku z odporúčaného plánu. */
+export function templateCategory(categories: CategoryDef[], key: CategoryKey): CategoryKey {
+  return categoryOf(categories, key).key;
+}
+
+export function newCategoryKey(): CategoryKey {
+  return "c" + Math.random().toString(36).slice(2, 8);
+}
+
+/** Overí kategórie od klienta. */
+export function cleanCategories(v: unknown): CategoryDef[] {
+  if (!Array.isArray(v) || v.length === 0) throw new Error("Aspoň jedna kategória musí ostať.");
+  if (v.length > MAX_CATEGORIES) throw new Error(`Najviac ${MAX_CATEGORIES} kategórií.`);
+  const keys = new Set<string>();
+  return v.map((raw): CategoryDef => {
+    const c = (raw ?? {}) as Record<string, unknown>;
+    const key = String(c.key ?? "");
+    if (!/^[a-z0-9]{1,20}$/.test(key) || keys.has(key)) throw new Error("Neplatná kategória.");
+    keys.add(key);
+    const label = String(c.label ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (!label) throw new Error("Každá kategória potrebuje názov.");
+    const emoji = cleanEmoji(c.emoji);
+    if (!emoji) throw new Error("Ikonka kategórie musí byť jedno emoji.");
+    const color = CATEGORY_COLORS.includes(c.color as CategoryColor) ? (c.color as CategoryColor) : "slate";
+    return { key, label, emoji, color };
+  });
 }
 
 export type AssigneeKey = "" | "both" | "bride" | "groom" | "family";
@@ -200,21 +243,6 @@ export function isIsoDate(v: unknown): v is string {
   return isoFromDayNumber(dayNumber(v)) === v;
 }
 
-/** Termín úlohy: vlastný dátum, inak dátum svadby mínus odporúčanie fázy. */
-export function taskDeadline(task: { dueDate: string | null; phase: string }, weddingDate: string | null, phases: Phase[]): string | null {
-  if (task.dueDate) return task.dueDate;
-  const phase = phaseByKey(phases, task.phase);
-  if (!weddingDate || !phase) return null;
-  return isoFromDayNumber(dayNumber(weddingDate) - phase.daysBefore);
-}
-
-/** Fáza, v ktorej sa pár práve nachádza: prvá, ktorej termín ešte nenastal. */
-export function currentPhase(weddingDate: string | null, today: string, phases: Phase[]): PhaseKey | null {
-  if (!weddingDate || !phases.length) return null;
-  const left = dayNumber(weddingDate) - dayNumber(today);
-  return (phases.find((p) => p.daysBefore <= left) ?? phases[phases.length - 1]).key;
-}
-
 export function formatDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return `${d}. ${m}. ${y}`;
@@ -230,8 +258,8 @@ export function plural(n: number, one: string, few: string, many: string): strin
 
 export type TemplateTask = {
   title: string;
-  /** Kľúč predvolenej fázy (DEFAULT_PHASES). */
-  phase: PhaseKey;
+  /** Kedy sa robí — kľúč z TEMPLATE_DAYS_BEFORE. */
+  phase: string;
   category: CategoryKey;
   assignee?: AssigneeKey;
   starred?: boolean;
@@ -306,10 +334,3 @@ export const TEMPLATE_TASKS: TemplateTask[] = [
   { title: "Vybrať fotky do albumu", phase: "after", category: "photo", assignee: "both" },
   { title: "Dať šaty do čistiarne", phase: "after", category: "attire", assignee: "bride" },
 ];
-
-/** Fáza svadby pre úlohu z plánu — rovnaký kľúč, inak najbližší termín. */
-export function templatePhase(phases: Phase[], key: PhaseKey): PhaseKey {
-  if (phaseByKey(phases, key)) return key;
-  const def = DEFAULT_PHASES.find((p) => p.key === key);
-  return nearestPhase(phases, def?.daysBefore ?? 0).key;
-}

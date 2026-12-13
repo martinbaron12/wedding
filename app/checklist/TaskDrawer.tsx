@@ -8,24 +8,14 @@ import DateInput from "@/app/components/DateInput";
 import { useIsClient } from "@/app/guests/useIsClient";
 import type { TaskPatch } from "@/app/actions/checklist";
 import { formatMoney, itemCost, parseMoney } from "@/app/lib/budget";
-import {
-  ASSIGNEES,
-  CATEGORIES,
-  formatDate,
-  taskDeadline,
-  type CategoryKey,
-  type Phase,
-  type PhaseKey,
-} from "@/app/lib/checklist";
+import { ASSIGNEES, PRIORITIES, STATUSES, cleanLink, linkLabel, priorityOf, statusOf, statusPatch, type ChecklistCategory } from "@/app/lib/checklist";
 import type { BudgetItem, ChecklistTask } from "@/db/schema";
 
 import { DeadlineBadge } from "./TaskRow";
 
 type Props = {
   task: ChecklistTask;
-  phases: Phase[];
-  deadline: string | null;
-  weddingDate: string | null;
+  categories: ChecklistCategory[];
   today: string;
   autoFocusTitle: boolean;
   expenses: BudgetItem[];
@@ -37,12 +27,10 @@ type Props = {
   onUnlinkExpense: (id: number) => void;
 };
 
-/** Detail úlohy — panel vysúvaný sprava. */
+/** Detail úlohy — modal v strede obrazovky (na mobile zospodu). */
 export default function TaskDrawer({
   task,
-  phases,
-  deadline,
-  weddingDate,
+  categories,
   today,
   autoFocusTitle,
   expenses,
@@ -56,6 +44,8 @@ export default function TaskDrawer({
   const isClient = useIsClient();
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
+  const [link, setLink] = useState(task.link);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [newSub, setNewSub] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [expense, setExpense] = useState({ open: false, title: task.title, amount: "" });
@@ -93,7 +83,18 @@ export default function TaskDrawer({
   const subtasks = task.subtasks;
   const setSubtasks = (next: typeof subtasks) => onPatch({ subtasks: next });
   const subDone = subtasks.filter((s) => s.done).length;
-  const phaseDeadline = taskDeadline({ dueDate: null, phase: task.phase }, weddingDate, phases);
+  const prio = priorityOf(task.priority);
+
+  const saveLink = () => {
+    try {
+      const clean = cleanLink(link);
+      setLinkError(null);
+      setLink(clean);
+      if (clean !== task.link) onPatch({ link: clean });
+    } catch (e) {
+      setLinkError(e instanceof Error ? e.message : "Neplatný odkaz.");
+    }
+  };
 
   const planned = expenses.reduce((a, i) => a + itemCost(i), 0);
   const paid = expenses.reduce((a, i) => a + i.paid, 0);
@@ -101,10 +102,10 @@ export default function TaskDrawer({
   const amountBad = amount !== null && Number.isNaN(amount);
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" aria-label="Detail úlohy">
+    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-label="Detail úlohy">
       <button aria-label="Zavrieť" onClick={onClose} className="absolute inset-0 bg-brand-950/30 backdrop-blur-[2px] cl-in" />
 
-      <aside className="cl-slide-in relative w-full max-w-md h-full overflow-y-auto bg-white shadow-2xl flex flex-col">
+      <aside className="cl-pop relative w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl flex flex-col">
         {/* hlavička */}
         <div className={`relative px-5 pt-5 pb-4 ${task.done ? "bg-gradient-to-br from-emerald-50 to-white" : "bg-gradient-to-br from-brand-50 to-white"}`}>
           <div className="flex items-center justify-between mb-3">
@@ -142,32 +143,62 @@ export default function TaskDrawer({
                 task.done ? "line-through decoration-brand-300" : ""
               }`}
             />
-            <button
-              onClick={() => onPatch({ starred: !task.starred })}
-              aria-pressed={task.starred}
-              aria-label="Prioritné"
-              className={`mt-1 text-2xl transition-transform hover:scale-110 ${task.starred ? "text-amber-400" : "text-slate-300 hover:text-amber-400"}`}
-            >
-              {task.starred ? "★" : "☆"}
-            </button>
           </div>
-          {deadline && (
-            <div className="mt-3 ml-11 text-xs">
-              <DeadlineBadge deadline={deadline} today={today} done={task.done} custom={task.dueDate !== null} />
+          {(task.dueDate || prio.key) && (
+            <div className="mt-3 ml-11 flex flex-wrap items-center gap-2 text-xs">
+              {prio.key && !task.done && (
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${prio.badge}`}>
+                  {prio.emoji} {prio.label}
+                </span>
+              )}
+              {task.dueDate && <DeadlineBadge deadline={task.dueDate} today={today} done={task.done} />}
             </div>
           )}
         </div>
 
         <div className="flex-1 px-5 py-4 grid gap-6 content-start">
+          {/* stav */}
+          <Field label="Stav">
+            <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
+              {STATUSES.map((s) => {
+                const active = statusOf(task) === s.key;
+                return (
+                  <button
+                    key={s.key}
+                    onClick={() => {
+                      if (active) return;
+                      // Hotovo cez onToggle → konfety a oslava ako pri odškrtnutí.
+                      if (s.key === "done") onToggle(task, checkRef.current);
+                      else onPatch(statusPatch(s.key));
+                    }}
+                    aria-pressed={active}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm transition-all ${
+                      active
+                        ? s.key === "done"
+                          ? "bg-emerald-500 text-white shadow-sm font-semibold"
+                          : s.key === "progress"
+                            ? "bg-amber-400 text-amber-950 shadow-sm font-semibold"
+                            : "bg-white shadow-sm text-brand-800 font-semibold"
+                        : "text-slate-500 hover:text-brand-700"
+                    }`}
+                  >
+                    <span aria-hidden="true">{s.emoji}</span>
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+
           {/* kategória */}
           <Field label="Kategória">
             <div className="flex flex-wrap gap-1.5">
-              {CATEGORIES.map((c) => {
+              {categories.map((c) => {
                 const active = task.category === c.key;
                 return (
                   <button
                     key={c.key}
-                    onClick={() => onPatch({ category: c.key as CategoryKey })}
+                    onClick={() => onPatch({ category: c.key })}
                     aria-pressed={active}
                     className={`px-2.5 py-1 rounded-full text-xs border transition-all ${
                       active ? `${c.chip} ring-2 ring-offset-1 ring-brand-300 font-semibold` : "bg-white border-slate-200 text-slate-500 hover:border-brand-200"
@@ -180,42 +211,47 @@ export default function TaskDrawer({
             </div>
           </Field>
 
-          {/* fáza + termín */}
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Fáza">
-              <select
-                value={task.phase}
-                onChange={(e) => onPatch({ phase: e.target.value as PhaseKey })}
+          {/* termín */}
+          <Field label="Deadline">
+            <div className="flex gap-1">
+              <DateInput
+                value={task.dueDate}
+                onCommit={(v) => onPatch({ dueDate: v })}
+                aria-label="Deadline"
                 className="w-full h-10 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
-              >
-                {phases.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.emoji} {p.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Vlastný termín">
-              <div className="flex gap-1">
-                <DateInput
-                  value={task.dueDate}
-                  onCommit={(v) => onPatch({ dueDate: v })}
-                  aria-label="Vlastný termín"
-                  className="w-full h-10 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
-                />
-                {task.dueDate && (
-                  <button onClick={() => onPatch({ dueDate: null })} aria-label="Zrušiť vlastný termín" className="px-2 rounded-xl text-slate-400 hover:bg-slate-100">
-                    ✕
+              />
+              {task.dueDate && (
+                <button onClick={() => onPatch({ dueDate: null })} aria-label="Zrušiť deadline" className="px-3 rounded-xl text-slate-400 hover:bg-slate-100">
+                  ✕
+                </button>
+              )}
+            </div>
+          </Field>
+
+          {/* urgencia */}
+          <Field label="Urgencia">
+            <div className="grid grid-cols-5 gap-1 rounded-2xl bg-slate-100 p-1">
+              {[...PRIORITIES].reverse().map((p) => {
+                const active = task.priority === p.key;
+                return (
+                  <button
+                    key={p.key || "none"}
+                    onClick={() => onPatch({ priority: p.key })}
+                    aria-pressed={active}
+                    title={p.label}
+                    className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] transition-all ${
+                      active ? "bg-white shadow-sm text-brand-800 font-semibold" : "text-slate-500 hover:text-brand-700"
+                    }`}
+                  >
+                    <span className="text-base leading-none" aria-hidden="true">
+                      {p.key ? p.emoji : "—"}
+                    </span>
+                    <span className="truncate max-w-full px-0.5">{p.key ? p.label : "Žiadna"}</span>
                   </button>
-                )}
-              </div>
-            </Field>
-          </div>
-          {!task.dueDate && (
-            <p className="-mt-4 text-xs text-slate-400">
-              {phaseDeadline ? `Podľa fázy: ${formatDate(phaseDeadline)}` : "Zadajte dátum svadby hore na stránke a termíny sa dopočítajú."}
-            </p>
-          )}
+                );
+              })}
+            </div>
+          </Field>
 
           {/* kto */}
           <Field label="Kto to rieši">
@@ -392,6 +428,32 @@ export default function TaskDrawer({
           </Field>
 
           {/* poznámky */}
+          <Field
+            label="Odkaz"
+            extra={
+              task.link && (
+                <a href={task.link} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-brand-700 hover:underline">
+                  Otvoriť {linkLabel(task.link)} ↗
+                </a>
+              )
+            }
+          >
+            <input
+              value={link}
+              onChange={(e) => {
+                setLink(e.target.value);
+                setLinkError(null);
+              }}
+              onBlur={saveLink}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              inputMode="url"
+              placeholder="napr. web dodávateľa, zmluva v Google Drive…"
+              aria-invalid={linkError !== null}
+              className={`w-full h-10 rounded-xl border bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300 ${linkError ? "border-rose-300" : "border-slate-200"}`}
+            />
+            {linkError && <p className="mt-1 text-xs text-rose-600">{linkError}</p>}
+          </Field>
+
           <Field label="Poznámky">
             <textarea
               value={notes}

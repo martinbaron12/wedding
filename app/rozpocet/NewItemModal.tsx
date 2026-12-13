@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import type { BudgetItemInput } from "@/app/actions/budget";
 import DateInput from "@/app/components/DateInput";
 import { PAYMENT_KIND_LABELS, parseMoney } from "@/app/lib/budget";
-import { CATEGORIES, type CategoryKey, type Phase } from "@/app/lib/checklist";
+import { type CategoryKey, type ChecklistCategory } from "@/app/lib/checklist";
 import type { BudgetPayment } from "@/db/schema";
 
 type TaskLite = { id: number; title: string; done: boolean; phase: string };
@@ -16,7 +16,7 @@ type Props = {
   initialTitle: string;
   initialPlanned: string;
   tasks: TaskLite[];
-  phases: Phase[];
+  categories: ChecklistCategory[];
   today: string;
   onClose: () => void;
   /** Vráti true, keď sa položka uložila. */
@@ -26,7 +26,7 @@ type Props = {
 const field = "w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200";
 
 /** Nová položka rozpočtu so všetkými detailmi naraz. */
-export default function NewItemModal({ category: initialCategory, initialTitle, initialPlanned, tasks, phases, today, onClose, onCreate }: Props) {
+export default function NewItemModal({ category: initialCategory, initialTitle, initialPlanned, tasks, categories, today, onClose, onCreate }: Props) {
   const [title, setTitle] = useState(initialTitle);
   const [category, setCategory] = useState(initialCategory);
   const [planned, setPlanned] = useState(initialPlanned);
@@ -117,7 +117,7 @@ export default function NewItemModal({ category: initialCategory, initialTitle, 
           </div>
           <Labeled label="Kategória">
             <select value={category} onChange={(e) => setCategory(e.target.value as CategoryKey)} className={field}>
-              {CATEGORIES.map((c) => (
+              {categories.map((c) => (
                 <option key={c.key} value={c.key}>
                   {c.emoji} {c.label}
                 </option>
@@ -161,10 +161,10 @@ export default function NewItemModal({ category: initialCategory, initialTitle, 
             <Labeled label="Úloha v checkliste">
               <select value={taskId ?? ""} onChange={(e) => setTaskId(e.target.value ? Number(e.target.value) : null)} className={field}>
                 <option value="">— neprepojené —</option>
-                {phases.map((p) => {
-                  const list = tasks.filter((t) => t.phase === p.key);
+                {([["Na riešenie", false], ["Hotové", true]] as const).map(([label, done]) => {
+                  const list = tasks.filter((t) => t.done === done);
                   return list.length ? (
-                    <optgroup key={p.key} label={p.label}>
+                    <optgroup key={label} label={label}>
                       {list.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.done ? "✓ " : ""}

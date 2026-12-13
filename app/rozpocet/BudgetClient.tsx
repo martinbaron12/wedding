@@ -18,17 +18,18 @@ import {
 import { confetti } from "@/app/checklist/confetti";
 import DateInput from "@/app/components/DateInput";
 import RemoveTemplate from "@/app/checklist/RemoveTemplate";
+import CategoryManager from "@/app/components/CategoryManager";
+import { saveCategories } from "@/app/actions/categories";
 import NewItemModal from "./NewItemModal";
 import { BUDGET_TEMPLATE, PAYMENT_KIND_LABELS, formatMoney, formatMoneyShort, itemCost, moneyInput, parseMoney, paymentStatus } from "@/app/lib/budget";
 import {
-  CATEGORIES,
-  CATEGORY_BY_KEY,
+  categoryOf,
   dayNumber,
   formatDate,
   plural,
-  taskDeadline,
+  type CategoryDef,
   type CategoryKey,
-  type Phase,
+  type ChecklistCategory,
 } from "@/app/lib/checklist";
 import type { BudgetItem, BudgetPayment } from "@/db/schema";
 
@@ -38,17 +39,21 @@ type Props = {
   initialItems: BudgetItem[];
   initialTotal: number | null;
   tasks: TaskLite[];
-  weddingDate: string | null;
-  phases: Phase[];
+  initialCategories: ChecklistCategory[];
   today: string;
 };
 
-const catOf = (i: { category: string }) => CATEGORY_BY_KEY[i.category as CategoryKey] ?? CATEGORY_BY_KEY.other;
 
-export default function BudgetClient({ initialItems, initialTotal, tasks, weddingDate, phases, today }: Props) {
+export default function BudgetClient({ initialItems, initialTotal, tasks, initialCategories, today }: Props) {
   const [items, setItems] = useState(initialItems);
   const [total, setTotal] = useState(initialTotal);
-  const [catFilter, setCatFilter] = useState<CategoryKey | null>(null);
+  const [categories, setCategories] = useState(initialCategories);
+  const [managing, setManaging] = useState(false);
+  /** Prázdne kategórie, ktoré si používateľ otvoril, aby do nich pridal položky. */
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  /** Drag & drop položky medzi kategóriami. */
+  const [drag, setDrag] = useState<{ id: number; over: string | null } | null>(null);
+  const catOf = useCallback((i: { category: string }) => categoryOf(categories, i.category), [categories]);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [draft, setDraft] = useState<{ category: CategoryKey; title: string; amount: string } | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
@@ -70,14 +75,14 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
   const sums = useMemo(() => {
     const cost = items.reduce((a, i) => a + itemCost(i), 0);
     const paid = items.reduce((a, i) => a + Math.min(i.paid, itemCost(i) || i.paid), 0);
-    const byCat = CATEGORIES.map((c) => {
+    const byCat = categories.map((c) => {
       const list = items.filter((i) => catOf(i).key === c.key);
       return { cat: c, cost: list.reduce((a, i) => a + itemCost(i), 0), paid: list.reduce((a, i) => a + i.paid, 0), n: list.length };
     })
       .filter((r) => r.n > 0)
       .sort((a, b) => b.cost - a.cost);
     return { cost, paid, unpaid: Math.max(0, cost - paid), free: total === null ? null : total - cost, byCat };
-  }, [items, total]);
+  }, [items, total, categories, catOf]);
 
   /** Prepojenie s checklistom. */
   const insights = useMemo(() => {
@@ -89,7 +94,7 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
       .flatMap((i) => {
         const t = i.taskId !== null ? taskById.get(i.taskId) : undefined;
         if (!t || t.done) return [];
-        const d = taskDeadline(t, weddingDate, phases);
+        const d = t.dueDate;
         if (!d) return [];
         const diff = dayNumber(d) - todayN;
         return diff <= 60 ? [{ item: i, task: t, deadline: d, diff }] : [];
@@ -101,7 +106,7 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
       .sort((a, b) => a.diff - b.diff);
     const deposits = items.filter((i) => i.deposit !== null && i.paid < i.deposit);
     return { doneUnpaid, upcoming, payments, deposits };
-  }, [items, taskById, weddingDate, phases, todayN]);
+  }, [items, taskById, todayN]);
 
   /* ---------- zmeny ---------- */
 
@@ -169,6 +174,7 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
   };
 
   const closeDraft = useCallback(() => setDraft(null), []);
+  const closeManager = useCallback(() => setManaging(false), []);
   const createFull = async (input: BudgetItemInput) => {
     try {
       const row = await createBudgetItem(input);
@@ -233,40 +239,92 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
     return items.filter((i) => titles.has(i.title.toLowerCase()) && i.paid === 0).length;
   }, [items]);
 
-  const shown = catFilter ? CATEGORIES.filter((c) => c.key === catFilter) : CATEGORIES;
+  const scrollToCat = (key: string) =>
+    requestAnimationFrame(() => document.getElementById(`cat-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+
+  const openCategory = (key: string) => {
+    setOpened((s) => new Set(s).add(key));
+    scrollToCat(key);
+  };
+
+  const moveItem = (id: number, category: string) => {
+    const item = items.find((i) => i.id === id);
+    if (!item || catOf(item).key === category) return;
+    void patch(id, { category });
+    const c = categories.find((x) => x.key === category);
+    showToast(`Presunuté do „${c?.label ?? category}“.`);
+  };
+
+  const saveCats = async (next: CategoryDef[], moves: Record<string, string>) => {
+    try {
+      const saved = await saveCategories(next, moves);
+      const keys = new Set(saved.map((c) => c.key));
+      setItems((list) => list.map((i) => (keys.has(i.category) ? i : { ...i, category: moves[i.category] ?? categoryOf(saved, i.category).key })));
+      setCategories(saved);
+      showToast("Kategórie uložené.");
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+
+  const counts = items.reduce((m, i) => m.set(catOf(i).key, (m.get(catOf(i).key) ?? 0) + 1), new Map<string, number>());
 
   return (
     <>
       <Hero total={total} sums={sums} count={items.length} onTotal={saveTotal} />
 
       {items.length === 0 ? (
-        <EmptyState seeding={seeding} total={total} onSeed={seed} onBlank={() => add("Prvý výdavok", "other", 0)} />
+        <EmptyState seeding={seeding} total={total} categories={categories} onSeed={seed} onBlank={() => add("Prvý výdavok", categoryOf(categories, "other").key, 0)} />
       ) : (
         <>
           <div className="mt-6 grid lg:grid-cols-[1.4fr_1fr] gap-5 items-start">
-            <CategoryBars rows={sums.byCat} total={total} active={catFilter} onPick={(k) => setCatFilter((c) => (c === k ? null : k))} />
+            <CategoryBars rows={sums.byCat} total={total} onPick={scrollToCat} />
             <Insights insights={insights} />
           </div>
 
           <div className="mt-8 flex flex-wrap items-end justify-between gap-3 mb-3">
             <h2 className="font-serif text-3xl text-brand-900">
               Položky
-              {catFilter && (
-                <button onClick={() => setCatFilter(null)} className="ml-3 align-middle inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-600 text-white text-xs font-sans">
-                  {CATEGORY_BY_KEY[catFilter].emoji} {CATEGORY_BY_KEY[catFilter].label} ✕
-                </button>
-              )}
             </h2>
-            <span className="text-xs text-slate-500">Sumy upravíte kliknutím. Skutočná cena prepíše plán.</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs text-slate-500 hidden sm:inline">Sumy upravíte kliknutím · položky presúvajte ťahaním za ⠿</span>
+              <button
+                onClick={() => setManaging(true)}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white/80 border border-brand-100 text-sm font-semibold text-brand-700 hover:bg-white hover:border-brand-300 transition-colors"
+              >
+                🏷️ Kategórie
+              </button>
+            </div>
           </div>
 
           <div className="grid gap-4">
-            {shown.map((cat) => {
+            {categories.map((cat) => {
               const list = items.filter((i) => catOf(i).key === cat.key);
-              if (list.length === 0 && catFilter !== cat.key) return null;
+              const isTarget = drag !== null && drag.over === cat.key;
+              // Prázdnu kategóriu ukážeme, keď si ju otvoril, alebo počas ťahania (dá sa do nej pustiť).
+              if (list.length === 0 && !opened.has(cat.key) && !drag) return null;
               const cost = list.reduce((a, i) => a + itemCost(i), 0);
               return (
-                <section key={cat.key} className="cl-in rounded-3xl bg-white/75 backdrop-blur-md border border-white shadow-md shadow-brand-900/5 overflow-hidden">
+                <section
+                  key={cat.key}
+                  id={`cat-${cat.key}`}
+                  onDragOver={(e) => {
+                    if (!drag) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (drag.over !== cat.key) setDrag({ ...drag, over: cat.key });
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (drag) moveItem(drag.id, cat.key);
+                    setDrag(null);
+                  }}
+                  className={`cl-in scroll-mt-24 rounded-3xl bg-white/75 backdrop-blur-md border shadow-md shadow-brand-900/5 overflow-hidden transition-all ${
+                    isTarget ? "border-brand-400 ring-4 ring-brand-200 scale-[1.01]" : "border-white"
+                  }`}
+                >
                   <header className="flex items-center gap-3 px-4 sm:px-5 py-3 border-b border-slate-100">
                     <span className={`w-9 h-9 rounded-xl border flex items-center justify-center text-lg ${cat.chip}`} aria-hidden="true">
                       {cat.emoji}
@@ -289,7 +347,6 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
                         item={i}
                         task={i.taskId !== null ? (taskById.get(i.taskId) ?? null) : null}
                         tasks={tasks}
-                        phases={phases}
                         expanded={expanded === i.id}
                         onExpand={() => setExpanded((x) => (x === i.id ? null : i.id))}
                         today={today}
@@ -298,8 +355,16 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
                         onPay={(input, el) => pay(i, input, el)}
                         onUnpay={(pid) => unpay(i, pid)}
                         onDelete={() => remove(i.id)}
+                        dragging={drag?.id === i.id}
+                        // Až po začatí ťahania (zmena DOM priamo v dragstart by ho v Chrome zrušila).
+                        onDragStart={() => setTimeout(() => setDrag({ id: i.id, over: null }))}
+                        onDragEnd={() => setDrag(null)}
+                        categories={categories}
                       />
                     ))}
+                    {list.length === 0 && (
+                      <li className={`px-5 py-4 text-sm text-center ${drag ? "text-brand-700" : "text-slate-400"}`}>{drag ? "Pustite položku sem" : "Zatiaľ prázdne — pridajte prvú položku"}</li>
+                    )}
                   </ul>
                   <AddItem onAdd={(title, amount) => add(title, cat.key, amount)} onOpen={(title, amount) => setDraft({ category: cat.key, title, amount })} />
                 </section>
@@ -307,20 +372,19 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
             })}
           </div>
 
-          {!catFilter && (
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <span className="text-sm text-slate-500 self-center">Nová kategória:</span>
-              {CATEGORIES.filter((c) => !items.some((i) => catOf(i).key === c.key)).map((c) => (
-                <button
-                  key={c.key}
-                  onClick={() => setCatFilter(c.key)}
-                  className={`px-3 py-1 rounded-full text-xs border hover:-translate-y-px transition-transform ${c.chip}`}
-                >
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <span className="text-sm text-slate-500 self-center">Ďalšia kategória:</span>
+            {categories
+              .filter((c) => !items.some((i) => catOf(i).key === c.key) && !opened.has(c.key))
+              .map((c) => (
+                <button key={c.key} onClick={() => openCategory(c.key)} className={`px-3 py-1 rounded-full text-xs border hover:-translate-y-px transition-transform ${c.chip}`}>
                   {c.emoji} {c.label}
                 </button>
               ))}
-            </div>
-          )}
+            <button onClick={() => setManaging(true)} className="px-3 py-1 rounded-full text-xs border border-dashed border-brand-300 text-brand-700 hover:bg-brand-50">
+              + vlastná kategória
+            </button>
+          </div>
 
           <div className="mt-8 text-center">
             <button
@@ -351,13 +415,16 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
         </>
       )}
 
+      {managing && (
+        <CategoryManager categories={categories} counts={counts} noun={["položka", "položky", "položiek"]} onClose={closeManager} onSave={saveCats} />
+      )}
       {draft && (
         <NewItemModal
           category={draft.category}
           initialTitle={draft.title}
           initialPlanned={draft.amount}
           tasks={tasks}
-          phases={phases}
+          categories={categories}
           today={today}
           onClose={closeDraft}
           onCreate={createFull}
@@ -514,12 +581,10 @@ function Legend({ swatch, label, value }: { swatch: string; label: string; value
 function CategoryBars({
   rows,
   total,
-  active,
   onPick,
 }: {
-  rows: { cat: (typeof CATEGORIES)[number]; cost: number; paid: number; n: number }[];
+  rows: { cat: ChecklistCategory; cost: number; paid: number; n: number }[];
   total: number | null;
-  active: CategoryKey | null;
   onPick: (k: CategoryKey) => void;
 }) {
   const max = Math.max(1, ...rows.map((r) => r.cost));
@@ -540,16 +605,12 @@ function CategoryBars({
       <ul className="grid gap-2.5">
         {rows.map((r) => {
           const share = sum ? Math.round((r.cost / (total ?? sum)) * 100) : 0;
-          const isActive = active === r.cat.key;
           return (
             <li key={r.cat.key}>
               <button
                 onClick={() => onPick(r.cat.key)}
-                aria-pressed={isActive}
-                title={`${r.cat.label}: ${formatMoney(r.cost)}, zaplatené ${formatMoney(r.paid)}`}
-                className={`group w-full grid grid-cols-[1.75rem_8rem_1fr_auto] sm:grid-cols-[1.75rem_10rem_1fr_auto] items-center gap-2 rounded-xl px-1.5 py-1 -mx-1.5 transition-colors ${
-                  isActive ? "bg-brand-50 ring-1 ring-brand-200" : "hover:bg-slate-50"
-                } ${active && !isActive ? "opacity-50" : ""}`}
+                title={`${r.cat.label}: ${formatMoney(r.cost)}, zaplatené ${formatMoney(r.paid)} — prejsť na položky`}
+                className="group w-full grid grid-cols-[1.75rem_8rem_1fr_auto] sm:grid-cols-[1.75rem_10rem_1fr_auto] items-center gap-2 rounded-xl px-1.5 py-1 -mx-1.5 transition-colors hover:bg-slate-50"
               >
                 <span aria-hidden="true" className="text-lg">
                   {r.cat.emoji}
@@ -725,7 +786,6 @@ function ItemRow({
   item,
   task,
   tasks,
-  phases,
   expanded,
   onExpand,
   onPatch,
@@ -734,11 +794,14 @@ function ItemRow({
   onUnpay,
   onDelete,
   today,
+  dragging,
+  onDragStart,
+  onDragEnd,
+  categories,
 }: {
   item: BudgetItem;
   task: TaskLite | null;
   tasks: TaskLite[];
-  phases: Phase[];
   expanded: boolean;
   today: string;
   onExpand: () => void;
@@ -747,8 +810,14 @@ function ItemRow({
   onPay: (input: { amount: number; kind: BudgetPayment["kind"]; date: string }, el?: HTMLElement | null) => Promise<boolean>;
   onUnpay: (paymentId: string) => void;
   onDelete: () => void;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  categories: ChecklistCategory[];
 }) {
   const [title, setTitle] = useState(item.title);
+  /** Ťahať sa dá iba za úchyt — inak by sa nedalo označovať text v poliach. */
+  const [armed, setArmed] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const cost = itemCost(item);
   const paidPct = cost ? Math.min(100, (item.paid / cost) * 100) : 0;
@@ -757,7 +826,28 @@ function ItemRow({
   const status = paymentStatus(item);
 
   return (
-    <li className={`px-4 sm:px-5 py-2.5 transition-colors ${expanded ? "bg-brand-50/50" : "hover:bg-slate-50/60"}`}>
+    <li
+      draggable={armed}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", item.title);
+        onDragStart();
+      }}
+      onDragEnd={() => {
+        setArmed(false);
+        onDragEnd();
+      }}
+      className={`group/row relative px-4 sm:px-5 py-2.5 transition-all ${expanded ? "bg-brand-50/50" : "hover:bg-slate-50/60"} ${dragging ? "opacity-40" : ""}`}
+    >
+      <span
+        aria-hidden="true"
+        title="Potiahnite do inej kategórie"
+        onPointerDown={() => setArmed(true)}
+        onPointerUp={() => setArmed(false)}
+        className="hidden md:flex absolute left-0.5 top-3 w-4 h-6 items-center justify-center text-slate-300 cursor-grab active:cursor-grabbing opacity-0 group-hover/row:opacity-100 hover:text-brand-500 transition-opacity select-none"
+      >
+        ⠿
+      </span>
       <div className="grid grid-cols-2 md:grid-cols-[1fr_7.5rem_7.5rem_10rem_2rem] gap-x-3 gap-y-1 items-center">
         <div className="col-span-2 md:col-span-1 min-w-0">
           <input
@@ -879,10 +969,10 @@ function ItemRow({
               className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
             >
               <option value="">— neprepojené —</option>
-              {phases.map((p) => {
-                const list = tasks.filter((t) => t.phase === p.key);
+              {([["Na riešenie", false], ["Hotové", true]] as const).map(([label, done]) => {
+                const list = tasks.filter((t) => t.done === done);
                 return list.length ? (
-                  <optgroup key={p.key} label={p.label}>
+                  <optgroup key={label} label={label}>
                     {list.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.done ? "✓ " : ""}
@@ -900,7 +990,7 @@ function ItemRow({
               onChange={(e) => onPatch({ category: e.target.value as CategoryKey })}
               className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
             >
-              {CATEGORIES.map((c) => (
+              {categories.map((c) => (
                 <option key={c.key} value={c.key}>
                   {c.emoji} {c.label}
                 </option>
@@ -1171,11 +1261,13 @@ function AddItem({ onAdd, onOpen }: { onAdd: (title: string, amount: number) => 
 function EmptyState({
   seeding,
   total,
+  categories,
   onSeed,
   onBlank,
 }: {
   seeding: boolean;
   total: number | null;
+  categories: ChecklistCategory[];
   onSeed: (budget: number | null) => void;
   onBlank: () => void;
 }) {
@@ -1219,8 +1311,8 @@ function EmptyState({
         {preview.length > 0 && (
           <ul className="mt-6 flex flex-wrap justify-center gap-2 text-sm">
             {preview.map((t) => (
-              <li key={t.title} className={`px-3 py-1 rounded-full border ${CATEGORY_BY_KEY[t.category].chip}`}>
-                {CATEGORY_BY_KEY[t.category].emoji} {t.title} · <strong className="tabular-nums">{formatMoneyShort(Math.round((parsed! * t.pct) / 100 / 100) * 100)}</strong>
+              <li key={t.title} className={`px-3 py-1 rounded-full border ${categoryOf(categories, t.category).chip}`}>
+                {categoryOf(categories, t.category).emoji} {t.title} · <strong className="tabular-nums">{formatMoneyShort(Math.round((parsed! * t.pct) / 100 / 100) * 100)}</strong>
               </li>
             ))}
             <li className="px-3 py-1 text-slate-400">+ {BUDGET_TEMPLATE.length - preview.length} ďalších</li>

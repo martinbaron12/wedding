@@ -65,6 +65,11 @@ export const weddings = pgTable("weddings", {
    * fázy z app/lib/checklist.ts.
    */
   checklistPhases: jsonb("checklist_phases").$type<ChecklistPhase[]>(),
+  /**
+   * Vlastné kategórie checklistu a rozpočtu. NULL = predvolené z
+   * app/lib/checklist.ts.
+   */
+  categories: jsonb("categories").$type<ChecklistCategoryDef[]>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -691,6 +696,9 @@ export type CountdownCustomTemplate = typeof countdownCustomTemplates.$inferSele
 /** Podúloha v checkliste (uložená v `checklist_tasks.subtasks`). */
 export type ChecklistSubtask = { id: string; text: string; done: boolean };
 
+/** Kategória checklistu / rozpočtu — rovnaký tvar ako `CategoryDef` v app/lib/checklist.ts. */
+export type ChecklistCategoryDef = { key: string; label: string; emoji: string; color: string };
+
 /** Fáza checklistu — rovnaký tvar ako `Phase` v app/lib/checklist.ts. */
 export type ChecklistPhase = { key: string; label: string; daysBefore: number; emoji: string };
 
@@ -707,12 +715,20 @@ export const checklistTasks = pgTable(
     title: varchar("title", { length: 200 }).notNull(),
     notes: text("notes").notNull().default(""),
     category: varchar("category", { length: 20 }).notNull().default("other"),
+    /** Zastarané — checklist už fázy nepoužíva (termín je v `due_date`). */
     phase: varchar("phase", { length: 10 }).notNull().default("3m"),
     dueDate: date("due_date", { mode: "string" }),
     /** Kto úlohu rieši — kľúč z ASSIGNEES (app/lib/checklist.ts), "" = nikto. */
     assignee: varchar("assignee", { length: 10 }).notNull().default(""),
+    /** Zastarané — nahradila ho `priority` (hviezdička = „high“). */
     starred: boolean("starred").notNull().default(false),
+    /** Urgencia — kľúč z PRIORITIES (app/lib/checklist.ts), "" = bez urgencie. */
+    priority: varchar("priority", { length: 10 }).notNull().default(""),
+    /** Odkaz (web dodávateľa, dokument…), "" = žiadny. */
+    link: text("link").notNull().default(""),
     done: boolean("done").notNull().default(false),
+    /** Rozpracovaná (stav „v procese“); pri `done` sa ignoruje. */
+    inProgress: boolean("in_progress").notNull().default(false),
     doneAt: timestamp("done_at", { withTimezone: true }),
     subtasks: jsonb("subtasks").$type<ChecklistSubtask[]>().notNull().default([]),
     orderIndex: integer("order_index").notNull().default(0),

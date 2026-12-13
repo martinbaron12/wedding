@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/app/lib/auth";
 import { BUDGET_TEMPLATE, MAX_MONEY } from "@/app/lib/budget";
-import { isChecklistCategory, isIsoDate, type CategoryKey } from "@/app/lib/checklist";
+import { assertCategory, loadCategories } from "@/app/lib/categories-server";
+import { isIsoDate, templateCategory, type CategoryKey } from "@/app/lib/checklist";
 import { db } from "@/db";
 import { budgetItems, checklistTasks, weddings, type BudgetItem, type BudgetPayment } from "@/db/schema";
 
@@ -90,7 +91,7 @@ export async function getBudget(): Promise<BudgetItem[]> {
 
 export async function createBudgetItem(input: BudgetItemInput): Promise<BudgetItem> {
   const weddingId = await requireAdmin();
-  if (!isChecklistCategory(input.category)) throw new Error("Neznáma kategória.");
+  const category = await assertCategory(weddingId, input.category);
 
   const [{ n, maxOrder }] = await db
     .select({ n: count(), maxOrder: sql<number>`COALESCE(MAX(${budgetItems.orderIndex}), -1)` })
@@ -104,7 +105,7 @@ export async function createBudgetItem(input: BudgetItemInput): Promise<BudgetIt
     .values({
       weddingId,
       title: cleanTitle(input.title),
-      category: input.category,
+      category,
       planned: cleanMoney(input.planned ?? 0),
       taskId: await cleanTaskId(weddingId, input.taskId),
       actual: input.actual === null || input.actual === undefined ? null : cleanMoney(input.actual),
@@ -127,8 +128,7 @@ export async function updateBudgetItem(id: number, patch: BudgetPatch): Promise<
 
   if (patch.title !== undefined) set.title = cleanTitle(patch.title);
   if (patch.category !== undefined) {
-    if (!isChecklistCategory(patch.category)) throw new Error("Neznáma kategória.");
-    set.category = patch.category;
+    set.category = await assertCategory(weddingId, patch.category);
   }
   if (patch.planned !== undefined) set.planned = cleanMoney(patch.planned);
   if (patch.actual !== undefined) set.actual = patch.actual === null ? null : cleanMoney(patch.actual);
@@ -231,12 +231,13 @@ export async function addBudgetTemplate(total: number | null): Promise<BudgetIte
   if (existing.length + missing.length > MAX_ITEMS) throw new Error(`Najviac ${MAX_ITEMS} položiek.`);
 
   if (missing.length) {
+    const categories = await loadCategories(weddingId);
     const start = existing.reduce((m, i) => Math.max(m, i.orderIndex), -1) + 1;
     await db.insert(budgetItems).values(
       missing.map((t, i) => ({
         weddingId,
         title: t.title,
-        category: t.category,
+        category: templateCategory(categories, t.category),
         // Zaokrúhlené na celé eurá.
         planned: budget ? Math.round((budget * t.pct) / 100 / 100) * 100 : 0,
         taskId: t.task ? (taskByTitle.get(t.task.toLowerCase()) ?? null) : null,

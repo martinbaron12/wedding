@@ -1,28 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createBudgetItem, updateBudgetItem } from "@/app/actions/budget";
-import { addTemplateTasks, createTask, deleteTask, removeTemplateTasks, savePhases, setWeddingDate, updateTask, type TaskPatch } from "@/app/actions/checklist";
+import { addTemplateTasks, createTask, deleteTask, removeTemplateTasks, setWeddingDate, updateTask, type TaskInput, type TaskPatch } from "@/app/actions/checklist";
 import { formatMoney, itemCost } from "@/app/lib/budget";
 import {
   ASSIGNEES,
-  CATEGORIES,
-  CATEGORY_BY_KEY,
+  categoryOf,
   TEMPLATE_TASKS,
-  currentPhase,
   dayNumber,
   formatDate,
-  isoFromDayNumber,
-  defaultPhaseFor,
-  phaseShortLabel,
   plural,
-  taskDeadline,
-  type AssigneeKey,
+  priorityOf,
+  statusInfo,
+  statusOf,
   type CategoryKey,
-  type Phase,
-  type PhaseKey,
+  type CategoryDef,
+  type ChecklistCategory,
 } from "@/app/lib/checklist";
 import type { BudgetItem, ChecklistTask } from "@/db/schema";
 
@@ -30,8 +26,10 @@ import { celebrate, confetti } from "./confetti";
 import RemoveTemplate from "./RemoveTemplate";
 import DateInput from "@/app/components/DateInput";
 
-import PhaseEditor from "./PhaseEditor";
-import PhaseIconPicker from "./PhaseIconPicker";
+import { saveCategories } from "@/app/actions/categories";
+import CategoryManager from "@/app/components/CategoryManager";
+import NewTaskModal from "./NewTaskModal";
+import ChecklistToolbar, { NO_FILTERS, SORTS, type Filters, type Sort } from "./ChecklistToolbar";
 import TaskDrawer from "./TaskDrawer";
 import TaskRow from "./TaskRow";
 
@@ -39,24 +37,14 @@ type Props = {
   initialTasks: ChecklistTask[];
   initialBudget: BudgetItem[];
   initialWeddingDate: string | null;
-  initialPhases: Phase[];
+  initialCategories: ChecklistCategory[];
   suggestedDate: string | null;
   today: string;
   initialOpenId: number | null;
   budgetTotal: number | null;
 };
 
-type View = "timeline" | "categories";
-type Filter = "all" | "open" | "overdue" | "soon" | "starred" | "done";
-
-const FILTERS: { key: Filter; label: string; emoji: string }[] = [
-  { key: "all", label: "Všetko", emoji: "" },
-  { key: "open", label: "Na riešenie", emoji: "○" },
-  { key: "overdue", label: "Po termíne", emoji: "⏰" },
-  { key: "soon", label: "Najbližších 30 dní", emoji: "📅" },
-  { key: "starred", label: "Prioritné", emoji: "★" },
-  { key: "done", label: "Hotové", emoji: "✓" },
-];
+const SORT_KEY = "checklist-sort";
 
 function message(pct: number, total: number): string {
   if (total === 0) return "Začnite plánovať — odporúčaný plán máte na jedno kliknutie.";
@@ -68,16 +56,28 @@ function message(pct: number, total: number): string {
   return "Všetko hotové. Teraz si to užite 💍";
 }
 
-export default function ChecklistClient({ initialTasks, initialBudget, initialWeddingDate, initialPhases, suggestedDate, today, initialOpenId, budgetTotal }: Props) {
+export default function ChecklistClient({ initialTasks, initialBudget, initialWeddingDate, initialCategories, suggestedDate, today, initialOpenId, budgetTotal }: Props) {
   const [tasks, setTasks] = useState(initialTasks);
   const [budget, setBudget] = useState(initialBudget);
   const [weddingDate, setDate] = useState(initialWeddingDate);
-  const [phases, setPhases] = useState<Phase[]>(initialPhases);
-  const [editingPhases, setEditingPhases] = useState(false);
-  const [view, setView] = useState<View>("timeline");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [who, setWho] = useState<AssigneeKey | "any">("any");
-  const [query, setQuery] = useState("");
+  const [categories, setCategories] = useState(initialCategories);
+  const [managingCats, setManagingCats] = useState(false);
+  const otherCat = categoryOf(categories, "other").key;
+  const [sort, setSortState] = useState<Sort>("deadline");
+  // Zvolené zoradenie si pamätáme v prehliadači.
+  useEffect(() => {
+    const saved = localStorage.getItem(SORT_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage je až po hydratácii
+    if (saved && SORTS.some((s) => s.key === saved)) setSortState(saved as Sort);
+  }, []);
+  const setSort = (s: Sort) => {
+    setSortState(s);
+    localStorage.setItem(SORT_KEY, s);
+  };
+  const [creating, setCreating] = useState(false);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const changeFilters = useCallback((patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch })), []);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [openId, setOpenId] = useState<number | null>(initialOpenId);
   const [focusTitle, setFocusTitle] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
@@ -87,7 +87,6 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const todayN = dayNumber(today);
-  const nowPhase = currentPhase(weddingDate, today, phases);
 
   const showToast = useCallback((text: string, tone: "ok" | "err" = "ok") => {
     clearTimeout(toastTimer.current);
@@ -97,27 +96,26 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
 
   const fail = useCallback((e: unknown) => showToast(e instanceof Error ? e.message : "Niečo sa pokazilo.", "err"), [showToast]);
 
-  /** Uloží fázy; úlohy zo zmazaných fáz server presunie a vráti. */
-  const applyPhases = async (next: Phase[]): Promise<boolean> => {
-    const prev = phases;
-    setPhases(next);
+  const closeCatManager = useCallback(() => setManagingCats(false), []);
+  const saveCats = async (next: CategoryDef[], moves: Record<string, string>) => {
     try {
-      const res = await savePhases(next);
-      setPhases(res.phases);
-      setTasks(res.tasks);
+      const saved = await saveCategories(next, moves);
+      const keys = new Set(saved.map((c) => c.key));
+      const fix = <T extends { category: string }>(x: T): T => (keys.has(x.category) ? x : { ...x, category: moves[x.category] ?? categoryOf(saved, x.category).key });
+      setTasks((list) => list.map(fix));
+      setBudget((list) => list.map(fix));
+      setCategories(saved);
+      showToast("Kategórie uložené.");
       return true;
     } catch (e) {
-      setPhases(prev);
       fail(e);
       return false;
     }
   };
-  const closePhaseEditor = useCallback(() => setEditingPhases(false), []);
-  const pickIcon = (key: string, emoji: string) => applyPhases(phases.map((p) => (p.key === key ? { ...p, emoji } : p)));
 
   /* ---------- odvodené dáta ---------- */
 
-  const deadlineOf = useCallback((t: ChecklistTask) => taskDeadline(t, weddingDate, phases), [weddingDate, phases]);
+  const deadlineOf = useCallback((t: ChecklistTask) => t.dueDate, []);
   const isOverdue = useCallback(
     (t: ChecklistTask) => {
       const d = deadlineOf(t);
@@ -133,55 +131,10 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
       const d = deadlineOf(t);
       return !t.done && d !== null && dayNumber(d) >= todayN && dayNumber(d) - todayN <= 30;
     }).length;
-    const starred = tasks.filter((t) => t.starred && !t.done).length;
-    return { total: tasks.length, done, overdue, soon, starred, pct: tasks.length ? Math.round((done / tasks.length) * 100) : 0 };
+    const urgent = tasks.filter((t) => priorityOf(t.priority).rank >= 3 && !t.done).length;
+    const progress = tasks.filter((t) => statusOf(t) === "progress").length;
+    return { total: tasks.length, done, overdue, soon, urgent, progress, pct: tasks.length ? Math.round((done / tasks.length) * 100) : 0 };
   }, [tasks, isOverdue, deadlineOf, todayN]);
-
-  const matches = useCallback(
-    (t: ChecklistTask) => {
-      const q = query.trim().toLowerCase();
-      if (q && !t.title.toLowerCase().includes(q) && !t.notes.toLowerCase().includes(q)) return false;
-      // „Spolu“ patrí aj neveste, aj ženíchovi.
-      if (who !== "any" && t.assignee !== who && !((who === "bride" || who === "groom") && t.assignee === "both")) return false;
-      const done = t.done && !settling.has(t.id);
-      switch (filter) {
-        case "open":
-          return !done;
-        case "done":
-          return t.done;
-        case "overdue": {
-          const d = deadlineOf(t);
-          return !done && d !== null && dayNumber(d) < todayN;
-        }
-        case "starred":
-          return t.starred;
-        case "soon": {
-          const d = deadlineOf(t);
-          return !done && d !== null && dayNumber(d) - todayN <= 30;
-        }
-        default:
-          return true;
-      }
-    },
-    [query, who, filter, settling, deadlineOf, todayN],
-  );
-
-  const sortTasks = useCallback(
-    (list: ChecklistTask[]) =>
-      [...list].sort((a, b) => {
-        const ad = a.done && !settling.has(a.id);
-        const bd = b.done && !settling.has(b.id);
-        if (ad !== bd) return ad ? 1 : -1;
-        if (!ad && a.starred !== b.starred) return a.starred ? -1 : 1;
-        return a.orderIndex - b.orderIndex || a.id - b.id;
-      }),
-    [settling],
-  );
-
-  const templateCount = useMemo(() => {
-    const titles = new Set(TEMPLATE_TASKS.map((t) => t.title.toLowerCase()));
-    return tasks.filter((t) => titles.has(t.title.toLowerCase())).length;
-  }, [tasks]);
 
   /** Výdavky z rozpočtu podľa úlohy. */
   const expensesByTask = useMemo(() => {
@@ -190,7 +143,96 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
     return m;
   }, [budget]);
 
-  const filtering = filter !== "all" || who !== "any" || query.trim() !== "";
+  const matches = useCallback(
+    (t: ChecklistTask) => {
+      const f = filters;
+      const q = f.query.trim().toLowerCase();
+      if (q && !t.title.toLowerCase().includes(q) && !t.notes.toLowerCase().includes(q)) return false;
+      // Práve odškrtnutá ešte chvíľu ostane vo výpise.
+      const status = settling.has(t.id) ? "todo" : statusOf(t);
+      if (f.status !== "all" && f.status !== status) return false;
+      // „Spolu“ patrí aj neveste, aj ženíchovi.
+      if (f.who !== "any" && t.assignee !== f.who && !((f.who === "bride" || f.who === "groom") && t.assignee === "both")) return false;
+      if (f.cat !== "any" && categoryOf(categories, t.category).key !== f.cat) return false;
+      if (f.prio !== "any" && (t.priority || "") !== f.prio) return false;
+      if (f.due !== "any") {
+        const left = deadlineOf(t) ? dayNumber(deadlineOf(t)!) - todayN : null;
+        if (f.due === "none") {
+          if (left !== null) return false;
+        } else {
+          if (left === null) return false;
+          if (f.due === "overdue" && (left >= 0 || status === "done")) return false;
+          if (f.due === "week" && (left < 0 || left > 7)) return false;
+          if (f.due === "month" && (left < 0 || left > 30)) return false;
+          if (f.due === "quarter" && (left < 0 || left > 91)) return false;
+          if (f.due === "later" && left <= 91) return false;
+        }
+      }
+      switch (f.extra) {
+        case "money":
+          return expensesByTask.has(t.id);
+        case "nomoney":
+          return !expensesByTask.has(t.id);
+        case "link":
+          return Boolean(t.link);
+        case "notes":
+          return Boolean(t.notes.trim());
+        case "subtasks":
+          return t.subtasks.some((x) => !x.done);
+        default:
+          return true;
+      }
+    },
+    [filters, settling, deadlineOf, todayN, categories, expensesByTask],
+  );
+
+  const sortTasks = useCallback(
+    (list: ChecklistTask[]) => {
+      const catIndex = new Map(categories.map((c, i) => [c.key, i]));
+      const due = (t: ChecklistTask) => (t.dueDate ? dayNumber(t.dueDate) : Number.POSITIVE_INFINITY);
+      const rank = (t: ChecklistTask) => priorityOf(t.priority).rank;
+      const cat = (t: ChecklistTask) => catIndex.get(categoryOf(categories, t.category).key) ?? 0;
+      const st = (t: ChecklistTask) => statusInfo(statusOf(t)).rank;
+      // Nepriradené na koniec.
+      const who = (t: ChecklistTask) => (t.assignee ? ASSIGNEES.findIndex((a) => a.key === t.assignee) : 99);
+      return [...list].sort((a, b) => {
+        // Hotové vždy dole (práve odškrtnuté chvíľu ostanú na mieste).
+        const ad = a.done && !settling.has(a.id);
+        const bd = b.done && !settling.has(b.id);
+        if (ad !== bd) return ad ? 1 : -1;
+        const byDue = due(a) - due(b);
+        const byRank = rank(b) - rank(a);
+        const order = a.orderIndex - b.orderIndex || a.id - b.id;
+        switch (sort) {
+          case "priority":
+            return byRank || byDue || order;
+          case "category":
+            return cat(a) - cat(b) || byDue || byRank || order;
+          case "status":
+            return st(a) - st(b) || byDue || byRank || order;
+          case "assignee":
+            return who(a) - who(b) || byDue || byRank || order;
+          case "title":
+            return a.title.localeCompare(b.title, "sk") || order;
+          case "created":
+            return order;
+          case "newest":
+            return -order;
+          default:
+            return byDue || byRank || order;
+        }
+      });
+    },
+    [settling, sort, categories],
+  );
+
+  const templateCount = useMemo(() => {
+    const titles = new Set(TEMPLATE_TASKS.map((t) => t.title.toLowerCase()));
+    return tasks.filter((t) => titles.has(t.title.toLowerCase())).length;
+  }, [tasks]);
+
+
+  const resetFilters = () => setFilters(NO_FILTERS);
 
   /* ---------- zmeny ---------- */
 
@@ -198,7 +240,9 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
     async (id: number, patch: TaskPatch) => {
       const before = tasks.find((t) => t.id === id);
       if (!before) return;
-      setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+      // Ako na serveri: hotová úloha už nie je „v procese“.
+      const local = patch.done !== undefined && patch.inProgress === undefined ? { ...patch, inProgress: false } : patch;
+      setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...local } : t)));
       try {
         await updateTask(id, patch);
       } catch (e) {
@@ -232,19 +276,11 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
             celebrate();
             showToast("Všetko hotové! Ste pripravení na veľký deň 💍");
           }, 250);
-        } else {
-          const inPhase = next.filter((t) => t.phase === task.phase);
-          if (inPhase.length > 1 && inPhase.every((t) => t.done)) {
-            setTimeout(() => {
-              celebrate();
-              showToast(`🎉 Fáza „${phases.find((p) => p.key === task.phase)?.label ?? task.phase}“ je hotová!`);
-            }, 250);
-          }
         }
       }
       void patchTask(task.id, { done });
     },
-    [tasks, phases, patchTask, showToast],
+    [tasks, patchTask, showToast],
   );
 
   const remove = useCallback(
@@ -265,9 +301,9 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
   );
 
   const add = useCallback(
-    async (title: string, phase: PhaseKey, category: CategoryKey, open = false) => {
+    async (title: string, category: CategoryKey, open = false, extra: Partial<TaskInput> = {}) => {
       try {
-        const row = await createTask({ title, phase, category, assignee: who === "any" ? "" : who });
+        const row = await createTask({ title, category, assignee: "", ...extra });
         setTasks((ts) => [...ts, row]);
         if (open) {
           setFocusTitle(true);
@@ -279,7 +315,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
         return false;
       }
     },
-    [who, fail],
+    [fail],
   );
 
   const seed = async () => {
@@ -309,18 +345,13 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
     }
   };
 
-  const jumpTo = (key: PhaseKey) => {
-    setView("timeline");
-    requestAnimationFrame(() => document.getElementById(`phase-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  };
-
   const openTask = tasks.find((t) => t.id === openId) ?? null;
 
   /* ---------- render ---------- */
 
   const rowProps = (t: ChecklistTask) => ({
     task: t,
-    deadline: deadlineOf(t),
+    categories,
     today,
     overdue: isOverdue(t),
     settling: settling.has(t.id),
@@ -329,7 +360,6 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
       return list?.length ? formatMoney(list.reduce((a, i) => a + itemCost(i), 0)) : null;
     })(),
     onToggle: toggle,
-    onStar: () => patchTask(t.id, { starred: !t.starred }),
     onOpen: () => {
       setFocusTitle(false);
       setOpenId(t.id);
@@ -348,231 +378,35 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
 
       <BudgetStrip items={budget} total={budgetTotal} />
 
-      <Journey tasks={tasks} phases={phases} onIcon={pickIcon} onEdit={() => setEditingPhases(true)} nowPhase={nowPhase} isOverdue={isOverdue} onJump={jumpTo} />
-
       {tasks.length === 0 ? (
-        <EmptyState seeding={seeding} onSeed={seed} onBlank={() => add("Moja prvá úloha", nowPhase ?? "12m", "other", true)} />
+        <EmptyState seeding={seeding} onSeed={seed} onBlank={() => setCreating(true)} />
       ) : (
         <>
-          {/* Panel nástrojov — lepí sa pri scrollovaní */}
-          <div className="sticky top-2 z-30 mt-6 mb-5 rounded-2xl bg-white/80 backdrop-blur-xl border border-white shadow-lg shadow-brand-900/5 p-2 sm:p-2.5 flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl bg-brand-50 p-1" role="tablist" aria-label="Zobrazenie">
-              {(
-                [
-                  ["timeline", "Časová os", "🗓️"],
-                  ["categories", "Kategórie", "🗂️"],
-                ] as const
-              ).map(([key, label, icon]) => (
-                <button
-                  key={key}
-                  role="tab"
-                  aria-selected={view === key}
-                  onClick={() => setView(key)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                    view === key ? "bg-white text-brand-800 shadow-sm" : "text-slate-500 hover:text-brand-700"
-                  }`}
-                >
-                  <span aria-hidden="true" className="mr-1">
-                    {icon}
-                  </span>
-                  {label}
-                </button>
-              ))}
-            </div>
+          <ChecklistToolbar
+            filters={filters}
+            onChange={changeFilters}
+            counts={{ all: stats.total, todo: stats.total - stats.done - stats.progress, progress: stats.progress, done: stats.done, overdue: stats.overdue }}
+            categories={categories}
+            sort={sort}
+            onSort={setSort}
+            panelOpen={panelOpen}
+            onTogglePanel={() => setPanelOpen((v) => !v)}
+            onManageCategories={() => setManagingCats(true)}
+            onNew={() => setCreating(true)}
+          />
 
-            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-w-full">
-              {FILTERS.map((f) => {
-                const n =
-                  f.key === "overdue" ? stats.overdue : f.key === "soon" ? stats.soon : f.key === "starred" ? stats.starred : f.key === "done" ? stats.done : f.key === "open" ? stats.total - stats.done : stats.total;
-                const active = filter === f.key;
-                const alert = f.key === "overdue" && n > 0;
-                return (
-                  <button
-                    key={f.key}
-                    onClick={() => setFilter(f.key)}
-                    aria-pressed={active}
-                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
-                      active
-                        ? alert
-                          ? "bg-rose-500 border-rose-500 text-white shadow-md shadow-rose-500/30"
-                          : "bg-brand-600 border-brand-600 text-white shadow-md shadow-brand-600/25"
-                        : alert
-                          ? "bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100"
-                          : "bg-white border-slate-200 text-slate-600 hover:border-brand-300 hover:text-brand-700"
-                    }`}
-                  >
-                    {f.emoji && <span aria-hidden="true">{f.emoji}</span>}
-                    {f.label}
-                    <span className={`text-xs tabular-nums ${active ? "text-white/80" : "text-slate-400"}`}>{n}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-2 ml-auto w-full lg:w-auto">
-              <select
-                value={who}
-                onChange={(e) => setWho(e.target.value as AssigneeKey | "any")}
-                aria-label="Kto úlohu rieši"
-                className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-300"
-              >
-                <option value="any">👥 Všetci</option>
-                {ASSIGNEES.filter((a) => a.key).map((a) => (
-                  <option key={a.key} value={a.key}>
-                    {a.emoji} {a.label}
-                  </option>
+          {(() => {
+            const list = sortTasks(tasks.filter(matches));
+            return list.length ? (
+              <ul className="mt-3 grid gap-1.5">
+                {list.map((t) => (
+                  <TaskRow key={t.id} {...rowProps(t)} />
                 ))}
-                <option value="">· Nepriradené</option>
-              </select>
-              <div className="relative flex-1 lg:w-52">
-                <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">
-                  ⌕
-                </span>
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Hľadať…"
-                  className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
-                />
-              </div>
-              <button
-                onClick={() => add("Nová úloha", nowPhase ?? defaultPhaseFor(phases), "other", true)}
-                className="h-9 shrink-0 inline-flex items-center gap-1 px-3.5 rounded-xl bg-gradient-to-r from-brand-500 to-brand-700 text-white text-sm font-semibold shadow-md shadow-brand-600/30 hover:shadow-lg hover:-translate-y-px active:translate-y-0 transition-all"
-              >
-                <span aria-hidden="true" className="text-base leading-none">
-                  +
-                </span>
-                Úloha
-              </button>
-            </div>
-          </div>
-
-          {view === "timeline" ? (
-            <div className="relative">
-              {/* zvislá čiara časovej osi */}
-              <div aria-hidden="true" className="absolute left-[1.35rem] top-4 bottom-4 w-px bg-gradient-to-b from-brand-300 via-brand-200 to-transparent hidden sm:block" />
-              <div className="grid gap-6">
-                {phases.map((phase) => {
-                  const all = tasks.filter((t) => t.phase === phase.key);
-                  const list = sortTasks(all.filter(matches));
-                  if (filtering && list.length === 0) return null;
-                  const done = all.filter((t) => t.done).length;
-                  const pct = all.length ? Math.round((done / all.length) * 100) : 0;
-                  const complete = all.length > 0 && done === all.length;
-                  const isNow = nowPhase === phase.key;
-                  const due = weddingDate ? isoFromDayNumber(dayNumber(weddingDate) - phase.daysBefore) : null;
-                  return (
-                    <section key={phase.key} id={`phase-${phase.key}`} className="scroll-mt-28 sm:pl-14 relative">
-                      <PhaseIconPicker
-                        icon={phase.emoji}
-                        phaseLabel={phase.label}
-                        onPick={(v) => pickIcon(phase.key, v)}
-                        wrapperClassName="hidden! sm:flex! absolute left-0 top-1 z-10"
-                        className={`relative flex w-11 h-11 rounded-full items-center justify-center text-xl border-2 shadow-md transition-all hover:scale-110 ${
-                          complete
-                            ? "bg-gradient-to-br from-emerald-300 to-emerald-500 border-white shadow-emerald-500/30"
-                            : isNow
-                              ? "bg-white border-brand-500 shadow-brand-500/30"
-                              : "bg-white/90 border-white shadow-brand-900/10"
-                        }`}
-                      >
-                        {isNow && !complete && <span aria-hidden="true" className="cl-ping absolute inset-0 rounded-full border-2 border-brand-400" />}
-                        <span aria-hidden="true">{complete ? "✓" : phase.emoji}</span>
-                      </PhaseIconPicker>
-
-                      <div
-                        className={`rounded-3xl border backdrop-blur-md p-4 sm:p-5 transition-shadow ${
-                          isNow ? "bg-white/85 border-brand-200 shadow-xl shadow-brand-500/10 ring-1 ring-brand-200" : "bg-white/65 border-white/80 shadow-md shadow-brand-900/5"
-                        }`}
-                      >
-                        <header className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
-                          <h2 className="font-serif text-2xl text-brand-900">
-                            <PhaseIconPicker
-                              icon={phase.emoji}
-                              phaseLabel={phase.label}
-                              onPick={(v) => pickIcon(phase.key, v)}
-                              wrapperClassName="sm:hidden! mr-2 align-middle"
-                              className="rounded-lg px-0.5 hover:bg-brand-50"
-                            >
-                              {phase.emoji}
-                            </PhaseIconPicker>
-                            {phase.label}
-                          </h2>
-                          {isNow && (
-                            <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white text-[11px] font-semibold uppercase tracking-wider">Práve teraz</span>
-                          )}
-                          {complete && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold uppercase tracking-wider">
-                              Hotovo ✓
-                            </span>
-                          )}
-                          {due && (
-                            <span className="text-xs text-slate-500">
-                              {phase.daysBefore === 0 ? formatDate(due) : phase.daysBefore < 0 ? `do ${formatDate(due)}` : `ideálne do ${formatDate(due)}`}
-                            </span>
-                          )}
-                          <span className="ml-auto flex items-center gap-2 text-xs text-slate-500 tabular-nums">
-                            {done}/{all.length}
-                            <span className="relative w-24 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
-                              <span
-                                className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ease-out ${complete ? "bg-emerald-500" : "bg-gradient-to-r from-brand-400 to-brand-600"}`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </span>
-                          </span>
-                        </header>
-
-                        <ul className="grid gap-1.5">
-                          {list.map((t) => (
-                            <TaskRow key={t.id} {...rowProps(t)} />
-                          ))}
-                        </ul>
-                        {!filtering && <QuickAdd placeholder="Pridať úlohu do tejto fázy…" onAdd={(title) => add(title, phase.key, "other")} />}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-              {filtering && !tasks.some(matches) && <NothingFound onReset={() => (setFilter("all"), setWho("any"), setQuery(""))} />}
-            </div>
-          ) : (
-            <>
-              <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
-                {CATEGORIES.map((cat) => {
-                  const all = tasks.filter((t) => (CATEGORY_BY_KEY[t.category as CategoryKey] ? t.category : "other") === cat.key);
-                  const list = sortTasks(all.filter(matches));
-                  if (list.length === 0 && (filtering || all.length === 0)) return null;
-                  const done = all.filter((t) => t.done).length;
-                  const pct = all.length ? Math.round((done / all.length) * 100) : 0;
-                  return (
-                    <section key={cat.key} className={`cl-in rounded-3xl bg-white/70 backdrop-blur-md border border-white/80 shadow-lg ${cat.glow} p-4`}>
-                      <header className="flex items-center gap-3 mb-3">
-                        <span className={`w-11 h-11 shrink-0 rounded-2xl border flex items-center justify-center text-xl ${cat.chip}`} aria-hidden="true">
-                          {cat.emoji}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <h2 className="font-serif text-lg text-brand-900 truncate">{cat.label}</h2>
-                          <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
-                            <span className="relative flex-1 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
-                              <span className={`absolute inset-y-0 left-0 rounded-full bg-gradient-to-r ${cat.bar} transition-[width] duration-700`} style={{ width: `${pct}%` }} />
-                            </span>
-                            {done}/{all.length}
-                          </div>
-                        </div>
-                      </header>
-                      <ul className="grid gap-1.5">
-                        {list.map((t) => (
-                          <TaskRow key={t.id} {...rowProps(t)} compact />
-                        ))}
-                      </ul>
-                      {!filtering && <QuickAdd placeholder="Pridať…" onAdd={(title) => add(title, nowPhase ?? defaultPhaseFor(phases), cat.key)} />}
-                    </section>
-                  );
-                })}
-              </div>
-              {filtering && !tasks.some(matches) && <NothingFound onReset={() => (setFilter("all"), setWho("any"), setQuery(""))} />}
-            </>
-          )}
+              </ul>
+            ) : (
+              <NothingFound onReset={resetFilters} />
+            );
+          })()}
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3 text-sm text-slate-500">
             <button
@@ -606,31 +440,39 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
         </>
       )}
 
-      {editingPhases && (
-        <PhaseEditor
-          phases={phases}
-          counts={tasks.reduce((m, t) => m.set(t.phase, (m.get(t.phase) ?? 0) + 1), new Map<string, number>())}
-          onClose={closePhaseEditor}
-          onSave={async (next) => {
-            const ok = await applyPhases(next);
-            if (ok) showToast("Fázy uložené.");
+      {creating && (
+        <NewTaskModal
+          categories={categories}
+          category={otherCat}
+          assignee={filters.who === "any" ? "" : filters.who}
+          onClose={() => setCreating(false)}
+          onCreate={async ({ title, category, ...extra }) => {
+            const ok = await add(title, category, false, extra);
+            if (ok) showToast("Úloha pridaná ✨");
             return ok;
           }}
         />
       )}
+      {managingCats && (
+        <CategoryManager
+          categories={categories}
+          counts={tasks.reduce((m, t) => m.set(categoryOf(categories, t.category).key, (m.get(categoryOf(categories, t.category).key) ?? 0) + 1), new Map<string, number>())}
+          noun={["úloha", "úlohy", "úloh"]}
+          onClose={closeCatManager}
+          onSave={saveCats}
+        />
+      )}
       {openTask && (
         <TaskDrawer
-          phases={phases}
+          categories={categories}
           key={openTask.id}
           task={openTask}
-          deadline={deadlineOf(openTask)}
-          weddingDate={weddingDate}
           today={today}
           autoFocusTitle={focusTitle}
           expenses={expensesByTask.get(openTask.id) ?? []}
           onAddExpense={async (title, planned) => {
             try {
-              const row = await createBudgetItem({ title, planned, category: openTask.category as CategoryKey, taskId: openTask.id });
+              const row = await createBudgetItem({ title, planned, category: categoryOf(categories, openTask.category).key, taskId: openTask.id });
               setBudget((b) => [...b, row]);
               showToast("💰 Pridané do rozpočtu.");
               return true;
@@ -679,7 +521,7 @@ function Hero({
   today,
   onDate,
 }: {
-  stats: { total: number; done: number; overdue: number; soon: number; starred: number; pct: number };
+  stats: { total: number; done: number; overdue: number; soon: number; urgent: number; progress: number; pct: number };
   weddingDate: string | null;
   suggestedDate: string | null;
   today: string;
@@ -796,7 +638,7 @@ function Hero({
           <Stat value={`${stats.done}/${stats.total}`} label="úloh hotových" />
           <Stat value={stats.overdue} label="po termíne" tone={stats.overdue ? "alert" : undefined} />
           <Stat value={stats.soon} label="do 30 dní" />
-          <Stat value={stats.starred} label="prioritných ★" />
+          <Stat value={stats.urgent} label="urgentných 🔥" />
         </div>
       </div>
     </section>
@@ -815,146 +657,9 @@ function Stat({ value, label, tone }: { value: number | string; label: string; t
 
 /* ---------- cesta fázami ---------- */
 
-function Journey({
-  tasks,
-  phases,
-  nowPhase,
-  isOverdue,
-  onJump,
-  onIcon,
-  onEdit,
-}: {
-  tasks: ChecklistTask[];
-  phases: Phase[];
-  nowPhase: PhaseKey | null;
-  isOverdue: (t: ChecklistTask) => boolean;
-  onJump: (k: PhaseKey) => void;
-  onIcon: (k: PhaseKey, emoji: string) => void;
-  onEdit: () => void;
-}) {
-  return (
-    <nav aria-label="Fázy" className="mt-5 rounded-3xl bg-white/60 backdrop-blur-md border border-white/80 shadow-md shadow-brand-900/5 px-3 py-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <ol className="flex w-full min-w-max items-start">
-        {phases.map((p, i) => {
-          const all = tasks.filter((t) => t.phase === p.key);
-          const done = all.filter((t) => t.done).length;
-          const pct = all.length ? (done / all.length) * 100 : 0;
-          const late = all.some(isOverdue);
-          const isNow = nowPhase === p.key;
-          const complete = all.length > 0 && done === all.length;
-          return (
-            <li key={p.key} className={`flex items-start ${i > 0 ? "flex-1" : ""}`}>
-              {i > 0 && <span aria-hidden="true" className="mt-6 flex-1 min-w-4 h-0.5 rounded-full bg-gradient-to-r from-brand-200 to-brand-300" />}
-              <div className="flex flex-col items-center gap-1.5 w-16 sm:w-20">
-                <PhaseIconPicker
-                  icon={p.emoji}
-                  phaseLabel={p.label}
-                  onPick={(v) => onIcon(p.key, v)}
-                  title={`${p.label} — klikni a zmeň ikonku`}
-                  className="group relative block w-12 h-12 rounded-full p-[3px] transition-transform hover:scale-110"
-                  footer={(close) => (
-                    <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          close();
-                          onJump(p.key);
-                        }}
-                        className="px-2 py-1 rounded-lg text-brand-700 hover:bg-brand-50"
-                      >
-                        Prejsť na fázu ↓
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          close();
-                          onEdit();
-                        }}
-                        className="px-2 py-1 rounded-lg text-slate-500 hover:bg-slate-100"
-                      >
-                        ✎ Upraviť fázy
-                      </button>
-                    </div>
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full"
-                    style={{
-                      background: complete
-                        ? "linear-gradient(135deg, #6ee7b7, #10b981)"
-                        : `conic-gradient(var(--color-brand-500) ${pct * 3.6}deg, color-mix(in oklab, var(--color-brand-200) 60%, white) 0)`,
-                    }}
-                  />
-                  {isNow && <span aria-hidden="true" className="cl-ping absolute -inset-1 rounded-full border-2 border-brand-400" />}
-                  <span className={`relative w-full h-full rounded-full flex items-center justify-center text-lg ${isNow ? "bg-brand-50" : "bg-white"}`}>{p.emoji}</span>
-                  {complete && (
-                    <span aria-label="hotová" className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white text-white text-[9px] leading-none flex items-center justify-center">
-                      ✓
-                    </span>
-                  )}
-                  {late && <span aria-label="má úlohy po termíne" className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-rose-500 border-2 border-white" />}
-                </PhaseIconPicker>
-                <button
-                  type="button"
-                  onClick={() => onJump(p.key)}
-                  title={p.label}
-                  className={`text-[11px] leading-tight text-center rounded-md px-1 hover:text-brand-700 ${isNow ? "font-semibold text-brand-800" : "text-slate-500"}`}
-                >
-                  {phaseShortLabel(p)}
-                  <span className="block text-[10px] text-slate-400 tabular-nums">
-                    {done}/{all.length}
-                  </span>
-                </button>
-              </div>
-            </li>
-          );
-        })}
-        <li className="flex items-start pl-3">
-          <button type="button" onClick={onEdit} className="group flex flex-col items-center gap-1.5 w-16 sm:w-20" title="Pridať, premenovať alebo zmazať fázy">
-            <span className="w-12 h-12 rounded-full border-2 border-dashed border-brand-300 text-brand-500 flex items-center justify-center text-lg transition-all group-hover:border-solid group-hover:bg-brand-500 group-hover:text-white group-hover:scale-110">
-              ✎
-            </span>
-            <span className="text-[11px] leading-tight text-slate-500 group-hover:text-brand-700">Fázy</span>
-          </button>
-        </li>
-      </ol>
-    </nav>
-  );
-}
+
 
 /* ---------- drobnosti ---------- */
-
-function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (title: string) => Promise<boolean> }) {
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="mt-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!value.trim() || busy) return;
-        setBusy(true);
-        if (await onAdd(value)) setValue("");
-        setBusy(false);
-      }}
-    >
-      <label className="flex items-center gap-3 px-3 py-2 rounded-2xl border border-dashed border-brand-200 text-slate-400 focus-within:border-brand-400 focus-within:bg-white/80 focus-within:text-brand-600 hover:border-brand-300 transition-colors">
-        <span aria-hidden="true" className="w-6 h-6 shrink-0 rounded-full border-2 border-current flex items-center justify-center text-sm leading-none">
-          {busy ? "…" : "+"}
-        </span>
-        <input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder={placeholder}
-          disabled={busy}
-          className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
-        />
-        {value.trim() && <kbd className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded border border-slate-200 text-slate-400">Enter</kbd>}
-      </label>
-    </form>
-  );
-}
 
 function NothingFound({ onReset }: { onReset: () => void }) {
   return (

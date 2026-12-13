@@ -3,7 +3,7 @@ import { getChecklist } from "@/app/actions/checklist";
 import AdminNav from "@/app/components/AdminNav";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import { requireAdminPage } from "@/app/lib/auth";
-import { isIsoDate, resolvePhases } from "@/app/lib/checklist";
+import { isIsoDate, resolveCategories } from "@/app/lib/checklist";
 import { getPage } from "@/app/lib/page-server";
 import { requireWedding } from "@/app/lib/wedding";
 
@@ -49,7 +49,7 @@ export default async function ChecklistPage({ searchParams }: Props) {
             initialTasks={tasks}
             initialBudget={budget}
             initialWeddingDate={wedding.weddingDate}
-            initialPhases={resolvePhases(wedding.checklistPhases)}
+            initialCategories={resolveCategories(wedding.categories)}
             suggestedDate={suggestedDate}
             today={today}
             initialOpenId={Number(uloha) || null}

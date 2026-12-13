@@ -24,6 +24,8 @@ import {
   type BlockPhotoLayout,
   type PageImage,
   type PhotoFrame,
+  type Visibility,
+  VISIBILITY_CLASS,
 } from "@/app/lib/page-blocks";
 
 import Countdown from "./Countdown";
@@ -90,6 +92,38 @@ const PADDING: Record<BlockStyle["padding"], string> = {
   xl: "pt-24 pb-36 md:pt-36 md:pb-48",
 };
 
+/** Iné odsadenie na mobile: mobilné triedy + počítačové s `md:`. */
+const PADDING_MOBILE: Record<BlockStyle["padding"], string> = {
+  none: "py-0",
+  sm: "py-10",
+  md: "py-20",
+  lg: "py-28",
+  xl: "pt-24 pb-36",
+};
+const PADDING_DESKTOP: Record<BlockStyle["padding"], string> = {
+  none: "md:py-0",
+  sm: "md:py-10",
+  md: "md:py-20",
+  lg: "md:py-28",
+  xl: "md:pt-36 md:pb-48",
+};
+
+function paddingClass(style: BlockStyle): string {
+  const wave = style.wave === "top";
+  if (!style.mobilePadding || style.mobilePadding === style.padding) return `${PADDING[style.padding]} ${wave ? "pt-24" : ""}`;
+  return `${PADDING_MOBILE[style.mobilePadding]} ${PADDING_DESKTOP[style.padding]} ${wave ? "pt-24 md:pt-24" : ""}`;
+}
+
+/** V editore sa skryté veci neskrývajú, iba sa označia (náhľad je vždy „počítač"). */
+function VisibilityTag({ show }: { show: Visibility }) {
+  if (show === "all") return null;
+  return (
+    <span className="absolute -top-3 right-0 z-20 rounded-full bg-slate-900/75 px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-white pointer-events-none">
+      {show === "desktop" ? "📵 skryté na mobile" : "📱 iba na mobile"}
+    </span>
+  );
+}
+
 const WIDTH: Record<BlockStyle["width"], string> = {
   narrow: "max-w-4xl",
   normal: "max-w-5xl",
@@ -127,22 +161,28 @@ function Block({
   // Na fotke s tmavým závojom → svetlý text.
   const dark = isDarkBlock(style);
   const custom = style.background.startsWith("#");
-  // Vlna potrebuje miesto, aby neprekryla obsah.
-  const wavePad = style.wave === "top" ? "pt-24" : "";
   const intro = style.animation === "intro";
   // Vynáranie pri scrollovaní (ScrollReveal.tsx) — v editore nie, tam má byť všetko vidieť hneď.
   const reveal = style.animation === "reveal" && !editor;
   const elements = (
-    <Elements elements={block.elements} dark={dark} align={style.align} intro={intro} reveal={reveal} canBleed={!hasSide} />
+    <Elements
+      elements={block.elements}
+      dark={dark}
+      align={style.align}
+      intro={intro}
+      reveal={reveal}
+      canBleed={!hasSide}
+      editor={editor}
+    />
   );
 
   return (
     <section
       id={blockAnchor(block)}
       data-block-id={editor ? block.id : undefined}
-      className={`relative overflow-hidden ${style.width === "full" ? "" : "px-6"} ${custom ? "" : BG_CLASS[style.background]} ${PADDING[style.padding]} ${wavePad} ${
+      className={`relative overflow-hidden ${style.width === "full" ? "" : "px-6"} ${custom ? "" : BG_CLASS[style.background]} ${paddingClass(style)} ${
         dark ? "text-white" : ""
-      } ${editor ? "cursor-pointer" : ""} ${selected ? "outline-4 -outline-offset-4 outline-dashed outline-brand-500" : ""}`}
+      } ${editor ? (style.show === "mobile" ? "opacity-60" : "") : VISIBILITY_CLASS[style.show]} ${editor ? "cursor-pointer" : ""} ${selected ? "outline-4 -outline-offset-4 outline-dashed outline-brand-500" : ""}`}
       // Kontajner pre `cqw` — prvok „Fotky" cez celú šírku bloku (aj v užšom náhľade editora).
       style={
         {
@@ -160,6 +200,7 @@ function Block({
           blend={style.photoBlend}
         />
       )}
+      {editor && <VisibilityTag show={style.show} />}
       {style.blobs && <Blobs />}
       {style.wave === "top" && (
         <Wave className="rotate-180 top-0" color={backgroundColor(prevBackground)} />
@@ -551,8 +592,10 @@ function Elements({
   intro,
   reveal,
   canBleed,
+  editor,
 }: {
   elements: PageElement[];
+  editor: boolean;
   dark: boolean;
   align: BlockStyle["align"];
   intro: boolean;
@@ -578,15 +621,33 @@ function Elements({
             ? { className: "", style: { "--ri": i } as CSSProperties }
             : { className: "", style: undefined };
         const first = group[0];
+        // Skupina tlačidiel sa skryje celá, iba ak majú všetky rovnaké nastavenie.
+        const shows = group.map((e) => e.show ?? "all");
+        const groupShow: Visibility = shows.every((v) => v === shows[0]) ? shows[0] : "all";
+        const vis = (show: Visibility) =>
+          editor ? `relative ${show === "mobile" ? "opacity-60" : ""}` : VISIBILITY_CLASS[show];
         return (
-          <div key={first.id} className={anim.className} style={anim.style} data-reveal={reveal ? "up" : undefined}>
+          <div
+            key={first.id}
+            className={`${anim.className} ${vis(groupShow)}`}
+            style={anim.style}
+            data-reveal={reveal ? "up" : undefined}
+          >
+            {editor && <VisibilityTag show={groupShow} />}
             {first.type === "button" ? (
               <div
                 className={`flex flex-wrap gap-3 mt-8 ${align === "center" ? "justify-center" : ""}`}
               >
-                {group.map((b) => (
-                  <ElementView key={b.id} element={b} dark={dark} align={align} />
-                ))}
+                {group.map((b) =>
+                  groupShow === "all" && (b.show ?? "all") !== "all" ? (
+                    <span key={b.id} className={`${vis(b.show ?? "all")} ${editor ? "inline-block" : ""}`}>
+                      {editor && <VisibilityTag show={b.show ?? "all"} />}
+                      <ElementView element={b} dark={dark} align={align} />
+                    </span>
+                  ) : (
+                    <ElementView key={b.id} element={b} dark={dark} align={align} />
+                  ),
+                )}
               </div>
             ) : (
               <ElementView element={first} dark={dark} align={align} canBleed={canBleed} />

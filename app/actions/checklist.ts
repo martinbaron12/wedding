@@ -5,21 +5,21 @@ import { revalidatePath } from "next/cache";
 
 import { requireAdmin } from "@/app/lib/auth";
 import {
+  TEMPLATE_DAYS_BEFORE,
   TEMPLATE_TASKS,
+  cleanLink,
+  dayNumber,
   isAssignee,
-  isChecklistCategory,
-  cleanPhases,
   isIsoDate,
-  nearestPhase,
-  phaseByKey,
-  resolvePhases,
-  templatePhase,
-  type Phase,
+  isPriority,
+  isoFromDayNumber,
+  templateCategory,
   type AssigneeKey,
   type CategoryKey,
-  type PhaseKey,
+  type PriorityKey,
 } from "@/app/lib/checklist";
 import { BUDGET_TEMPLATE } from "@/app/lib/budget";
+import { assertCategory, loadCategories } from "@/app/lib/categories-server";
 import { db } from "@/db";
 import { budgetItems, checklistTasks, weddings, type ChecklistSubtask, type ChecklistTask } from "@/db/schema";
 
@@ -30,22 +30,26 @@ const MAX_SUBTASKS = 40;
 
 export type TaskInput = {
   title: string;
-  phase: PhaseKey;
   category: CategoryKey;
   assignee?: AssigneeKey;
-  starred?: boolean;
+  priority?: PriorityKey;
   notes?: string;
   dueDate?: string | null;
+  link?: string;
+  inProgress?: boolean;
+  /** Texty podúloh. */
+  subtasks?: string[];
 };
 
 export type TaskPatch = Partial<{
   title: string;
   notes: string;
-  phase: PhaseKey;
   category: CategoryKey;
   assignee: AssigneeKey;
-  starred: boolean;
+  priority: PriorityKey;
+  link: string;
   done: boolean;
+  inProgress: boolean;
   dueDate: string | null;
   subtasks: ChecklistSubtask[];
 }>;
@@ -106,8 +110,9 @@ async function nextOrder(weddingId: number): Promise<{ n: number; next: number }
 
 export async function createTask(input: TaskInput): Promise<ChecklistTask> {
   const weddingId = await requireAdmin();
-  const phase = await assertPhase(weddingId, input.phase);
-  if (!isChecklistCategory(input.category)) throw new Error("Neznáma kategória.");
+  const priority = input.priority ?? "";
+  if (!isPriority(priority)) throw new Error("Neznáma urgencia.");
+  const category = await assertCategory(weddingId, input.category);
   const assignee = input.assignee ?? "";
   if (!isAssignee(assignee)) throw new Error("Neznámy riešiteľ.");
 
@@ -120,11 +125,18 @@ export async function createTask(input: TaskInput): Promise<ChecklistTask> {
       weddingId,
       title: cleanTitle(input.title),
       notes: cleanNotes(input.notes),
-      phase,
-      category: input.category,
+      category,
       assignee,
-      starred: Boolean(input.starred),
+      priority,
+      link: cleanLink(input.link),
       dueDate: cleanDate(input.dueDate),
+      inProgress: Boolean(input.inProgress),
+      subtasks: newSubtasks(
+        (Array.isArray(input.subtasks) ? input.subtasks : [])
+          .map((t) => String(t ?? "").trim().slice(0, 200))
+          .filter(Boolean)
+          .slice(0, MAX_SUBTASKS),
+      ),
       orderIndex: next,
     })
     .returning();
@@ -138,20 +150,25 @@ export async function updateTask(id: number, patch: TaskPatch): Promise<Checklis
 
   if (patch.title !== undefined) set.title = cleanTitle(patch.title);
   if (patch.notes !== undefined) set.notes = cleanNotes(patch.notes);
-  if (patch.phase !== undefined) set.phase = await assertPhase(weddingId, patch.phase);
   if (patch.category !== undefined) {
-    if (!isChecklistCategory(patch.category)) throw new Error("Neznáma kategória.");
-    set.category = patch.category;
+    set.category = await assertCategory(weddingId, patch.category);
   }
   if (patch.assignee !== undefined) {
     if (!isAssignee(patch.assignee)) throw new Error("Neznámy riešiteľ.");
     set.assignee = patch.assignee;
   }
-  if (patch.starred !== undefined) set.starred = Boolean(patch.starred);
+  if (patch.priority !== undefined) {
+    if (!isPriority(patch.priority)) throw new Error("Neznáma urgencia.");
+    set.priority = patch.priority;
+  }
+  if (patch.link !== undefined) set.link = cleanLink(patch.link);
   if (patch.done !== undefined) {
     set.done = Boolean(patch.done);
     set.doneAt = patch.done ? new Date() : null;
+    // Hotová už nie je „v procese“; znovu otvorená sa vráti medzi nezačaté (ak nepovie inak).
+    if (patch.inProgress === undefined) set.inProgress = false;
   }
+  if (patch.inProgress !== undefined) set.inProgress = Boolean(patch.inProgress);
   if (patch.dueDate !== undefined) set.dueDate = cleanDate(patch.dueDate);
   if (patch.subtasks !== undefined) set.subtasks = cleanSubtasks(patch.subtasks);
 
@@ -183,17 +200,22 @@ export async function addTemplateTasks(): Promise<ChecklistTask[]> {
   if (existing.length + missing.length > MAX_TASKS) throw new Error(`Najviac ${MAX_TASKS} úloh.`);
 
   if (missing.length) {
-    const phases = await loadPhases(weddingId);
+    const [categories, [wedding]] = await Promise.all([
+      loadCategories(weddingId),
+      db.select({ date: weddings.weddingDate }).from(weddings).where(eq(weddings.id, weddingId)),
+    ]);
+    // Termín = dátum svadby mínus odporúčaný čas (bez dátumu svadby bez termínu).
+    const dueOf = (key: string) => (wedding?.date ? isoFromDayNumber(dayNumber(wedding.date) - (TEMPLATE_DAYS_BEFORE[key] ?? 90)) : null);
     const start = existing.reduce((m, t) => Math.max(m, t.orderIndex), -1) + 1;
     await db.insert(checklistTasks).values(
       missing.map((t, i) => ({
         weddingId,
         title: t.title,
         notes: t.notes ?? "",
-        phase: templatePhase(phases, t.phase),
-        category: t.category,
+        dueDate: dueOf(t.phase),
+        category: templateCategory(categories, t.category),
         assignee: t.assignee ?? "",
-        starred: Boolean(t.starred),
+        priority: t.starred ? ("high" as const) : ("" as const),
         subtasks: newSubtasks(t.subtasks),
         orderIndex: start + i,
       })),
@@ -244,45 +266,4 @@ export async function setWeddingDate(date: string | null): Promise<string | null
   await db.update(weddings).set({ weddingDate: value }).where(eq(weddings.id, weddingId));
   revalidate();
   return value;
-}
-
-/** Fázy svadby (vlastné alebo predvolené). */
-async function loadPhases(weddingId: number): Promise<Phase[]> {
-  const [row] = await db.select({ phases: weddings.checklistPhases }).from(weddings).where(eq(weddings.id, weddingId));
-  return resolvePhases(row?.phases);
-}
-
-async function assertPhase(weddingId: number, key: unknown): Promise<PhaseKey> {
-  if (typeof key !== "string" || !phaseByKey(await loadPhases(weddingId), key)) throw new Error("Neznáma fáza.");
-  return key;
-}
-
-/**
- * Uloží fázy svadby (pridanie, premenovanie, termín, ikonka, zmazanie).
- * Úlohy zo zmazanej fázy sa presunú do fázy s najbližším termínom.
- */
-export async function savePhases(input: Phase[]): Promise<{ phases: Phase[]; tasks: ChecklistTask[] }> {
-  const weddingId = await requireAdmin();
-  const phases = cleanPhases(input);
-  const old = await loadPhases(weddingId);
-  const tasks = await loadChecklist(weddingId);
-
-  const keys = new Set(phases.map((p) => p.key));
-  const moves = new Map<PhaseKey, PhaseKey>();
-  for (const t of tasks) {
-    if (keys.has(t.phase) || moves.has(t.phase)) continue;
-    moves.set(t.phase, nearestPhase(phases, phaseByKey(old, t.phase)?.daysBefore ?? 0).key);
-  }
-  await db.update(weddings).set({ checklistPhases: phases }).where(eq(weddings.id, weddingId));
-  await Promise.all(
-    [...moves].map(([from, to]) =>
-      db
-        .update(checklistTasks)
-        .set({ phase: to })
-        .where(and(eq(checklistTasks.weddingId, weddingId), eq(checklistTasks.phase, from))),
-    ),
-  );
-  revalidate();
-  revalidatePath("/rozpocet");
-  return { phases, tasks: moves.size ? await loadChecklist(weddingId) : tasks };
 }

@@ -497,7 +497,25 @@ export function pageImageUrls(page: PageContent): string[] {
   return [...new Set([...images.flatMap((i) => [i.url, i.thumbUrl]), ...giftIcons])].filter(Boolean);
 }
 
-export type PageElement = { id: string } & (
+/** Na akých zariadeniach je obsah vidieť (hranica = `md`, 768 px). */
+export type Visibility = "all" | "desktop" | "mobile";
+export const VISIBILITY_LABELS: Record<Visibility, string> = {
+  all: "Všade",
+  desktop: "Iba na počítači (na mobile skryté)",
+  mobile: "Iba na mobile (na počítači skryté)",
+};
+/** Tailwind triedy pre `Visibility` na obale bloku / prvku. */
+export const VISIBILITY_CLASS: Record<Visibility, string> = {
+  all: "",
+  desktop: "hidden md:block",
+  mobile: "md:hidden",
+};
+
+export type PageElement = {
+  id: string;
+  /** Kde je prvok vidieť; chýba = všade (staršie uloženia). */
+  show?: Visibility;
+} & (
   | ({ type: "eyebrow"; text: string } & TextLook)
   | ({ type: "heading"; text: string; size: HeadingSize } & TextLook)
   | { type: "ornament" }
@@ -601,10 +619,16 @@ export const BACKGROUND_LABELS: Record<BackgroundToken, string> = {
   "brand-950": "Najtmavšia",
 };
 
+export type Padding = "none" | "sm" | "md" | "lg" | "xl";
+
 export type BlockStyle = {
   /** Farba z témy alebo vlastná `#rrggbb`. */
   background: BackgroundToken | string;
-  padding: "none" | "sm" | "md" | "lg" | "xl";
+  padding: Padding;
+  /** Odsadenie na mobile; prázdne = rovnaké ako na počítači. */
+  mobilePadding: Padding | "";
+  /** Kde je blok vidieť. */
+  show: Visibility;
   width: "narrow" | "normal" | "wide" | "full";
   align: "center" | "left";
   /** Vlnitý prechod do susedného bloku (farba susedného bloku). */
@@ -644,12 +668,16 @@ export type PageContent = {
   blocks: PageBlock[];
 };
 
-export const PADDING_LABELS: Record<BlockStyle["padding"], string> = {
+export const PADDING_LABELS: Record<Padding, string> = {
   none: "Žiadne (obsah až po okraj)",
   sm: "Malé",
   md: "Stredné",
   lg: "Veľké",
   xl: "Obrovské (úvod)",
+};
+export const MOBILE_PADDING_LABELS: Record<Padding | "", string> = {
+  "": "Rovnaké ako na počítači",
+  ...PADDING_LABELS,
 };
 export const WIDTH_LABELS: Record<BlockStyle["width"], string> = {
   narrow: "Úzka",
@@ -719,6 +747,8 @@ export function isDarkBlock(style: BlockStyle): boolean {
 export const DEFAULT_STYLE: BlockStyle = {
   background: "white",
   padding: "md",
+  mobilePadding: "",
+  show: "all",
   width: "normal",
   align: "center",
   wave: "none",
@@ -1371,6 +1401,8 @@ function sanitizeStyle(raw: unknown): BlockStyle {
   return {
     background: (BACKGROUNDS as readonly string[]).includes(bg) || HEX.test(bg) ? bg : "white",
     padding: oneOf(s.padding, ["none", "sm", "md", "lg", "xl"], "md"),
+    mobilePadding: oneOf(s.mobilePadding, ["", "none", "sm", "md", "lg", "xl"], ""),
+    show: oneOf(s.show, ["all", "desktop", "mobile"], "all"),
     width: oneOf(s.width, ["narrow", "normal", "wide", "full"], "normal"),
     align: oneOf(s.align, ["center", "left"], "center"),
     wave: oneOf(s.wave, ["none", "top", "bottom"], "none"),
@@ -1405,7 +1437,11 @@ export function sanitizePage(raw: unknown): PageContent | null {
         anchor: str(blk.anchor, 40).replace(/[^a-z0-9-]/gi, "").toLowerCase(),
         style: sanitizeStyle(blk.style),
         elements: arr(blk.elements, 80)
-          .map(sanitizeElement)
+          .map((raw) => {
+            const el = sanitizeElement(raw);
+            const show = oneOf(obj(raw).show, ["all", "desktop", "mobile"], "all");
+            return el && show !== "all" ? { ...el, show } : el;
+          })
           .filter((e): e is PageElement => e != null),
       };
     }),

@@ -23,6 +23,8 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   PADDING_LABELS,
+  MOBILE_PADDING_LABELS,
+  VISIBILITY_LABELS,
   PHOTO_FRAME_LABELS,
   PHOTOS_ASPECT_LABELS,
   PHOTOS_FILTER_LABELS,
@@ -972,6 +974,7 @@ function BlockCard({
           </span>
           <span className="block text-xs text-slate-400 truncate">
             {block.elements.length} prvkov{block.navLabel ? ` · v menu „${block.navLabel}"` : ""}
+            {block.style.show === "desktop" ? " · 📵 nie na mobile" : block.style.show === "mobile" ? " · 📱 iba mobil" : ""}
           </span>
         </button>
         <button type="button" className={iconButton} disabled={isFirst} onClick={() => onMove(-1)} title="Posunúť vyššie">
@@ -1068,6 +1071,15 @@ function BlockCard({
             </Label>
             <div className="grid grid-cols-2 gap-3">
               <SelectField label="Odsadenie" value={block.style.padding} options={PADDING_LABELS} onChange={(v) => setStyle({ padding: v })} />
+              <SelectField
+                label="Odsadenie na mobile"
+                value={block.style.mobilePadding}
+                options={MOBILE_PADDING_LABELS}
+                onChange={(v) => setStyle({ mobilePadding: v })}
+              />
+              <div className="col-span-2">
+                <SelectField label="Zobraziť blok" value={block.style.show} options={VISIBILITY_LABELS} onChange={(v) => setStyle({ show: v })} />
+              </div>
               <SelectField label="Šírka obsahu" value={block.style.width} options={WIDTH_LABELS} onChange={(v) => setStyle({ width: v })} />
               <SelectField
                 label="Zarovnanie"
@@ -1217,6 +1229,11 @@ function ElementCard({
             {ELEMENT_LABELS[element.type]}
           </span>
           {summary && <span className="block text-sm text-slate-600 truncate">{summary}</span>}
+          {element.show && element.show !== "all" && (
+            <span className="block text-[11px] text-slate-400">
+              {element.show === "desktop" ? "📵 skryté na mobile" : "📱 iba na mobile"}
+            </span>
+          )}
         </button>
         <button type="button" className={iconButton} disabled={isFirst} onClick={() => onMove(-1)} title="Vyššie">
           ↑
@@ -1236,6 +1253,16 @@ function ElementCard({
       {open && (
         <div className="border-t border-brand-100 p-3 space-y-3">
           <ElementFields element={element} dark={dark} onChange={onChange} />
+          <SelectField
+            label="Zobraziť prvok"
+            value={element.show ?? "all"}
+            options={VISIBILITY_LABELS}
+            onChange={(v) => {
+              const { show: _old, ...rest } = element;
+              void _old;
+              onChange((v === "all" ? rest : { ...rest, show: v }) as PageElement);
+            }}
+          />
         </div>
       )}
     </div>

@@ -3,12 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { PHASE_ICON_CHOICES, cleanPhaseIcon } from "@/app/lib/checklist";
+import { EMOJI_CHOICES, cleanEmoji } from "@/app/lib/checklist";
 
 type Props = {
   icon: string;
-  /** Názov fázy (pre čítačky obrazovky). */
-  phaseLabel: string;
+  /** Čomu ikonka patrí (pre čítačky obrazovky). */
+  name: string;
   onPick: (icon: string) => void;
   /** Vzhľad tlačidla — obsah (ikonka, ✓…) dodá volajúci. */
   className?: string;
@@ -19,15 +19,15 @@ type Props = {
   children: React.ReactNode;
 };
 
-/** Klik na ikonku fázy otvorí výber emoji (v portáli — nad všetkým, neoreže ho overflow). */
-export default function PhaseIconPicker({ icon, phaseLabel, onPick, className, wrapperClassName = "", title = "Zmeniť ikonku fázy", footer, children }: Props) {
+/** Klik na ikonku otvorí výber emoji (v portáli — nad všetkým, neoreže ho overflow). */
+export default function EmojiPicker({ icon, name, onPick, className, wrapperClassName = "", title = "Zmeniť ikonku", footer, children }: Props) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState("");
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
-  const customOk = cleanPhaseIcon(custom) !== null;
+  const customOk = cleanEmoji(custom) !== null;
 
   useEffect(() => {
     if (!open) return;
@@ -85,12 +85,12 @@ export default function PhaseIconPicker({ icon, phaseLabel, onPick, className, w
             ref={popRef}
             style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
             role="dialog"
-            aria-label={`Ikonka fázy ${phaseLabel}`}
+            aria-label={`Výber ikonky ${name}`}
             className="cl-pop fixed z-[90] w-[17rem] max-w-[calc(100vw-1rem)] rounded-2xl border border-white/80 bg-white/95 backdrop-blur-md p-3 shadow-xl shadow-brand-900/15 text-left"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 truncate">Ikonka · {phaseLabel}</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 truncate">Ikonka · {name}</p>
             <div className="grid grid-cols-8 gap-0.5">
-              {PHASE_ICON_CHOICES.map((e) => (
+              {EMOJI_CHOICES.map((e) => (
                 <button
                   key={e}
                   type="button"

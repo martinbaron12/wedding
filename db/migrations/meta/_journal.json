@@ -267,6 +267,27 @@
       "when": 1797192779526,
       "tag": "0037_checklist_phases",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797195752244,
+      "tag": "0038_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797196510162,
+      "tag": "0039_tasks_priority_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797197000000,
+      "tag": "0040_task_in_progress",
+      "breakpoints": true
     }
   ]
 }

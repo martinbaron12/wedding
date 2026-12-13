@@ -32,7 +32,8 @@ export default async function Home() {
   const page = await getPage(wedding.id);
   const sections = [
     ...page.blocks
-      .filter((b) => !b.hidden && b.navLabel)
+      // Menu je iba na počítači → bloky „iba na mobile" doň nepatria.
+      .filter((b) => !b.hidden && b.navLabel && b.style.show !== "mobile")
       .map((b) => ({ href: `#${blockAnchor(b)}`, label: b.navLabel })),
     { href: "/music", label: "Playlist" },
   ];
