@@ -17,6 +17,10 @@ type Props = {
   onToggle: (task: ChecklistTask, origin: HTMLElement | null) => void;
   onOpen: () => void;
   onSubtasks: (next: ChecklistSubtask[]) => void;
+  /** Režim hromadného označovania: klik na riadok ho označí namiesto otvorenia. */
+  selecting?: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
 };
 
 /** Koľko podúloh ukázať v riadku, kým sa nerozbalia všetky. */
@@ -43,7 +47,7 @@ export function DeadlineBadge({ deadline, today, done }: { deadline: string; tod
   return <span className="text-slate-500">{pin + formatDate(deadline)}</span>;
 }
 
-export default function TaskRow({ task, categories, today, overdue, settling, money, onToggle, onOpen, onSubtasks }: Props) {
+export default function TaskRow({ task, categories, today, overdue, settling, money, onToggle, onOpen, onSubtasks, selecting = false, selected = false, onSelect }: Props) {
   const [allSubs, setAllSubs] = useState(false);
   const checkRef = useRef<HTMLButtonElement>(null);
   const cat = categoryOf(categories, task.category);
@@ -56,8 +60,17 @@ export default function TaskRow({ task, categories, today, overdue, settling, mo
 
   return (
     <li
-      className={`cl-in group relative flex items-start gap-3 rounded-2xl border px-3 py-2.5 transition-all duration-300 ${
-        faded
+      // Klik na voľné miesto riadku (aj pod podúlohami) = ako klik na názov.
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("input, button, a, label, select, textarea")) return;
+        if (window.getSelection()?.toString()) return;
+        if (selecting) onSelect?.();
+        else onOpen();
+      }}
+      className={`cl-in group relative flex items-start gap-3 rounded-2xl border px-3 py-2.5 cursor-pointer transition-all duration-300 ${
+        selected
+          ? "bg-brand-50 border-brand-400 ring-2 ring-brand-300"
+          : faded
           ? "bg-white/40 border-transparent"
           : overdue
             ? "bg-rose-50/80 border-rose-200 hover:shadow-md hover:shadow-rose-500/10"
@@ -66,6 +79,16 @@ export default function TaskRow({ task, categories, today, overdue, settling, mo
     >
       {!faded && prio.rank >= 3 && (
         <span aria-hidden="true" className={`absolute left-0 top-3 bottom-3 w-1 rounded-r-full ${prio.key === "urgent" ? "bg-rose-500" : "bg-orange-400"}`} />
+      )}
+
+      {selecting && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onSelect}
+          aria-label={`Označiť „${task.title}“`}
+          className="mt-1 w-5 h-5 shrink-0 cursor-pointer accent-[var(--color-brand-600)]"
+        />
       )}
 
       <button
@@ -95,7 +118,7 @@ export default function TaskRow({ task, categories, today, overdue, settling, mo
       </button>
 
       <div className="min-w-0 flex-1">
-      <button type="button" onClick={onOpen} className="w-full text-left">
+      <button type="button" onClick={selecting ? onSelect : onOpen} className="w-full text-left">
         <span className={`block text-[15px] leading-snug transition-colors ${faded ? "text-slate-400" : "text-slate-800"}`}>
           <span className={task.done ? "cl-strike" : undefined}>{task.title}</span>
         </span>

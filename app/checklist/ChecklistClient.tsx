@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createBudgetItem, updateBudgetItem } from "@/app/actions/budget";
-import { addTemplateTasks, createTask, deleteTask, removeTemplateTasks, setWeddingDate, updateTask, type TaskInput, type TaskPatch } from "@/app/actions/checklist";
+import { addTemplateTasks, createTask, deleteTask, deleteTasks, setTasksStatus, removeTemplateTasks, setWeddingDate, updateTask, type TaskInput, type TaskPatch } from "@/app/actions/checklist";
 import { formatMoney, itemCost } from "@/app/lib/budget";
 import {
   ASSIGNEES,
@@ -14,8 +14,10 @@ import {
   formatDate,
   plural,
   priorityOf,
+  STATUSES,
   statusInfo,
   statusOf,
+  statusPatch,
   type CategoryKey,
   type CategoryDef,
   type ChecklistCategory,
@@ -78,6 +80,21 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const changeFilters = useCallback((patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch })), []);
   const [panelOpen, setPanelOpen] = useState(false);
+  /** Hromadné označovanie úloh. */
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [confirmBulk, setConfirmBulk] = useState(false);
+  const stopSelecting = useCallback(() => {
+    setSelecting(false);
+    setSelected(new Set());
+    setConfirmBulk(false);
+  }, []);
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector('[role="dialog"]') && stopSelecting();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting, stopSelecting]);
   const [openId, setOpenId] = useState<number | null>(initialOpenId);
   const [focusTitle, setFocusTitle] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
@@ -365,6 +382,15 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
       setOpenId(t.id);
     },
     onSubtasks: (next: ChecklistTask["subtasks"]) => patchTask(t.id, { subtasks: next }),
+    selecting,
+    selected: selected.has(t.id),
+    onSelect: () =>
+      setSelected((s) => {
+        const n = new Set(s);
+        if (n.has(t.id)) n.delete(t.id);
+        else n.add(t.id);
+        return n;
+      }),
   });
 
   return (
@@ -394,16 +420,111 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
             onTogglePanel={() => setPanelOpen((v) => !v)}
             onManageCategories={() => setManagingCats(true)}
             onNew={() => setCreating(true)}
+            selecting={selecting}
+            onToggleSelect={() => (selecting ? stopSelecting() : setSelecting(true))}
           />
 
           {(() => {
             const list = sortTasks(tasks.filter(matches));
+            const visibleIds = list.map((t) => t.id);
+            const allVisible = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
             return list.length ? (
-              <ul className="mt-3 grid gap-1.5">
+              <>
+              {selecting && (
+                <div className="fixed z-40 left-1/2 -translate-x-1/2 bottom-5 w-[min(56rem,calc(100%-2rem))] flex flex-wrap items-center gap-2 rounded-2xl bg-brand-900/95 text-white px-4 py-2.5 shadow-2xl backdrop-blur">
+                  <span className="text-sm font-semibold tabular-nums">
+                    {selected.size} {plural(selected.size, "označená", "označené", "označených")}
+                  </span>
+                  <button
+                    onClick={() => setSelected(allVisible ? new Set() : new Set(visibleIds))}
+                    className="text-sm text-white/80 hover:text-white underline-offset-2 hover:underline"
+                  >
+                    {allVisible ? "Odznačiť všetky" : `Označiť všetky (${visibleIds.length})`}
+                  </button>
+                  <span className="flex-1" />
+                  {!confirmBulk && (
+                    <span className="inline-flex items-center gap-1 rounded-xl bg-white/10 p-1">
+                      <span className="px-1.5 text-xs text-white/70">Stav:</span>
+                      {STATUSES.map((st) => (
+                        <button
+                          key={st.key}
+                          disabled={selected.size === 0}
+                          onClick={async () => {
+                            const ids = new Set(selected);
+                            const before = tasks;
+                            const patch = statusPatch(st.key);
+                            setTasks((ts) => ts.map((t) => (ids.has(t.id) ? { ...t, ...patch } : t)));
+                            if (st.key === "done") confetti(window.innerWidth / 2, window.innerHeight - 60, { count: 50, power: 10 });
+                            stopSelecting();
+                            try {
+                              const rows = await setTasksStatus([...ids], st.key);
+                              const byId = new Map(rows.map((r) => [r.id, r]));
+                              setTasks((ts) => ts.map((t) => byId.get(t.id) ?? t));
+                              showToast(`${st.emoji} ${rows.length} ${plural(rows.length, "úloha", "úlohy", "úloh")} → ${st.label.toLowerCase()}`);
+                            } catch (e) {
+                              setTasks(before);
+                              fail(e);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-sm hover:bg-white/15 disabled:opacity-40 disabled:hover:bg-transparent"
+                          title={`Presunúť označené do stavu „${st.label}“`}
+                        >
+                          <span aria-hidden="true">{st.emoji}</span> {st.label}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                  {confirmBulk ? (
+                    <>
+                      <span className="text-sm">Zmazať {selected.size} {plural(selected.size, "úlohu", "úlohy", "úloh")}?</span>
+                      <button
+                        onClick={async () => {
+                          const ids = [...selected];
+                          const before = { tasks, budget };
+                          const gone = new Set(ids);
+                          setTasks((ts) => ts.filter((t) => !gone.has(t.id)));
+                          setBudget((b) => b.map((i) => (i.taskId !== null && gone.has(i.taskId) ? { ...i, taskId: null } : i)));
+                          if (openId !== null && gone.has(openId)) setOpenId(null);
+                          stopSelecting();
+                          try {
+                            const n = await deleteTasks(ids);
+                            showToast(`Zmazané: ${n} ${plural(n, "úloha", "úlohy", "úloh")}.`);
+                          } catch (e) {
+                            setTasks(before.tasks);
+                            setBudget(before.budget);
+                            fail(e);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500 text-sm font-semibold hover:bg-rose-600"
+                      >
+                        Áno, zmazať
+                      </button>
+                      <button onClick={() => setConfirmBulk(false)} className="px-3 py-1.5 rounded-lg text-sm text-white/80 hover:bg-white/10">
+                        Nie
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => setConfirmBulk(true)}
+                        disabled={selected.size === 0}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500 text-sm font-semibold hover:bg-rose-600 disabled:opacity-40 disabled:hover:bg-rose-500"
+                      >
+                        🗑 Zmazať
+                      </button>
+                      <button onClick={stopSelecting} className="px-3 py-1.5 rounded-lg text-sm text-white/80 hover:bg-white/10">
+                        Zrušiť
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              <ul className={`mt-3 grid gap-1.5 ${selecting ? "pb-20" : ""}`}>
                 {list.map((t) => (
                   <TaskRow key={t.id} {...rowProps(t)} />
                 ))}
               </ul>
+              </>
             ) : (
               <NothingFound onReset={resetFilters} />
             );

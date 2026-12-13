@@ -14,6 +14,9 @@ import {
   isPriority,
   isoFromDayNumber,
   templateCategory,
+  STATUSES,
+  statusPatch,
+  type TaskStatus,
   type AssigneeKey,
   type CategoryKey,
   type PriorityKey,
@@ -186,6 +189,36 @@ export async function deleteTask(id: number): Promise<void> {
   const weddingId = await requireAdmin();
   await db.delete(checklistTasks).where(and(eq(checklistTasks.weddingId, weddingId), eq(checklistTasks.id, id)));
   revalidate();
+}
+
+/** Hromadná zmena stavu (nezačatá / v procese / hotová). */
+export async function setTasksStatus(ids: number[], status: TaskStatus): Promise<ChecklistTask[]> {
+  const weddingId = await requireAdmin();
+  if (!STATUSES.some((s) => s.key === status)) throw new Error("Neznámy stav.");
+  const clean = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_TASKS);
+  if (!clean.length) return [];
+  const { done, inProgress } = statusPatch(status);
+  const rows = await db
+    .update(checklistTasks)
+    .set({ done, inProgress, doneAt: done ? new Date() : null })
+    .where(and(eq(checklistTasks.weddingId, weddingId), inArray(checklistTasks.id, clean)))
+    .returning();
+  revalidate();
+  return rows;
+}
+
+/** Hromadné zmazanie (iba úlohy tejto svadby; výdavky v rozpočte ostanú bez prepojenia). */
+export async function deleteTasks(ids: number[]): Promise<number> {
+  const weddingId = await requireAdmin();
+  const clean = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_TASKS);
+  if (!clean.length) return 0;
+  const rows = await db
+    .delete(checklistTasks)
+    .where(and(eq(checklistTasks.weddingId, weddingId), inArray(checklistTasks.id, clean)))
+    .returning({ id: checklistTasks.id });
+  revalidate();
+  revalidatePath("/rozpocet");
+  return rows.length;
 }
 
 /**

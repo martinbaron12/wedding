@@ -74,11 +74,13 @@ type Props = {
   onTogglePanel: () => void;
   onManageCategories: () => void;
   onNew: () => void;
+  selecting: boolean;
+  onToggleSelect: () => void;
 };
 
 const control = "h-10 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-300";
 
-export default function ChecklistToolbar({ filters: f, onChange, counts, categories, sort, onSort, panelOpen, onTogglePanel, onManageCategories, onNew }: Props) {
+export default function ChecklistToolbar({ filters: f, onChange, counts, categories, sort, onSort, panelOpen, onTogglePanel, onManageCategories, onNew, selecting, onToggleSelect }: Props) {
   const active = panelCount(f);
   const chipsShown = active > 0 || f.query.trim() !== "";
 
@@ -135,6 +137,17 @@ export default function ChecklistToolbar({ filters: f, onChange, counts, categor
             ))}
           </select>
         </label>
+
+        <button
+          onClick={onToggleSelect}
+          aria-pressed={selecting}
+          title="Označiť viac úloh naraz"
+          className={`h-10 shrink-0 inline-flex items-center gap-1.5 px-3 rounded-xl border text-sm transition-colors ${
+            selecting ? "border-brand-500 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:text-brand-700"
+          }`}
+        >
+          ☑<span className="hidden sm:inline">{selecting ? "Ukončiť" : "Označiť"}</span>
+        </button>
 
         <button onClick={onManageCategories} title="Spravovať kategórie" className={`${control} shrink-0 px-3 hover:border-brand-300 hover:text-brand-700`}>
           🏷️<span className="hidden sm:inline ml-1">Kategórie</span>
