@@ -25,6 +25,11 @@ type Props = {
   onClose: () => void;
   onAddExpense: (title: string, planned: number) => Promise<boolean>;
   onUnlinkExpense: (id: number) => void;
+  /** Všetky položky rozpočtu (na prepojenie existujúcej). */
+  budget: BudgetItem[];
+  /** Názov úlohy podľa id (pri položke prepojenej inde). */
+  taskTitle: (id: number) => string | undefined;
+  onLinkExpense: (id: number) => void;
 };
 
 /** Detail úlohy — modal v strede obrazovky (na mobile zospodu). */
@@ -40,6 +45,9 @@ export default function TaskDrawer({
   onClose,
   onAddExpense,
   onUnlinkExpense,
+  budget,
+  taskTitle,
+  onLinkExpense,
 }: Props) {
   const isClient = useIsClient();
   const [title, setTitle] = useState(task.title);
@@ -315,7 +323,7 @@ export default function TaskDrawer({
               ))}
             </ul>
             <form
-              className="mt-1"
+              className="mt-1 flex gap-1.5"
               onSubmit={(e) => {
                 e.preventDefault();
                 const text = newSub.trim();
@@ -327,10 +335,13 @@ export default function TaskDrawer({
               <input
                 value={newSub}
                 onChange={(e) => setNewSub(e.target.value)}
-                placeholder="+ Pridať podúlohu"
+                placeholder="Nová podúloha…"
                 maxLength={200}
-                className="w-full rounded-xl border border-dashed border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
+                className="min-w-0 flex-1 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
               />
+              <button type="submit" disabled={!newSub.trim()} className="shrink-0 px-3 rounded-xl text-sm font-semibold bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40 disabled:hover:bg-brand-600">
+                + Pridať
+              </button>
             </form>
           </Field>
 
@@ -420,9 +431,45 @@ export default function TaskDrawer({
                   </div>
                 </form>
               ) : (
-                <button onClick={() => setExpense({ ...expense, open: true })} className="mt-2 text-sm font-medium text-emerald-700 hover:text-emerald-800">
-                  + Pridať výdavok
-                </button>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <button onClick={() => setExpense({ ...expense, open: true })} className="text-sm font-medium text-emerald-700 hover:text-emerald-800">
+                    + Nový výdavok
+                  </button>
+                  {(() => {
+                    const free = budget.filter((i) => i.taskId === null);
+                    const elsewhere = budget.filter((i) => i.taskId !== null && i.taskId !== task.id);
+                    if (!free.length && !elsewhere.length) return null;
+                    const label = (i: BudgetItem) => `${i.title} · ${formatMoney(itemCost(i))}`;
+                    return (
+                      <select
+                        value=""
+                        onChange={(e) => e.target.value && onLinkExpense(Number(e.target.value))}
+                        aria-label="Prepojiť existujúcu položku rozpočtu"
+                        className="min-w-0 max-w-full flex-1 h-8 rounded-lg border border-emerald-200 bg-white px-2 text-sm text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                      >
+                        <option value="">🔗 Prepojiť existujúcu položku…</option>
+                        {free.length > 0 && (
+                          <optgroup label="Neprepojené">
+                            {free.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {label(i)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {elsewhere.length > 0 && (
+                          <optgroup label="Prepojené s inou úlohou (presunie sa sem)">
+                            {elsewhere.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {label(i)} ← {taskTitle(i.taskId!) ?? "iná úloha"}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    );
+                  })()}
+                </div>
               )}
             </div>
           </Field>

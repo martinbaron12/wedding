@@ -848,20 +848,17 @@ function ItemRow({
       >
         ⠿
       </span>
-      <div className="grid grid-cols-2 md:grid-cols-[1fr_7.5rem_7.5rem_10rem_2rem] gap-x-3 gap-y-1 items-center">
+      {/* Klik na voľné miesto riadku otvorí / zavrie detail (polia a tlačidlá fungujú normálne). */}
+      <div
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("input, button, a, select, textarea, label")) return;
+          if (window.getSelection()?.toString()) return;
+          onExpand();
+        }}
+        className="grid grid-cols-2 md:grid-cols-[1fr_7.5rem_7.5rem_10rem_2rem] gap-x-3 gap-y-1 items-center cursor-pointer"
+      >
         <div className="col-span-2 md:col-span-1 min-w-0">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={() => {
-              const t = title.trim();
-              if (!t) setTitle(item.title);
-              else if (t !== item.title) onPatch({ title: t });
-            }}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            aria-label="Názov položky"
-            className="w-full bg-transparent rounded-lg px-1 -mx-1 text-[15px] text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-brand-200"
-          />
+          <span className={`block truncate text-[15px] ${expanded ? "text-brand-800 font-medium" : "text-slate-800"}`}>{item.title}</span>
           <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs">
             {item.vendor && <span className="text-slate-500">🏷 {item.vendor}</span>}
             {task && (
@@ -945,6 +942,22 @@ function ItemRow({
 
       {expanded && (
         <div className="cl-in mt-3 grid sm:grid-cols-2 gap-3 rounded-2xl bg-white border border-brand-100 p-3">
+          <div className="sm:col-span-2">
+            <Labeled label="Názov">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onBlur={() => {
+                  const t = title.trim();
+                  if (!t) setTitle(item.title);
+                  else if (t !== item.title) onPatch({ title: t });
+                }}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                maxLength={200}
+                className="w-full h-9 rounded-xl border border-slate-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+              />
+            </Labeled>
+          </div>
           <Payments key={item.paid} item={item} today={today} onPay={onPay} onUnpay={onUnpay} onDeposit={(v) => onPatch({ deposit: v })} />
           <Labeled label="Dodávateľ">
             <input

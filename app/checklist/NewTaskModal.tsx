@@ -56,6 +56,12 @@ export default function NewTaskModal({ categories, category: initialCategory, as
 
   const canSave = title.trim() !== "" && !busy;
 
+  const addSub = () => {
+    const t = newSub.trim();
+    if (t) setSubtasks([...subtasks, t]);
+    setNewSub("");
+  };
+
   const submit = async () => {
     if (!canSave) return;
     let cleanedLink = "";
@@ -177,20 +183,23 @@ export default function NewTaskModal({ categories, category: initialCategory, as
                   ))}
                 </ul>
               )}
-              <input
-                value={newSub}
-                onChange={(e) => setNewSub(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
-                  e.preventDefault();
-                  const t = newSub.trim();
-                  if (t) setSubtasks([...subtasks, t]);
-                  setNewSub("");
-                }}
-                placeholder="+ Pridať podúlohu (Enter)"
-                maxLength={200}
-                className="w-full rounded-xl border border-dashed border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
-              />
+              <div className="flex gap-1.5">
+                <input
+                  value={newSub}
+                  onChange={(e) => setNewSub(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    addSub();
+                  }}
+                  placeholder="Nová podúloha…"
+                  maxLength={200}
+                  className="min-w-0 flex-1 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
+                />
+                <button type="button" onClick={addSub} disabled={!newSub.trim()} className="shrink-0 px-3 rounded-xl text-sm font-semibold bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-40 disabled:hover:bg-brand-600">
+                  + Pridať
+                </button>
+              </div>
             </Labeled>
           </div>
 

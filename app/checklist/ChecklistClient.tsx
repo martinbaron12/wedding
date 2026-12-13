@@ -364,6 +364,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
       setFocusTitle(false);
       setOpenId(t.id);
     },
+    onSubtasks: (next: ChecklistTask["subtasks"]) => patchTask(t.id, { subtasks: next }),
   });
 
   return (
@@ -486,6 +487,19 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
             setBudget((b) => b.map((i) => (i.id === id ? { ...i, taskId: null } : i)));
             try {
               await updateBudgetItem(id, { taskId: null });
+            } catch (e) {
+              setBudget(before);
+              fail(e);
+            }
+          }}
+          budget={budget}
+          taskTitle={(id) => tasks.find((t) => t.id === id)?.title}
+          onLinkExpense={async (id) => {
+            const before = budget;
+            setBudget((b) => b.map((i) => (i.id === id ? { ...i, taskId: openTask.id } : i)));
+            try {
+              await updateBudgetItem(id, { taskId: openTask.id });
+              showToast("🔗 Položka rozpočtu prepojená.");
             } catch (e) {
               setBudget(before);
               fail(e);
