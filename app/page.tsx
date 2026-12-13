@@ -3,6 +3,7 @@ import Link from "next/link";
 import ComingSoon from "./components/ComingSoon";
 import Landing from "./components/Landing";
 import PageBlocks from "./components/PageBlocks";
+import ScrollReveal from "./components/ScrollReveal";
 import { canViewWedding, getCurrentRole, getCurrentUser } from "./lib/auth";
 import { formatPrice, sellingEnabled } from "./lib/billing";
 import { blockAnchor } from "./lib/page-blocks";
@@ -38,6 +39,7 @@ export default async function Home() {
 
   return (
     <main id="top" className="flex-1">
+      <ScrollReveal />
       {/* NAV */}
       <nav className="sticky top-0 z-30 backdrop-blur-md bg-brand-50/70 border-b border-brand-100">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4">

@@ -459,6 +459,21 @@ export const RESPONSIVE_CROP_CLASS =
  * — o toľko treba zväčšiť `sizes`, inak si prehliadač (hlavne mobil s 3×
  * displejom) vyberie malý náhľad a fotka je rozmazaná.
  */
+/**
+ * `srcset` so skutočnými šírkami súborov. Náhľad má 640 px a zobrazovacia
+ * verzia 2560 px na DLHŠEJ strane — fotka na výšku je teda široká len
+ * 427 / 1707 px. Keby sme uviedli „640w“, prehliadač by náhľad roztiahol
+ * a fotka by bola rozmazaná.
+ */
+export function photoSrcSet(img: Pick<PageImage, "url" | "thumbUrl" | "width" | "height">): string | undefined {
+  if (img.thumbUrl === img.url) return undefined;
+  // Bez rozmerov počítame s horším prípadom (na výšku 2 : 3).
+  const ratio = img.width && img.height ? img.width / img.height : 2 / 3;
+  const across = (longSide: number) => Math.max(1, Math.round(ratio >= 1 ? longSide : longSide * ratio));
+  const full = img.width ? Math.min(img.width, across(2560)) : across(2560);
+  return `${img.thumbUrl} ${across(640)}w, ${img.url} ${full}w`;
+}
+
 export function coverFactor(img: PageImage, frameAspect: number): number {
   return imageBox(img, frameAspect, 1).width / frameAspect;
 }

@@ -4,29 +4,34 @@ import Link from "next/link";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { createBudgetItem, updateBudgetItem } from "@/app/actions/budget";
-import { addTemplateTasks, createTask, deleteTask, removeTemplateTasks, setWeddingDate, updateTask, type TaskPatch } from "@/app/actions/checklist";
+import { addTemplateTasks, createTask, deleteTask, removeTemplateTasks, savePhases, setWeddingDate, updateTask, type TaskPatch } from "@/app/actions/checklist";
 import { formatMoney, itemCost } from "@/app/lib/budget";
 import {
   ASSIGNEES,
   CATEGORIES,
   CATEGORY_BY_KEY,
-  PHASES,
-  PHASE_BY_KEY,
   TEMPLATE_TASKS,
   currentPhase,
   dayNumber,
   formatDate,
   isoFromDayNumber,
+  defaultPhaseFor,
+  phaseShortLabel,
   plural,
   taskDeadline,
   type AssigneeKey,
   type CategoryKey,
+  type Phase,
   type PhaseKey,
 } from "@/app/lib/checklist";
 import type { BudgetItem, ChecklistTask } from "@/db/schema";
 
 import { celebrate, confetti } from "./confetti";
 import RemoveTemplate from "./RemoveTemplate";
+import DateInput from "@/app/components/DateInput";
+
+import PhaseEditor from "./PhaseEditor";
+import PhaseIconPicker from "./PhaseIconPicker";
 import TaskDrawer from "./TaskDrawer";
 import TaskRow from "./TaskRow";
 
@@ -34,6 +39,7 @@ type Props = {
   initialTasks: ChecklistTask[];
   initialBudget: BudgetItem[];
   initialWeddingDate: string | null;
+  initialPhases: Phase[];
   suggestedDate: string | null;
   today: string;
   initialOpenId: number | null;
@@ -62,10 +68,12 @@ function message(pct: number, total: number): string {
   return "Všetko hotové. Teraz si to užite 💍";
 }
 
-export default function ChecklistClient({ initialTasks, initialBudget, initialWeddingDate, suggestedDate, today, initialOpenId, budgetTotal }: Props) {
+export default function ChecklistClient({ initialTasks, initialBudget, initialWeddingDate, initialPhases, suggestedDate, today, initialOpenId, budgetTotal }: Props) {
   const [tasks, setTasks] = useState(initialTasks);
   const [budget, setBudget] = useState(initialBudget);
   const [weddingDate, setDate] = useState(initialWeddingDate);
+  const [phases, setPhases] = useState<Phase[]>(initialPhases);
+  const [editingPhases, setEditingPhases] = useState(false);
   const [view, setView] = useState<View>("timeline");
   const [filter, setFilter] = useState<Filter>("all");
   const [who, setWho] = useState<AssigneeKey | "any">("any");
@@ -79,7 +87,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const todayN = dayNumber(today);
-  const nowPhase = currentPhase(weddingDate, today);
+  const nowPhase = currentPhase(weddingDate, today, phases);
 
   const showToast = useCallback((text: string, tone: "ok" | "err" = "ok") => {
     clearTimeout(toastTimer.current);
@@ -89,9 +97,27 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
 
   const fail = useCallback((e: unknown) => showToast(e instanceof Error ? e.message : "Niečo sa pokazilo.", "err"), [showToast]);
 
+  /** Uloží fázy; úlohy zo zmazaných fáz server presunie a vráti. */
+  const applyPhases = async (next: Phase[]): Promise<boolean> => {
+    const prev = phases;
+    setPhases(next);
+    try {
+      const res = await savePhases(next);
+      setPhases(res.phases);
+      setTasks(res.tasks);
+      return true;
+    } catch (e) {
+      setPhases(prev);
+      fail(e);
+      return false;
+    }
+  };
+  const closePhaseEditor = useCallback(() => setEditingPhases(false), []);
+  const pickIcon = (key: string, emoji: string) => applyPhases(phases.map((p) => (p.key === key ? { ...p, emoji } : p)));
+
   /* ---------- odvodené dáta ---------- */
 
-  const deadlineOf = useCallback((t: ChecklistTask) => taskDeadline(t, weddingDate), [weddingDate]);
+  const deadlineOf = useCallback((t: ChecklistTask) => taskDeadline(t, weddingDate, phases), [weddingDate, phases]);
   const isOverdue = useCallback(
     (t: ChecklistTask) => {
       const d = deadlineOf(t);
@@ -211,14 +237,14 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
           if (inPhase.length > 1 && inPhase.every((t) => t.done)) {
             setTimeout(() => {
               celebrate();
-              showToast(`🎉 Fáza „${PHASE_BY_KEY[task.phase as PhaseKey]?.label ?? task.phase}“ je hotová!`);
+              showToast(`🎉 Fáza „${phases.find((p) => p.key === task.phase)?.label ?? task.phase}“ je hotová!`);
             }, 250);
           }
         }
       }
       void patchTask(task.id, { done });
     },
-    [tasks, patchTask, showToast],
+    [tasks, phases, patchTask, showToast],
   );
 
   const remove = useCallback(
@@ -322,7 +348,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
 
       <BudgetStrip items={budget} total={budgetTotal} />
 
-      {tasks.length > 0 && <Journey tasks={tasks} nowPhase={nowPhase} isOverdue={isOverdue} onJump={jumpTo} />}
+      <Journey tasks={tasks} phases={phases} onIcon={pickIcon} onEdit={() => setEditingPhases(true)} nowPhase={nowPhase} isOverdue={isOverdue} onJump={jumpTo} />
 
       {tasks.length === 0 ? (
         <EmptyState seeding={seeding} onSeed={seed} onBlank={() => add("Moja prvá úloha", nowPhase ?? "12m", "other", true)} />
@@ -410,7 +436,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
                 />
               </div>
               <button
-                onClick={() => add("Nová úloha", nowPhase ?? "3m", "other", true)}
+                onClick={() => add("Nová úloha", nowPhase ?? defaultPhaseFor(phases), "other", true)}
                 className="h-9 shrink-0 inline-flex items-center gap-1 px-3.5 rounded-xl bg-gradient-to-r from-brand-500 to-brand-700 text-white text-sm font-semibold shadow-md shadow-brand-600/30 hover:shadow-lg hover:-translate-y-px active:translate-y-0 transition-all"
               >
                 <span aria-hidden="true" className="text-base leading-none">
@@ -426,7 +452,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
               {/* zvislá čiara časovej osi */}
               <div aria-hidden="true" className="absolute left-[1.35rem] top-4 bottom-4 w-px bg-gradient-to-b from-brand-300 via-brand-200 to-transparent hidden sm:block" />
               <div className="grid gap-6">
-                {PHASES.map((phase) => {
+                {phases.map((phase) => {
                   const all = tasks.filter((t) => t.phase === phase.key);
                   const list = sortTasks(all.filter(matches));
                   if (filtering && list.length === 0) return null;
@@ -437,8 +463,12 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
                   const due = weddingDate ? isoFromDayNumber(dayNumber(weddingDate) - phase.daysBefore) : null;
                   return (
                     <section key={phase.key} id={`phase-${phase.key}`} className="scroll-mt-28 sm:pl-14 relative">
-                      <div
-                        className={`hidden sm:flex absolute left-0 top-1 w-11 h-11 rounded-full items-center justify-center text-xl border-2 shadow-md transition-all ${
+                      <PhaseIconPicker
+                        icon={phase.emoji}
+                        phaseLabel={phase.label}
+                        onPick={(v) => pickIcon(phase.key, v)}
+                        wrapperClassName="hidden! sm:flex! absolute left-0 top-1 z-10"
+                        className={`relative flex w-11 h-11 rounded-full items-center justify-center text-xl border-2 shadow-md transition-all hover:scale-110 ${
                           complete
                             ? "bg-gradient-to-br from-emerald-300 to-emerald-500 border-white shadow-emerald-500/30"
                             : isNow
@@ -448,7 +478,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
                       >
                         {isNow && !complete && <span aria-hidden="true" className="cl-ping absolute inset-0 rounded-full border-2 border-brand-400" />}
                         <span aria-hidden="true">{complete ? "✓" : phase.emoji}</span>
-                      </div>
+                      </PhaseIconPicker>
 
                       <div
                         className={`rounded-3xl border backdrop-blur-md p-4 sm:p-5 transition-shadow ${
@@ -457,9 +487,15 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
                       >
                         <header className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
                           <h2 className="font-serif text-2xl text-brand-900">
-                            <span className="sm:hidden mr-2" aria-hidden="true">
+                            <PhaseIconPicker
+                              icon={phase.emoji}
+                              phaseLabel={phase.label}
+                              onPick={(v) => pickIcon(phase.key, v)}
+                              wrapperClassName="sm:hidden! mr-2 align-middle"
+                              className="rounded-lg px-0.5 hover:bg-brand-50"
+                            >
                               {phase.emoji}
-                            </span>
+                            </PhaseIconPicker>
                             {phase.label}
                           </h2>
                           {isNow && (
@@ -472,7 +508,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
                           )}
                           {due && (
                             <span className="text-xs text-slate-500">
-                              {phase.key === "day" ? formatDate(due) : phase.key === "after" ? `do ${formatDate(due)}` : `ideálne do ${formatDate(due)}`}
+                              {phase.daysBefore === 0 ? formatDate(due) : phase.daysBefore < 0 ? `do ${formatDate(due)}` : `ideálne do ${formatDate(due)}`}
                             </span>
                           )}
                           <span className="ml-auto flex items-center gap-2 text-xs text-slate-500 tabular-nums">
@@ -529,7 +565,7 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
                           <TaskRow key={t.id} {...rowProps(t)} compact />
                         ))}
                       </ul>
-                      {!filtering && <QuickAdd placeholder="Pridať…" onAdd={(title) => add(title, nowPhase ?? "3m", cat.key)} />}
+                      {!filtering && <QuickAdd placeholder="Pridať…" onAdd={(title) => add(title, nowPhase ?? defaultPhaseFor(phases), cat.key)} />}
                     </section>
                   );
                 })}
@@ -570,8 +606,21 @@ export default function ChecklistClient({ initialTasks, initialBudget, initialWe
         </>
       )}
 
+      {editingPhases && (
+        <PhaseEditor
+          phases={phases}
+          counts={tasks.reduce((m, t) => m.set(t.phase, (m.get(t.phase) ?? 0) + 1), new Map<string, number>())}
+          onClose={closePhaseEditor}
+          onSave={async (next) => {
+            const ok = await applyPhases(next);
+            if (ok) showToast("Fázy uložené.");
+            return ok;
+          }}
+        />
+      )}
       {openTask && (
         <TaskDrawer
+          phases={phases}
           key={openTask.id}
           task={openTask}
           deadline={deadlineOf(openTask)}
@@ -713,15 +762,13 @@ function Hero({
               </>
             ) : (
               <>
-                <input
-                  type="date"
-                  defaultValue={weddingDate ?? suggestedDate ?? ""}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      onDate(e.target.value);
-                      setEditing(false);
-                    }
-                  }}
+                {/* Kým sa v poli píše, ostane otvorené (aj keď sa dátum medzitým uloží). */}
+                <DateInput
+                  value={weddingDate}
+                  onCommit={(v) => v && onDate(v)}
+                  autoFocus={editing}
+                  onFocus={() => setEditing(true)}
+                  onBlur={() => setEditing(false)}
                   aria-label="Dátum svadby"
                   className="h-9 rounded-xl bg-white/95 text-slate-800 px-3 text-sm [color-scheme:light] focus:outline-none focus:ring-2 focus:ring-white"
                 />
@@ -770,19 +817,25 @@ function Stat({ value, label, tone }: { value: number | string; label: string; t
 
 function Journey({
   tasks,
+  phases,
   nowPhase,
   isOverdue,
   onJump,
+  onIcon,
+  onEdit,
 }: {
   tasks: ChecklistTask[];
+  phases: Phase[];
   nowPhase: PhaseKey | null;
   isOverdue: (t: ChecklistTask) => boolean;
   onJump: (k: PhaseKey) => void;
+  onIcon: (k: PhaseKey, emoji: string) => void;
+  onEdit: () => void;
 }) {
   return (
     <nav aria-label="Fázy" className="mt-5 rounded-3xl bg-white/60 backdrop-blur-md border border-white/80 shadow-md shadow-brand-900/5 px-3 py-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <ol className="flex w-full min-w-max items-start">
-        {PHASES.map((p, i) => {
+        {phases.map((p, i) => {
           const all = tasks.filter((t) => t.phase === p.key);
           const done = all.filter((t) => t.done).length;
           const pct = all.length ? (done / all.length) * 100 : 0;
@@ -791,34 +844,80 @@ function Journey({
           const complete = all.length > 0 && done === all.length;
           return (
             <li key={p.key} className={`flex items-start ${i > 0 ? "flex-1" : ""}`}>
-              {i > 0 && (
-                <span aria-hidden="true" className="mt-6 flex-1 min-w-4 h-0.5 rounded-full bg-gradient-to-r from-brand-200 to-brand-300" />
-              )}
-              <button onClick={() => onJump(p.key)} className="group flex flex-col items-center gap-1.5 w-16 sm:w-20" title={p.label}>
-                <span
-                  className="relative w-12 h-12 rounded-full p-[3px] transition-transform group-hover:scale-110"
-                  style={{
-                    background: complete
-                      ? "linear-gradient(135deg, #6ee7b7, #10b981)"
-                      : `conic-gradient(var(--color-brand-500) ${pct * 3.6}deg, color-mix(in oklab, var(--color-brand-200) 60%, white) 0)`,
-                  }}
+              {i > 0 && <span aria-hidden="true" className="mt-6 flex-1 min-w-4 h-0.5 rounded-full bg-gradient-to-r from-brand-200 to-brand-300" />}
+              <div className="flex flex-col items-center gap-1.5 w-16 sm:w-20">
+                <PhaseIconPicker
+                  icon={p.emoji}
+                  phaseLabel={p.label}
+                  onPick={(v) => onIcon(p.key, v)}
+                  title={`${p.label} — klikni a zmeň ikonku`}
+                  className="group relative block w-12 h-12 rounded-full p-[3px] transition-transform hover:scale-110"
+                  footer={(close) => (
+                    <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          close();
+                          onJump(p.key);
+                        }}
+                        className="px-2 py-1 rounded-lg text-brand-700 hover:bg-brand-50"
+                      >
+                        Prejsť na fázu ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          close();
+                          onEdit();
+                        }}
+                        className="px-2 py-1 rounded-lg text-slate-500 hover:bg-slate-100"
+                      >
+                        ✎ Upraviť fázy
+                      </button>
+                    </div>
+                  )}
                 >
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full"
+                    style={{
+                      background: complete
+                        ? "linear-gradient(135deg, #6ee7b7, #10b981)"
+                        : `conic-gradient(var(--color-brand-500) ${pct * 3.6}deg, color-mix(in oklab, var(--color-brand-200) 60%, white) 0)`,
+                    }}
+                  />
                   {isNow && <span aria-hidden="true" className="cl-ping absolute -inset-1 rounded-full border-2 border-brand-400" />}
-                  <span className={`w-full h-full rounded-full flex items-center justify-center text-lg ${isNow ? "bg-brand-50" : "bg-white"}`}>
-                    {complete ? "✓" : p.emoji}
-                  </span>
+                  <span className={`relative w-full h-full rounded-full flex items-center justify-center text-lg ${isNow ? "bg-brand-50" : "bg-white"}`}>{p.emoji}</span>
+                  {complete && (
+                    <span aria-label="hotová" className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white text-white text-[9px] leading-none flex items-center justify-center">
+                      ✓
+                    </span>
+                  )}
                   {late && <span aria-label="má úlohy po termíne" className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-rose-500 border-2 border-white" />}
-                </span>
-                <span className={`text-[11px] leading-tight text-center ${isNow ? "font-semibold text-brand-800" : "text-slate-500"}`}>
-                  {p.short}
+                </PhaseIconPicker>
+                <button
+                  type="button"
+                  onClick={() => onJump(p.key)}
+                  title={p.label}
+                  className={`text-[11px] leading-tight text-center rounded-md px-1 hover:text-brand-700 ${isNow ? "font-semibold text-brand-800" : "text-slate-500"}`}
+                >
+                  {phaseShortLabel(p)}
                   <span className="block text-[10px] text-slate-400 tabular-nums">
                     {done}/{all.length}
                   </span>
-                </span>
-              </button>
+                </button>
+              </div>
             </li>
           );
         })}
+        <li className="flex items-start pl-3">
+          <button type="button" onClick={onEdit} className="group flex flex-col items-center gap-1.5 w-16 sm:w-20" title="Pridať, premenovať alebo zmazať fázy">
+            <span className="w-12 h-12 rounded-full border-2 border-dashed border-brand-300 text-brand-500 flex items-center justify-center text-lg transition-all group-hover:border-solid group-hover:bg-brand-500 group-hover:text-white group-hover:scale-110">
+              ✎
+            </span>
+            <span className="text-[11px] leading-tight text-slate-500 group-hover:text-brand-700">Fázy</span>
+          </button>
+        </li>
       </ol>
     </nav>
   );

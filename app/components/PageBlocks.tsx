@@ -4,6 +4,7 @@ import { Fragment, type CSSProperties, type ReactNode } from "react";
 import {
   blockAnchor,
   coverFactor,
+  photoSrcSet,
   cssColor,
   isDarkBackground,
   isDarkBlock,
@@ -129,8 +130,10 @@ function Block({
   // Vlna potrebuje miesto, aby neprekryla obsah.
   const wavePad = style.wave === "top" ? "pt-24" : "";
   const intro = style.animation === "intro";
+  // Vynáranie pri scrollovaní (ScrollReveal.tsx) — v editore nie, tam má byť všetko vidieť hneď.
+  const reveal = style.animation === "reveal" && !editor;
   const elements = (
-    <Elements elements={block.elements} dark={dark} align={style.align} intro={intro} canBleed={!hasSide} />
+    <Elements elements={block.elements} dark={dark} align={style.align} intro={intro} reveal={reveal} canBleed={!hasSide} />
   );
 
   return (
@@ -165,9 +168,7 @@ function Block({
       {hasSide ? (
         // Obsah a fotky v bočných stĺpcoch (na mobile fotky pod obsahom).
         <div
-          className={`relative mx-auto ${centered ? "max-w-7xl md:gap-10" : "max-w-6xl md:gap-16"} grid gap-14 items-center md:grid-cols-[var(--cols)] ${
-            style.animation === "reveal" ? "reveal" : ""
-          }`}
+          className={`relative mx-auto ${centered ? "max-w-7xl md:gap-10" : "max-w-6xl md:gap-16"} grid gap-14 items-center md:grid-cols-[var(--cols)]`}
           style={{ "--cols": gridColumns(centered, leftPhotos, rightPhotos) } as CSSProperties}
         >
           <div
@@ -175,19 +176,19 @@ function Block({
               style.align === "center" ? "text-center" : "text-left"
             }`}
           >
-            <PhotoRow photos={topPhotos} where="top" {...{ block, dark, draggable }} />
+            <PhotoRow photos={topPhotos} where="top" {...{ block, dark, draggable, reveal }} />
             {elements}
-            <PhotoRow photos={bottomPhotos} where="bottom" {...{ block, dark, draggable }} />
+            <PhotoRow photos={bottomPhotos} where="bottom" {...{ block, dark, draggable, reveal }} />
           </div>
           {leftPhotos.length > 0 && (
-            <SidePhotos photos={leftPhotos} where="left" intro={intro} {...{ block, dark, draggable }} />
+            <SidePhotos photos={leftPhotos} where="left" intro={intro} {...{ block, dark, draggable, reveal }} />
           )}
           {rightPhotos.length > 0 && (
             <SidePhotos
               photos={rightPhotos}
               where={hasLeftCol ? "right-3" : "right-2"}
               intro={intro}
-              {...{ block, dark, draggable }}
+              {...{ block, dark, draggable, reveal }}
             />
           )}
         </div>
@@ -195,11 +196,11 @@ function Block({
         <div
           className={`relative mx-auto ${WIDTH[style.width]} ${
             style.align === "center" ? "text-center" : "text-left"
-          } ${style.animation === "reveal" ? "reveal" : ""}`}
+          }`}
         >
-          <PhotoRow photos={topPhotos} where="top" {...{ block, dark, draggable }} />
+          <PhotoRow photos={topPhotos} where="top" {...{ block, dark, draggable, reveal }} />
           {elements}
-          <PhotoRow photos={bottomPhotos} where="bottom" intro={intro} {...{ block, dark, draggable }} />
+          <PhotoRow photos={bottomPhotos} where="bottom" intro={intro} {...{ block, dark, draggable, reveal }} />
         </div>
       )}
 
@@ -223,7 +224,10 @@ function gridColumns(centered: boolean, left: PlacedPhoto[], right: PlacedPhoto[
 /** Všetky fotky skupiny sú iba na počítač → na mobile skryť aj obal (inak ostane prázdna medzera). */
 const desktopOnly = (photos: PlacedPhoto[]) => photos.every((x) => !x.photo.mobile);
 
-type PhotoProps = { block: PageBlock; dark: boolean; draggable: boolean };
+type PhotoProps = { block: PageBlock; dark: boolean; draggable: boolean; reveal: boolean };
+
+/** Ako sa fotka vynorí pri scrollovaní (CSS v globals.css, `[data-reveal]`). */
+type RevealKind = "up" | "zoom" | "left" | "right";
 
 /** Fotky v bočnom stĺpci pod sebou, prisunuté k textu. */
 function SidePhotos({
@@ -240,8 +244,16 @@ function SidePhotos({
       } items-center ${intro ? "animate-fade-up" : ""}`}
       style={intro ? { animationDelay: "0.3s" } : undefined}
     >
-      {photos.map(({ photo, index }) => (
-        <MovablePhoto key={photo.url} photo={photo} index={index} className="w-full" {...rest} />
+      {photos.map(({ photo, index }, i) => (
+        <MovablePhoto
+          key={photo.url}
+          photo={photo}
+          index={index}
+          className="w-full"
+          revealAs={where === "left" ? "left" : "right"}
+          revealIndex={i + 1}
+          {...rest}
+        />
       ))}
     </div>
   );
@@ -263,8 +275,8 @@ function PhotoRow({
       } ${intro ? "animate-fade-up" : ""}`}
       style={intro ? { animationDelay: "0.3s" } : undefined}
     >
-      {photos.map(({ photo, index }) => (
-        <MovablePhoto key={photo.url} photo={photo} index={index} className="w-full" {...rest} />
+      {photos.map(({ photo, index }, i) => (
+        <MovablePhoto key={photo.url} photo={photo} index={index} className="w-full" revealAs="zoom" revealIndex={i} {...rest} />
       ))}
     </div>
   );
@@ -282,10 +294,14 @@ function MovablePhoto({
   dark,
   draggable,
   className,
-}: PhotoProps & { photo: BlockPhoto; index: number; className: string }) {
+  reveal,
+  revealAs,
+  revealIndex,
+}: PhotoProps & { photo: BlockPhoto; index: number; className: string; revealAs: RevealKind; revealIndex: number }) {
   return (
     <div
       data-photo-drag={draggable ? `${block.id}:${index}` : undefined}
+      data-reveal={reveal ? revealAs : undefined}
       title={draggable ? "Ťahaním posunieš fotku" : undefined}
       style={
         {
@@ -294,6 +310,7 @@ function MovablePhoto({
           "--photo-x": `${photo.offsetX}px`,
           "--photo-y": `${photo.offsetY}px`,
           rotate: photo.rotate ? `${photo.rotate}deg` : undefined,
+          "--ri": reveal ? revealIndex : undefined,
         } as CSSProperties
       }
       className={`relative max-w-[var(--photo-w)] md:translate-x-[var(--photo-x)] md:translate-y-[var(--photo-y)] ${
@@ -441,7 +458,7 @@ function FramedPhoto({
       {/* eslint-disable-next-line @next/next/no-img-element -- súbory z Blobu sú už zmenšené */}
       <img
         src={photo.thumbUrl}
-        srcSet={photo.thumbUrl === photo.url ? undefined : `${photo.thumbUrl} 640w, ${photo.url} 2560w`}
+        srcSet={photoSrcSet(photo)}
         sizes={sizes}
         alt=""
         loading="lazy"
@@ -532,12 +549,15 @@ function Elements({
   dark,
   align,
   intro,
+  reveal,
   canBleed,
 }: {
   elements: PageElement[];
   dark: boolean;
   align: BlockStyle["align"];
   intro: boolean;
+  /** Prvky sa vynárajú postupne pri scrollovaní. */
+  reveal: boolean;
   /** Obsah je v strede bloku → prvok „Fotky" smie ísť cez celú šírku. */
   canBleed: boolean;
 }) {
@@ -554,10 +574,12 @@ function Elements({
       {groups.map((group, i) => {
         const anim = intro
           ? { className: "animate-fade-up", style: { animationDelay: `${i * 0.15}s` } as CSSProperties }
-          : { className: "", style: undefined };
+          : reveal
+            ? { className: "", style: { "--ri": i } as CSSProperties }
+            : { className: "", style: undefined };
         const first = group[0];
         return (
-          <div key={first.id} className={anim.className} style={anim.style}>
+          <div key={first.id} className={anim.className} style={anim.style} data-reveal={reveal ? "up" : undefined}>
             {first.type === "button" ? (
               <div
                 className={`flex flex-wrap gap-3 mt-8 ${align === "center" ? "justify-center" : ""}`}
@@ -1025,7 +1047,7 @@ function PhotoItem({ photo, look, index }: { photo: PageImage; look: PhotosLook;
       {/* eslint-disable-next-line @next/next/no-img-element -- súbory z Blobu sú už zmenšené */}
       <img
         src={photo.thumbUrl}
-        srcSet={photo.thumbUrl === photo.url ? undefined : `${photo.thumbUrl} 640w, ${photo.url} 2560w`}
+        srcSet={photoSrcSet(photo)}
         sizes={`(min-width: 768px) ${Math.round((100 / look.columns) * scale)}vw, ${Math.round(mobileVw * scale)}vw`}
         alt=""
         loading={index < 3 ? undefined : "lazy"}

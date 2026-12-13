@@ -18,6 +18,13 @@ export type BudgetItemInput = {
   category: CategoryKey;
   planned?: number;
   taskId?: number | null;
+  actual?: number | null;
+  deposit?: number | null;
+  vendor?: string;
+  notes?: string;
+  dueDate?: string | null;
+  /** Platba, ktorá už prebehla (napr. záloha). */
+  payment?: { amount: number; kind: BudgetPayment["kind"]; date: string } | null;
 };
 
 export type BudgetPatch = Partial<{
@@ -90,6 +97,7 @@ export async function createBudgetItem(input: BudgetItemInput): Promise<BudgetIt
     .from(budgetItems)
     .where(eq(budgetItems.weddingId, weddingId));
   if (n >= MAX_ITEMS) throw new Error(`Najviac ${MAX_ITEMS} položiek.`);
+  const payments = input.payment ? [cleanPayment(input.payment)] : [];
 
   const [row] = await db
     .insert(budgetItems)
@@ -99,6 +107,13 @@ export async function createBudgetItem(input: BudgetItemInput): Promise<BudgetIt
       category: input.category,
       planned: cleanMoney(input.planned ?? 0),
       taskId: await cleanTaskId(weddingId, input.taskId),
+      actual: input.actual === null || input.actual === undefined ? null : cleanMoney(input.actual),
+      deposit: !input.deposit ? null : cleanMoney(input.deposit),
+      vendor: String(input.vendor ?? "").trim().slice(0, 120),
+      notes: String(input.notes ?? "").slice(0, 4000),
+      dueDate: cleanDate(input.dueDate),
+      payments,
+      paid: payments.reduce((a, p) => a + p.amount, 0),
       orderIndex: Number(maxOrder) + 1,
     })
     .returning();
@@ -154,18 +169,22 @@ async function loadItem(weddingId: number, id: number): Promise<BudgetItem> {
   return row;
 }
 
-/** Pridá platbu (zálohu, splátku alebo doplatok). Vráti upravenú položku. */
-export async function addPayment(id: number, input: { amount: number; kind: BudgetPayment["kind"]; date: string }): Promise<BudgetItem> {
-  const weddingId = await requireAdmin();
-  const amount = cleanMoney(input.amount);
+function cleanPayment(input: { amount: number; kind: BudgetPayment["kind"]; date: string }): BudgetPayment {
+  const amount = cleanMoney(input?.amount);
   if (amount === 0) throw new Error("Zadaj sumu platby.");
   if (!PAYMENT_KINDS.includes(input.kind)) throw new Error("Neznámy druh platby.");
   const date = cleanDate(input.date);
   if (!date) throw new Error("Zadaj dátum platby.");
+  return { id: crypto.randomUUID(), amount, kind: input.kind, date };
+}
 
+/** Pridá platbu (zálohu, splátku alebo doplatok). Vráti upravenú položku. */
+export async function addPayment(id: number, input: { amount: number; kind: BudgetPayment["kind"]; date: string }): Promise<BudgetItem> {
+  const weddingId = await requireAdmin();
+  const payment = cleanPayment(input);
   const item = await loadItem(weddingId, id);
   if (item.payments.length >= MAX_PAYMENTS) throw new Error(`Najviac ${MAX_PAYMENTS} platieb.`);
-  return savePayments(weddingId, id, [...item.payments, { id: crypto.randomUUID(), amount, kind: input.kind, date }]);
+  return savePayments(weddingId, id, [...item.payments, payment]);
 }
 
 export async function removePayment(id: number, paymentId: string): Promise<BudgetItem> {

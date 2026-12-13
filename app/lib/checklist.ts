@@ -4,33 +4,121 @@
  * (app/checklist/ChecklistClient.tsx).
  */
 
-export type PhaseKey = "12m" | "9m" | "6m" | "3m" | "1m" | "2w" | "week" | "day" | "after";
+/** Kľúč fázy — predvolené „12m“, „day“…; vlastné „p“ + náhodné znaky. */
+export type PhaseKey = string;
 
 export type Phase = {
   key: PhaseKey;
   label: string;
-  short: string;
-  /** Odporúčaný termín: koľko dní pred svadbou (záporné = po svadbe). */
+  /** Odporúčaný termín: koľko dní pred svadbou (0 = deň D, záporné = po svadbe). */
   daysBefore: number;
   emoji: string;
 };
 
-export const PHASES: Phase[] = [
-  { key: "12m", label: "12 a viac mesiacov pred", short: "12+ m", daysBefore: 365, emoji: "💍" },
-  { key: "9m", label: "9 – 12 mesiacov pred", short: "9 m", daysBefore: 270, emoji: "🗓️" },
-  { key: "6m", label: "6 – 9 mesiacov pred", short: "6 m", daysBefore: 180, emoji: "👗" },
-  { key: "3m", label: "3 – 6 mesiacov pred", short: "3 m", daysBefore: 90, emoji: "💌" },
-  { key: "1m", label: "1 – 3 mesiace pred", short: "1 m", daysBefore: 30, emoji: "🎶" },
-  { key: "2w", label: "Posledný mesiac", short: "2 t", daysBefore: 7, emoji: "📋" },
-  { key: "week", label: "Posledný týždeň", short: "týž.", daysBefore: 1, emoji: "💅" },
-  { key: "day", label: "Deň D", short: "Deň D", daysBefore: 0, emoji: "💒" },
-  { key: "after", label: "Po svadbe", short: "Po", daysBefore: -30, emoji: "🌴" },
+export const DEFAULT_PHASES: Phase[] = [
+  { key: "12m", label: "12 a viac mesiacov pred", daysBefore: 365, emoji: "💍" },
+  { key: "9m", label: "9 – 12 mesiacov pred", daysBefore: 270, emoji: "🗓️" },
+  { key: "6m", label: "6 – 9 mesiacov pred", daysBefore: 180, emoji: "👗" },
+  { key: "3m", label: "3 – 6 mesiacov pred", daysBefore: 90, emoji: "💌" },
+  { key: "1m", label: "1 – 3 mesiace pred", daysBefore: 30, emoji: "🎶" },
+  { key: "2w", label: "Posledný mesiac", daysBefore: 7, emoji: "📋" },
+  { key: "week", label: "Posledný týždeň", daysBefore: 1, emoji: "💅" },
+  { key: "day", label: "Deň D", daysBefore: 0, emoji: "💒" },
+  { key: "after", label: "Po svadbe", daysBefore: -30, emoji: "🌴" },
 ];
 
-export const PHASE_BY_KEY = Object.fromEntries(PHASES.map((p) => [p.key, p])) as Record<PhaseKey, Phase>;
+export const MAX_PHASES = 20;
+export const MAX_DAYS_BEFORE = 1000;
 
-export function isPhase(v: unknown): v is PhaseKey {
-  return typeof v === "string" && Object.hasOwn(PHASE_BY_KEY, v);
+/** Fázy svadby — uložené vlastné, inak predvolené; od najskoršej. */
+export function resolvePhases(stored: Phase[] | null | undefined): Phase[] {
+  return [...(stored?.length ? stored : DEFAULT_PHASES)].sort((a, b) => b.daysBefore - a.daysBefore);
+}
+
+export function phaseByKey(phases: Phase[], key: string): Phase | undefined {
+  return phases.find((p) => p.key === key);
+}
+
+/** Fáza pre novú úlohu, keď nie je dátum svadby — okolo 3 mesiacov pred. */
+export function defaultPhaseFor(phases: Phase[]): PhaseKey {
+  return nearestPhase(phases, 90).key;
+}
+
+/** Fáza s termínom najbližším k danému počtu dní pred svadbou. */
+export function nearestPhase(phases: Phase[], daysBefore: number): Phase {
+  return phases.reduce((best, p) => (Math.abs(p.daysBefore - daysBefore) < Math.abs(best.daysBefore - daysBefore) ? p : best));
+}
+
+const DEFAULT_SHORT: Record<string, string> = { "12m": "12+ m", "9m": "9 m", "6m": "6 m", "3m": "3 m", "1m": "1 m", "2w": "2 t", week: "týž.", day: "Deň D", after: "Po" };
+
+/** Krátky popis do pásu fáz — pri nezmenenej predvolenej fáze jej skratka, inak z termínu. */
+export function phaseShortLabel(p: Phase): string {
+  const def = DEFAULT_PHASES.find((d) => d.key === p.key);
+  return def && def.label === p.label && def.daysBefore === p.daysBefore ? DEFAULT_SHORT[p.key] : phaseShort(p.daysBefore);
+}
+
+/** Krátky popis do pásu fáz, odvodený z termínu. */
+export function phaseShort(daysBefore: number): string {
+  if (daysBefore === 0) return "Deň D";
+  if (daysBefore < 0) return "Po";
+  if (daysBefore >= 365 && daysBefore % 365 === 0) return `${daysBefore / 365} r`;
+  if (daysBefore >= 30) return `${Math.round(daysBefore / 30)} m`;
+  if (daysBefore >= 7) return `${Math.round(daysBefore / 7)} t`;
+  return `${daysBefore} d`;
+}
+
+/** Termín fázy ľudsky: „3 mesiace pred“, „v deň D“, „2 týždne po“. */
+export function phaseTiming(daysBefore: number): string {
+  if (daysBefore === 0) return "v deň svadby";
+  const n = Math.abs(daysBefore);
+  const side = daysBefore > 0 ? "pred" : "po";
+  if (n % 365 === 0) return `${n / 365} ${plural(n / 365, "rok", "roky", "rokov")} ${side}`;
+  if (n % 30 === 0) return `${n / 30} ${plural(n / 30, "mesiac", "mesiace", "mesiacov")} ${side}`;
+  if (n % 7 === 0) return `${n / 7} ${plural(n / 7, "týždeň", "týždne", "týždňov")} ${side}`;
+  return `${n} ${plural(n, "deň", "dni", "dní")} ${side}`;
+}
+
+/** Ikonky na výber pri fáze — dá sa zadať aj ľubovoľné iné emoji. */
+export const PHASE_ICON_CHOICES = [
+  "💍", "💕", "💖", "💞", "🥂", "🍾", "🎉", "🎊", "✨", "🌟",
+  "🗓️", "📋", "📝", "✅", "📌", "⏳", "🔔", "💌", "✉️", "🎁",
+  "👗", "🤵", "👰", "👠", "💄", "💅", "💐", "🌸", "🌹", "🌷",
+  "🎶", "🎵", "💃", "🕺", "📸", "🎂", "🍰", "🍽️", "🏛️", "⛪",
+  "💒", "🏰", "🚗", "✈️", "🌴", "🏝️", "🌅", "🌙", "☀️", "🍀",
+] as const;
+
+/** Jedno emoji / znak (jeden grafém), max 16 jednotiek UTF-16. */
+export function cleanPhaseIcon(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (!s || s.length > 16) return null;
+  const n = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)].length;
+  return n === 1 ? s : null;
+}
+
+export function newPhaseKey(): PhaseKey {
+  return "p" + Math.random().toString(36).slice(2, 8);
+}
+
+/** Overí zoznam fáz od klienta. Vyhodí chybu s hláškou pre používateľa. */
+export function cleanPhases(v: unknown): Phase[] {
+  if (!Array.isArray(v) || v.length === 0) throw new Error("Aspoň jedna fáza musí ostať.");
+  if (v.length > MAX_PHASES) throw new Error(`Najviac ${MAX_PHASES} fáz.`);
+  const keys = new Set<string>();
+  const out = v.map((raw): Phase => {
+    const p = (raw ?? {}) as Record<string, unknown>;
+    const key = String(p.key ?? "");
+    if (!/^[a-z0-9]{1,10}$/.test(key) || keys.has(key)) throw new Error("Neplatná fáza.");
+    keys.add(key);
+    const label = String(p.label ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+    if (!label) throw new Error("Každá fáza potrebuje názov.");
+    const daysBefore = Number(p.daysBefore);
+    if (!Number.isInteger(daysBefore) || Math.abs(daysBefore) > MAX_DAYS_BEFORE) throw new Error("Neplatný termín fázy.");
+    const emoji = cleanPhaseIcon(p.emoji);
+    if (!emoji) throw new Error("Ikonka fázy musí byť jedno emoji.");
+    return { key, label, daysBefore, emoji };
+  });
+  return out.sort((a, b) => b.daysBefore - a.daysBefore);
 }
 
 export type CategoryKey = "venue" | "food" | "attire" | "photo" | "music" | "guests" | "decor" | "paper" | "travel" | "other";
@@ -100,27 +188,31 @@ export function todayIso(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Platný a úplný dátum YYYY-MM-DD v rozumnom rozsahu rokov. Rozsah zároveň
+ * odfiltruje rozpísaný rok z `<input type="date">` (0002, 0020, 0202…)
+ * a roky 0–99, ktoré by Date.UTC posunul na 1900–1999.
+ */
 export function isIsoDate(v: unknown): v is string {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const year = Number(v.slice(0, 4));
+  if (year < 1900 || year > 2200) return false;
   return isoFromDayNumber(dayNumber(v)) === v;
 }
 
 /** Termín úlohy: vlastný dátum, inak dátum svadby mínus odporúčanie fázy. */
-export function taskDeadline(task: { dueDate: string | null; phase: string }, weddingDate: string | null): string | null {
+export function taskDeadline(task: { dueDate: string | null; phase: string }, weddingDate: string | null, phases: Phase[]): string | null {
   if (task.dueDate) return task.dueDate;
-  if (!weddingDate || !isPhase(task.phase)) return null;
-  return isoFromDayNumber(dayNumber(weddingDate) - PHASE_BY_KEY[task.phase].daysBefore);
+  const phase = phaseByKey(phases, task.phase);
+  if (!weddingDate || !phase) return null;
+  return isoFromDayNumber(dayNumber(weddingDate) - phase.daysBefore);
 }
 
-/** Fáza, v ktorej sa pár práve nachádza (podľa dnešného dňa). */
-export function currentPhase(weddingDate: string | null, today: string): PhaseKey | null {
-  if (!weddingDate) return null;
+/** Fáza, v ktorej sa pár práve nachádza: prvá, ktorej termín ešte nenastal. */
+export function currentPhase(weddingDate: string | null, today: string, phases: Phase[]): PhaseKey | null {
+  if (!weddingDate || !phases.length) return null;
   const left = dayNumber(weddingDate) - dayNumber(today);
-  if (left < 0) return "after";
-  if (left === 0) return "day";
-  // Prvá fáza, ktorej termín ešte nenastal.
-  const upcoming = PHASES.filter((p) => p.daysBefore > 0).find((p) => p.daysBefore <= left);
-  return upcoming?.key ?? "week";
+  return (phases.find((p) => p.daysBefore <= left) ?? phases[phases.length - 1]).key;
 }
 
 export function formatDate(iso: string): string {
@@ -138,6 +230,7 @@ export function plural(n: number, one: string, few: string, many: string): strin
 
 export type TemplateTask = {
   title: string;
+  /** Kľúč predvolenej fázy (DEFAULT_PHASES). */
   phase: PhaseKey;
   category: CategoryKey;
   assignee?: AssigneeKey;
@@ -213,3 +306,10 @@ export const TEMPLATE_TASKS: TemplateTask[] = [
   { title: "Vybrať fotky do albumu", phase: "after", category: "photo", assignee: "both" },
   { title: "Dať šaty do čistiarne", phase: "after", category: "attire", assignee: "bride" },
 ];
+
+/** Fáza svadby pre úlohu z plánu — rovnaký kľúč, inak najbližší termín. */
+export function templatePhase(phases: Phase[], key: PhaseKey): PhaseKey {
+  if (phaseByKey(phases, key)) return key;
+  const def = DEFAULT_PHASES.find((p) => p.key === key);
+  return nearestPhase(phases, def?.daysBefore ?? 0).key;
+}

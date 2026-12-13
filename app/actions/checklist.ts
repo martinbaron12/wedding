@@ -8,8 +8,13 @@ import {
   TEMPLATE_TASKS,
   isAssignee,
   isChecklistCategory,
+  cleanPhases,
   isIsoDate,
-  isPhase,
+  nearestPhase,
+  phaseByKey,
+  resolvePhases,
+  templatePhase,
+  type Phase,
   type AssigneeKey,
   type CategoryKey,
   type PhaseKey,
@@ -101,7 +106,7 @@ async function nextOrder(weddingId: number): Promise<{ n: number; next: number }
 
 export async function createTask(input: TaskInput): Promise<ChecklistTask> {
   const weddingId = await requireAdmin();
-  if (!isPhase(input.phase)) throw new Error("Neznáma fáza.");
+  const phase = await assertPhase(weddingId, input.phase);
   if (!isChecklistCategory(input.category)) throw new Error("Neznáma kategória.");
   const assignee = input.assignee ?? "";
   if (!isAssignee(assignee)) throw new Error("Neznámy riešiteľ.");
@@ -115,7 +120,7 @@ export async function createTask(input: TaskInput): Promise<ChecklistTask> {
       weddingId,
       title: cleanTitle(input.title),
       notes: cleanNotes(input.notes),
-      phase: input.phase,
+      phase,
       category: input.category,
       assignee,
       starred: Boolean(input.starred),
@@ -133,10 +138,7 @@ export async function updateTask(id: number, patch: TaskPatch): Promise<Checklis
 
   if (patch.title !== undefined) set.title = cleanTitle(patch.title);
   if (patch.notes !== undefined) set.notes = cleanNotes(patch.notes);
-  if (patch.phase !== undefined) {
-    if (!isPhase(patch.phase)) throw new Error("Neznáma fáza.");
-    set.phase = patch.phase;
-  }
+  if (patch.phase !== undefined) set.phase = await assertPhase(weddingId, patch.phase);
   if (patch.category !== undefined) {
     if (!isChecklistCategory(patch.category)) throw new Error("Neznáma kategória.");
     set.category = patch.category;
@@ -181,13 +183,14 @@ export async function addTemplateTasks(): Promise<ChecklistTask[]> {
   if (existing.length + missing.length > MAX_TASKS) throw new Error(`Najviac ${MAX_TASKS} úloh.`);
 
   if (missing.length) {
+    const phases = await loadPhases(weddingId);
     const start = existing.reduce((m, t) => Math.max(m, t.orderIndex), -1) + 1;
     await db.insert(checklistTasks).values(
       missing.map((t, i) => ({
         weddingId,
         title: t.title,
         notes: t.notes ?? "",
-        phase: t.phase,
+        phase: templatePhase(phases, t.phase),
         category: t.category,
         assignee: t.assignee ?? "",
         starred: Boolean(t.starred),
@@ -241,4 +244,45 @@ export async function setWeddingDate(date: string | null): Promise<string | null
   await db.update(weddings).set({ weddingDate: value }).where(eq(weddings.id, weddingId));
   revalidate();
   return value;
+}
+
+/** Fázy svadby (vlastné alebo predvolené). */
+async function loadPhases(weddingId: number): Promise<Phase[]> {
+  const [row] = await db.select({ phases: weddings.checklistPhases }).from(weddings).where(eq(weddings.id, weddingId));
+  return resolvePhases(row?.phases);
+}
+
+async function assertPhase(weddingId: number, key: unknown): Promise<PhaseKey> {
+  if (typeof key !== "string" || !phaseByKey(await loadPhases(weddingId), key)) throw new Error("Neznáma fáza.");
+  return key;
+}
+
+/**
+ * Uloží fázy svadby (pridanie, premenovanie, termín, ikonka, zmazanie).
+ * Úlohy zo zmazanej fázy sa presunú do fázy s najbližším termínom.
+ */
+export async function savePhases(input: Phase[]): Promise<{ phases: Phase[]; tasks: ChecklistTask[] }> {
+  const weddingId = await requireAdmin();
+  const phases = cleanPhases(input);
+  const old = await loadPhases(weddingId);
+  const tasks = await loadChecklist(weddingId);
+
+  const keys = new Set(phases.map((p) => p.key));
+  const moves = new Map<PhaseKey, PhaseKey>();
+  for (const t of tasks) {
+    if (keys.has(t.phase) || moves.has(t.phase)) continue;
+    moves.set(t.phase, nearestPhase(phases, phaseByKey(old, t.phase)?.daysBefore ?? 0).key);
+  }
+  await db.update(weddings).set({ checklistPhases: phases }).where(eq(weddings.id, weddingId));
+  await Promise.all(
+    [...moves].map(([from, to]) =>
+      db
+        .update(checklistTasks)
+        .set({ phase: to })
+        .where(and(eq(checklistTasks.weddingId, weddingId), eq(checklistTasks.phase, from))),
+    ),
+  );
+  revalidate();
+  revalidatePath("/rozpocet");
+  return { phases, tasks: moves.size ? await loadChecklist(weddingId) : tasks };
 }

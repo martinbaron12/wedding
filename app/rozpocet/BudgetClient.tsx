@@ -12,20 +12,23 @@ import {
   removePayment,
   setBudgetTotal,
   updateBudgetItem,
+  type BudgetItemInput,
   type BudgetPatch,
 } from "@/app/actions/budget";
 import { confetti } from "@/app/checklist/confetti";
+import DateInput from "@/app/components/DateInput";
 import RemoveTemplate from "@/app/checklist/RemoveTemplate";
+import NewItemModal from "./NewItemModal";
 import { BUDGET_TEMPLATE, PAYMENT_KIND_LABELS, formatMoney, formatMoneyShort, itemCost, moneyInput, parseMoney, paymentStatus } from "@/app/lib/budget";
 import {
   CATEGORIES,
   CATEGORY_BY_KEY,
-  PHASES,
   dayNumber,
   formatDate,
   plural,
   taskDeadline,
   type CategoryKey,
+  type Phase,
 } from "@/app/lib/checklist";
 import type { BudgetItem, BudgetPayment } from "@/db/schema";
 
@@ -36,16 +39,18 @@ type Props = {
   initialTotal: number | null;
   tasks: TaskLite[];
   weddingDate: string | null;
+  phases: Phase[];
   today: string;
 };
 
 const catOf = (i: { category: string }) => CATEGORY_BY_KEY[i.category as CategoryKey] ?? CATEGORY_BY_KEY.other;
 
-export default function BudgetClient({ initialItems, initialTotal, tasks, weddingDate, today }: Props) {
+export default function BudgetClient({ initialItems, initialTotal, tasks, weddingDate, phases, today }: Props) {
   const [items, setItems] = useState(initialItems);
   const [total, setTotal] = useState(initialTotal);
   const [catFilter, setCatFilter] = useState<CategoryKey | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
+  const [draft, setDraft] = useState<{ category: CategoryKey; title: string; amount: string } | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
   const [seeding, setSeeding] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -84,7 +89,7 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
       .flatMap((i) => {
         const t = i.taskId !== null ? taskById.get(i.taskId) : undefined;
         if (!t || t.done) return [];
-        const d = taskDeadline(t, weddingDate);
+        const d = taskDeadline(t, weddingDate, phases);
         if (!d) return [];
         const diff = dayNumber(d) - todayN;
         return diff <= 60 ? [{ item: i, task: t, deadline: d, diff }] : [];
@@ -96,7 +101,7 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
       .sort((a, b) => a.diff - b.diff);
     const deposits = items.filter((i) => i.deposit !== null && i.paid < i.deposit);
     return { doneUnpaid, upcoming, payments, deposits };
-  }, [items, taskById, weddingDate, todayN]);
+  }, [items, taskById, weddingDate, phases, todayN]);
 
   /* ---------- zmeny ---------- */
 
@@ -156,6 +161,20 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
     try {
       const row = await createBudgetItem({ title, category, planned });
       setItems((list) => [...list, row]);
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+
+  const closeDraft = useCallback(() => setDraft(null), []);
+  const createFull = async (input: BudgetItemInput) => {
+    try {
+      const row = await createBudgetItem(input);
+      setItems((list) => [...list, row]);
+      setExpanded(row.id);
+      showToast("Položka pridaná.");
       return true;
     } catch (e) {
       fail(e);
@@ -270,6 +289,7 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
                         item={i}
                         task={i.taskId !== null ? (taskById.get(i.taskId) ?? null) : null}
                         tasks={tasks}
+                        phases={phases}
                         expanded={expanded === i.id}
                         onExpand={() => setExpanded((x) => (x === i.id ? null : i.id))}
                         today={today}
@@ -281,7 +301,7 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
                       />
                     ))}
                   </ul>
-                  <AddItem onAdd={(title, amount) => add(title, cat.key, amount)} />
+                  <AddItem onAdd={(title, amount) => add(title, cat.key, amount)} onOpen={(title, amount) => setDraft({ category: cat.key, title, amount })} />
                 </section>
               );
             })}
@@ -331,6 +351,18 @@ export default function BudgetClient({ initialItems, initialTotal, tasks, weddin
         </>
       )}
 
+      {draft && (
+        <NewItemModal
+          category={draft.category}
+          initialTitle={draft.title}
+          initialPlanned={draft.amount}
+          tasks={tasks}
+          phases={phases}
+          today={today}
+          onClose={closeDraft}
+          onCreate={createFull}
+        />
+      )}
       {toast && (
         <div
           role="status"
@@ -693,6 +725,7 @@ function ItemRow({
   item,
   task,
   tasks,
+  phases,
   expanded,
   onExpand,
   onPatch,
@@ -705,6 +738,7 @@ function ItemRow({
   item: BudgetItem;
   task: TaskLite | null;
   tasks: TaskLite[];
+  phases: Phase[];
   expanded: boolean;
   today: string;
   onExpand: () => void;
@@ -832,10 +866,9 @@ function ItemRow({
             />
           </Labeled>
           <Labeled label="Splatnosť doplatku">
-            <input
-              type="date"
-              value={item.dueDate ?? ""}
-              onChange={(e) => onPatch({ dueDate: e.target.value || null })}
+            <DateInput
+              value={item.dueDate}
+              onCommit={(v) => onPatch({ dueDate: v })}
               className="w-full h-9 rounded-xl border border-slate-200 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
             />
           </Labeled>
@@ -846,7 +879,7 @@ function ItemRow({
               className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
             >
               <option value="">— neprepojené —</option>
-              {PHASES.map((p) => {
+              {phases.map((p) => {
                 const list = tasks.filter((t) => t.phase === p.key);
                 return list.length ? (
                   <optgroup key={p.key} label={p.label}>
@@ -1051,10 +1084,9 @@ function Payments({
           aria-invalid={bad}
           className={`w-28 h-9 rounded-xl border bg-white px-3 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-200 ${bad ? "border-rose-300" : "border-slate-200"}`}
         />
-        <input
-          type="date"
+        <DateInput
           value={date}
-          onChange={(e) => setDate(e.target.value || today)}
+          onCommit={(v) => setDate(v ?? today)}
           aria-label="Dátum platby"
           className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200"
         />
@@ -1079,7 +1111,7 @@ function Labeled({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function AddItem({ onAdd }: { onAdd: (title: string, amount: number) => Promise<boolean> }) {
+function AddItem({ onAdd, onOpen }: { onAdd: (title: string, amount: number) => Promise<boolean>; onOpen: (title: string, amount: string) => void }) {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1099,9 +1131,19 @@ function AddItem({ onAdd }: { onAdd: (title: string, amount: number) => Promise<
         setBusy(false);
       }}
     >
-      <span aria-hidden="true" className="w-6 h-6 shrink-0 rounded-full border-2 border-dashed border-brand-300 text-brand-400 flex items-center justify-center text-sm">
+      <button
+        type="button"
+        onClick={() => {
+          onOpen(title.trim(), amount);
+          setTitle("");
+          setAmount("");
+        }}
+        title="Pridať položku s detailmi"
+        aria-label="Pridať položku s detailmi"
+        className="w-7 h-7 shrink-0 rounded-full border-2 border-dashed border-brand-300 text-brand-500 flex items-center justify-center text-base leading-none transition-all hover:border-solid hover:border-brand-500 hover:bg-brand-500 hover:text-white hover:scale-110"
+      >
         +
-      </span>
+      </button>
       <input
         value={title}
         onChange={(e) => setTitle(e.target.value)}

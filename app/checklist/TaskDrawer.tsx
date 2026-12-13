@@ -4,16 +4,17 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import DateInput from "@/app/components/DateInput";
 import { useIsClient } from "@/app/guests/useIsClient";
 import type { TaskPatch } from "@/app/actions/checklist";
 import { formatMoney, itemCost, parseMoney } from "@/app/lib/budget";
 import {
   ASSIGNEES,
   CATEGORIES,
-  PHASES,
   formatDate,
   taskDeadline,
   type CategoryKey,
+  type Phase,
   type PhaseKey,
 } from "@/app/lib/checklist";
 import type { BudgetItem, ChecklistTask } from "@/db/schema";
@@ -22,6 +23,7 @@ import { DeadlineBadge } from "./TaskRow";
 
 type Props = {
   task: ChecklistTask;
+  phases: Phase[];
   deadline: string | null;
   weddingDate: string | null;
   today: string;
@@ -38,6 +40,7 @@ type Props = {
 /** Detail úlohy — panel vysúvaný sprava. */
 export default function TaskDrawer({
   task,
+  phases,
   deadline,
   weddingDate,
   today,
@@ -90,7 +93,7 @@ export default function TaskDrawer({
   const subtasks = task.subtasks;
   const setSubtasks = (next: typeof subtasks) => onPatch({ subtasks: next });
   const subDone = subtasks.filter((s) => s.done).length;
-  const phaseDeadline = taskDeadline({ dueDate: null, phase: task.phase }, weddingDate);
+  const phaseDeadline = taskDeadline({ dueDate: null, phase: task.phase }, weddingDate, phases);
 
   const planned = expenses.reduce((a, i) => a + itemCost(i), 0);
   const paid = expenses.reduce((a, i) => a + i.paid, 0);
@@ -185,7 +188,7 @@ export default function TaskDrawer({
                 onChange={(e) => onPatch({ phase: e.target.value as PhaseKey })}
                 className="w-full h-10 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
               >
-                {PHASES.map((p) => (
+                {phases.map((p) => (
                   <option key={p.key} value={p.key}>
                     {p.emoji} {p.label}
                   </option>
@@ -194,10 +197,10 @@ export default function TaskDrawer({
             </Field>
             <Field label="Vlastný termín">
               <div className="flex gap-1">
-                <input
-                  type="date"
-                  value={task.dueDate ?? ""}
-                  onChange={(e) => onPatch({ dueDate: e.target.value || null })}
+                <DateInput
+                  value={task.dueDate}
+                  onCommit={(v) => onPatch({ dueDate: v })}
+                  aria-label="Vlastný termín"
                   className="w-full h-10 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
                 />
                 {task.dueDate && (

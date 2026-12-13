@@ -60,6 +60,11 @@ export const weddings = pgTable("weddings", {
   weddingDate: date("wedding_date", { mode: "string" }),
   /** Celkový rozpočet svadby v centoch (/rozpocet). NULL = nezadaný. */
   budgetTotal: integer("budget_total"),
+  /**
+   * Vlastné fázy checklistu (názov, termín, ikonka). NULL = predvolené
+   * fázy z app/lib/checklist.ts.
+   */
+  checklistPhases: jsonb("checklist_phases").$type<ChecklistPhase[]>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -685,6 +690,9 @@ export type CountdownCustomTemplate = typeof countdownCustomTemplates.$inferSele
 
 /** Podúloha v checkliste (uložená v `checklist_tasks.subtasks`). */
 export type ChecklistSubtask = { id: string; text: string; done: boolean };
+
+/** Fáza checklistu — rovnaký tvar ako `Phase` v app/lib/checklist.ts. */
+export type ChecklistPhase = { key: string; label: string; daysBefore: number; emoji: string };
 
 /**
  * Svadobný checklist (/checklist) — úlohy páru. Fáza (`phase`, kľúč z
