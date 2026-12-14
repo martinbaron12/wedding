@@ -224,6 +224,24 @@ export const invitations = pgTable(
      * Nesúvisí s `guests.submitted`, ktoré nastavuje sám hosť pri RSVP.
      */
     invitationSent: boolean("invitation_sent").notNull().default(false),
+    /**
+     * Ako pozvánku doručíme — kľúč z DELIVERY_METHODS (app/lib/visits.ts):
+     * "personal" (osobne, plánuje sa na /invitations/navstevy), "phone", "post", "online", "" = nerozhodnuté.
+     */
+    delivery: varchar("delivery", { length: 10 }).notNull().default(""),
+    /** Adresa návštevy (ulica, číslo). */
+    address: text("address").notNull().default(""),
+    city: varchar("city", { length: 120 }).notNull().default(""),
+    /** Poloha na mape (z vyhľadania adresy alebo kliknutia na mapu). */
+    lat: real("lat"),
+    lng: real("lng"),
+    /** Telefón na dohodnutie návštevy. */
+    phone: varchar("phone", { length: 40 }).notNull().default(""),
+    /** Plánovaná návšteva — dátum (YYYY-MM-DD) a čas (HH:MM, "" = bez času). */
+    visitDate: date("visit_date", { mode: "string" }),
+    visitTime: varchar("visit_time", { length: 5 }).notNull().default(""),
+    /** Poznámky k pozvánke / z návštevy (čo sme sa dozvedeli). */
+    visitNote: text("visit_note").notNull().default(""),
   },
   (t) => [uniqueIndex("invitations_wedding_code_uniq").on(t.weddingId, t.inviteCode)],
 );

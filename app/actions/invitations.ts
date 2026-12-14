@@ -1,9 +1,12 @@
 "use server";
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { requireAdmin } from "@/app/lib/auth";
+import { isIsoDate } from "@/app/lib/checklist";
+import { isDelivery, isTime, type DeliveryKey } from "@/app/lib/visits";
 import { db } from "@/db";
 import {
   guests,
@@ -96,6 +99,17 @@ export async function getInvitationsWithGuests(): Promise<{
 export type CreateInvitationInput = {
   inviteCode: string;
   name?: string;
+  /** Existujúci hostia, ktorí sa presunú na novú pozvánku. */
+  guestIds?: number[];
+  /** Mená nových hostí, ktorí sa rovno vytvoria na tejto pozvánke. */
+  newGuests?: string[];
+  /** Spôsob doručenia (voliteľné). */
+  delivery?: DeliveryKey;
+  /** Poznámka k pozvánke (voliteľné). */
+  note?: string;
+  address?: string;
+  city?: string;
+  phone?: string;
 };
 
 /**
@@ -125,12 +139,56 @@ export async function createInvitation(
     throw new Error(`Pozvánka s kódom „${inviteCode}" už existuje.`);
   }
 
+  const delivery = isDelivery(input.delivery) ? input.delivery : "";
+  const guestIds = [...new Set((input.guestIds ?? []).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+  const newGuests = (input.newGuests ?? []).map((n) => n.trim().slice(0, 255)).filter(Boolean).slice(0, 50);
+
   const [inserted] = await db
     .insert(invitations)
-    .values({ weddingId, inviteCode, name })
+    .values({
+      weddingId,
+      inviteCode,
+      name,
+      delivery,
+      visitNote: (input.note ?? "").trim().slice(0, 2000),
+      address: (input.address ?? "").trim().slice(0, 300),
+      city: (input.city ?? "").trim().slice(0, 120),
+      phone: (input.phone ?? "").trim().slice(0, 40),
+    })
     .returning();
 
+  // Poloha na mapu — dohľadá sa na pozadí (Nominatim býva pomalší),
+  // admin ju môže neskôr upraviť v detaile.
+  const geoQuery = [inserted.address, inserted.city].filter(Boolean).join(", ");
+  if (geoQuery.length >= 3) {
+    after(async () => {
+      const [hit] = await nominatim(geoQuery);
+      if (!hit) return;
+      await db
+        .update(invitations)
+        .set({ lat: hit.lat, lng: hit.lng, city: inserted.city || hit.city.slice(0, 120) })
+        .where(and(eq(invitations.weddingId, weddingId), eq(invitations.id, inserted.id)));
+    });
+  }
+
+  if (guestIds.length > 0) {
+    await db
+      .update(guests)
+      .set({ invitationId: inviteCode, editedAt: new Date() })
+      .where(and(eq(guests.weddingId, weddingId), inArray(guests.id, guestIds)));
+  }
+  if (newGuests.length > 0) {
+    const [{ maxOrder }] = await db
+      .select({ maxOrder: sql<number>`COALESCE(MAX(${guests.orderIndex}), -1)` })
+      .from(guests)
+      .where(eq(guests.weddingId, weddingId));
+    await db.insert(guests).values(
+      newGuests.map((n, i) => ({ weddingId, name: n, invitationId: inviteCode, orderIndex: Number(maxOrder) + 1 + i })),
+    );
+  }
+
   revalidatePath("/invitations");
+  revalidatePath("/invitations/navstevy");
   revalidatePath("/guests");
   return inserted;
 }
@@ -275,4 +333,108 @@ export async function deleteInvitation(
 
   revalidatePath("/invitations");
   revalidatePath("/guests");
+}
+
+export type VisitPatch = Partial<{
+  delivery: DeliveryKey;
+  address: string;
+  city: string;
+  lat: number | null;
+  lng: number | null;
+  phone: string;
+  visitDate: string | null;
+  visitTime: string;
+  visitNote: string;
+  invitationSent: boolean;
+}>;
+
+function cleanCoord(v: unknown, max: number): number | null {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || Math.abs(n) > max) throw new Error("Neplatná poloha.");
+  return n;
+}
+
+/** Osobné pozývanie (/invitations/navstevy) — doručenie, adresa, termín návštevy, poznámka. */
+export async function updateInvitationVisit(id: number, patch: VisitPatch): Promise<Invitation> {
+  const weddingId = await requireAdmin();
+  const set: Partial<typeof invitations.$inferInsert> = {};
+  if (patch.delivery !== undefined) {
+    if (!isDelivery(patch.delivery)) throw new Error("Neznámy spôsob doručenia.");
+    set.delivery = patch.delivery;
+  }
+  if (patch.address !== undefined) set.address = String(patch.address ?? "").trim().slice(0, 300);
+  if (patch.city !== undefined) set.city = String(patch.city ?? "").trim().slice(0, 120);
+  if (patch.lat !== undefined) set.lat = cleanCoord(patch.lat, 90);
+  if (patch.lng !== undefined) set.lng = cleanCoord(patch.lng, 180);
+  if (patch.phone !== undefined) set.phone = String(patch.phone ?? "").trim().slice(0, 40);
+  if (patch.visitDate !== undefined) {
+    if (patch.visitDate !== null && !isIsoDate(patch.visitDate)) throw new Error("Neplatný dátum.");
+    set.visitDate = patch.visitDate;
+  }
+  if (patch.visitTime !== undefined) {
+    if (patch.visitTime !== "" && !isTime(patch.visitTime)) throw new Error("Neplatný čas.");
+    set.visitTime = patch.visitTime;
+  }
+  if (patch.visitNote !== undefined) set.visitNote = String(patch.visitNote ?? "").slice(0, 4000);
+  if (patch.invitationSent !== undefined) set.invitationSent = Boolean(patch.invitationSent);
+  if (!Object.keys(set).length) throw new Error("Nič sa nezmenilo.");
+
+  const [row] = await db
+    .update(invitations)
+    .set(set)
+    .where(and(eq(invitations.weddingId, weddingId), eq(invitations.id, id)))
+    .returning();
+  if (!row) throw new Error("Pozvánka neexistuje.");
+  revalidatePath("/invitations");
+  revalidatePath("/invitations/navstevy");
+  revalidatePath("/guests");
+  return row;
+}
+
+export type GeocodeHit = { lat: number; lng: number; label: string; city: string };
+
+/**
+ * Vyhľadanie adresy na mape (OpenStreetMap Nominatim). Volá sa iba na
+ * kliknutie admina — podmienky Nominatim povoľujú ~1 dotaz za sekundu
+ * a vyžadujú identifikáciu aplikácie.
+ */
+export async function geocodeAddress(query: string): Promise<GeocodeHit[]> {
+  await requireAdmin();
+  return nominatim(query);
+}
+
+async function nominatim(query: string): Promise<GeocodeHit[]> {
+  const q = String(query ?? "").trim().slice(0, 300);
+  if (q.length < 3) return [];
+  const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({
+    q,
+    format: "jsonv2",
+    addressdetails: "1",
+    limit: "5",
+    countrycodes: "sk,cz,at,hu,pl",
+    "accept-language": "sk",
+  })}`;
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Weddingo/1.0 (wedding planner; invitation visits)" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      lat: string;
+      lon: string;
+      display_name: string;
+      address?: Record<string, string>;
+    }[];
+    return data.map((d) => ({
+      lat: Number(d.lat),
+      lng: Number(d.lon),
+      label: d.display_name,
+      city: d.address?.city ?? d.address?.town ?? d.address?.village ?? d.address?.municipality ?? "",
+    }));
+  } catch {
+    return [];
+  }
 }

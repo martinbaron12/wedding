@@ -1,17 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
   deleteInvitation,
   setInvitationSent,
   updateInvitation,
+  updateInvitationVisit,
   type InvitationWithGuests,
 } from "@/app/actions/invitations";
 
+import { deliveryOf, formatDay } from "@/app/lib/visits";
+
 import GuestMiniRow from "./GuestMiniRow";
+import VisitModal from "./navstevy/VisitModal";
 import InlineText from "./InlineText";
+import InvitationNote from "./InvitationNote";
 
 /**
  * Jedna karta = jedna pozvánka + zoznam jej hostí (rozbaliteľný).
@@ -72,6 +78,7 @@ export default function InvitationCard({
   const router = useRouter();
   const [expanded, setExpanded] = useState(focused);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showDetail, setShowDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reassignTarget, setReassignTarget] = useState<string>("");
   const [isPending, startTransition] = useTransition();
@@ -128,6 +135,30 @@ export default function InvitationCard({
     });
   }
 
+  // Poznámka — optimisticky, pri chybe rollback.
+  const [note, setNote] = useState(invitation.visitNote);
+  const [prevNoteSource, setPrevNoteSource] = useState(invitation.visitNote);
+  if (prevNoteSource !== invitation.visitNote) {
+    setPrevNoteSource(invitation.visitNote);
+    setNote(invitation.visitNote);
+  }
+
+  function saveNote(next: string) {
+    const before = note;
+    setNote(next);
+    setError(null);
+    startTransition(async () => {
+      try {
+        await updateInvitationVisit(invitation.id, { visitNote: next });
+      } catch (err) {
+        console.error(err);
+        setNote(before);
+        setError(err instanceof Error ? err.message : "Chyba pri ukladaní.");
+        setTimeout(() => setError(null), 4000);
+      }
+    });
+  }
+
   function commitUpdate(patch: { inviteCode?: string; name?: string }) {
     setError(null);
     startTransition(async () => {
@@ -177,7 +208,7 @@ export default function InvitationCard({
   return (
     <li
       ref={cardRef}
-      className={`rounded-3xl border shadow-sm shadow-brand-500/10 overflow-hidden transition-all duration-500 ${
+      className={`rounded-2xl border shadow-sm shadow-brand-500/10 overflow-hidden transition-all duration-500 ${
         highlightRing
           ? // Deep-link fokus preváži cez farbu — chceme jasné vizuálne
             // označenie „toto je karta, ktorú si hľadal".
@@ -186,36 +217,32 @@ export default function InvitationCard({
       }`}
     >
       {/* Hlavička karty */}
-      <div className="p-4 sm:p-5 flex flex-wrap items-start gap-4">
-        {/* Ľavý blok: kód + meno (oba inline editovateľné) */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] uppercase tracking-widest text-slate-400">
-              Kód
-            </span>
+      <div className="px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        {/* Ľavý blok: meno + kód (oba inline editovateľné) */}
+        <div className="flex-1 min-w-[12rem]">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <InlineText
+              value={invitation.name}
+              onSave={(v) => commitUpdate({ name: v })}
+              placeholder="+ meno rodiny/skupiny"
+              maxLength={255}
+              className="font-serif text-lg sm:text-xl text-brand-900 leading-tight"
+              inputClassName="font-serif text-lg w-full max-w-md"
+              emptyClassName="text-slate-400 italic font-serif text-base"
+              highlight={highlight}
+            />
             <InlineText
               value={invitation.inviteCode}
               onSave={(v) => commitUpdate({ inviteCode: v })}
               placeholder="kód"
               maxLength={32}
-              className="font-mono text-sm text-slate-700 bg-white/80 ring-1 ring-brand-100 rounded-lg px-2 py-0.5"
-              inputClassName="font-mono text-sm w-40"
+              className="font-mono text-[11px] text-slate-500 bg-white/80 ring-1 ring-brand-100 rounded-md px-1.5 py-px"
+              inputClassName="font-mono text-xs w-40"
               highlight={highlight}
             />
           </div>
 
-          <div className="mt-2 flex items-center gap-2">
-            <InlineText
-              value={invitation.name}
-              onSave={(v) => commitUpdate({ name: v })}
-              placeholder="+ pridať meno rodiny/skupiny"
-              maxLength={255}
-              className="font-serif text-xl sm:text-2xl text-brand-900"
-              inputClassName="font-serif text-xl w-full max-w-md"
-              emptyClassName="text-slate-400 italic font-serif text-lg"
-              highlight={highlight}
-            />
-          </div>
+          <InvitationNote value={note} onSave={saveNote} className="mt-1" />
 
           {error && (
             <p className="mt-2 text-xs text-rose-600">{error}</p>
@@ -248,6 +275,33 @@ export default function InvitationCard({
             <span aria-hidden="true">📬</span>
             <span>{sent ? "doručené" : "nedoručené"}</span>
           </button>
+
+          {(invitation.delivery || invitation.city) && (() => {
+            const badgeCls =
+              "inline-flex items-center gap-1 px-2 py-1 rounded-full border border-brand-200 bg-white text-xs text-brand-800 hover:bg-brand-50 transition-colors";
+            const content = (
+              <>
+                <span aria-hidden="true">{invitation.delivery ? deliveryOf(invitation.delivery).emoji : "📍"}</span>
+                <span>
+                  {invitation.delivery === "personal" && invitation.visitDate
+                    ? `${formatDay(invitation.visitDate, true)}${invitation.visitTime ? ` ${invitation.visitTime}` : ""}`
+                    : invitation.delivery
+                      ? deliveryOf(invitation.delivery).label
+                      : ""}
+                  {invitation.city && `${invitation.delivery ? " · " : ""}${invitation.city}`}
+                </span>
+              </>
+            );
+            return invitation.delivery === "personal" ? (
+              <Link href={`/invitations/navstevy?p=${invitation.id}`} title="Ukázať na trase návštev" className={badgeCls}>
+                {content}
+              </Link>
+            ) : (
+              <button type="button" onClick={() => setShowDetail(true)} title="Otvoriť detail" className={badgeCls}>
+                {content}
+              </button>
+            );
+          })()}
 
           <StatBadge
             emoji="👥"
@@ -298,14 +352,14 @@ export default function InvitationCard({
 
       {/* Panel akcií (expand + delete). Podfarbenie zladíme s hlavnou kartou. */}
       <div
-        className={`flex items-center justify-between gap-3 px-4 sm:px-5 py-2 border-t ${
+        className={`flex items-center justify-between gap-3 px-4 py-1 border-t ${
           highlightRing ? CARD_TONES.notSent.footer : tone.footer
         }`}
       >
         <button
           type="button"
           onClick={() => setExpanded((x) => !x)}
-          className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-brand-700 font-medium"
+          className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-brand-700 font-medium"
           aria-expanded={expanded}
         >
           <span
@@ -319,13 +373,21 @@ export default function InvitationCard({
 
         <button
           type="button"
+          onClick={() => setShowDetail(true)}
+          className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:bg-white/80 px-2.5 py-1 rounded-full transition-colors"
+        >
+          <span aria-hidden="true">🔎</span> Detail
+        </button>
+
+        <button
+          type="button"
           onClick={() => {
             setError(null);
             setReassignTarget("");
             setShowDeleteDialog(true);
           }}
           disabled={isPending}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-50 px-2.5 py-1.5 rounded-full transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-50 px-2.5 py-1 rounded-full transition-colors"
           aria-label={`Zmazať pozvánku ${invitation.inviteCode}`}
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true">
@@ -354,6 +416,28 @@ export default function InvitationCard({
             </p>
           )}
         </div>
+      )}
+
+      {showDetail && (
+        <VisitModal
+          mode="detail"
+          invitation={{ ...invitation, visitNote: note, invitationSent: sent }}
+          onClose={() => setShowDetail(false)}
+          onSave={async (patch) => {
+            try {
+              await updateInvitationVisit(invitation.id, patch);
+              if (patch.visitNote !== undefined) setNote(patch.visitNote);
+              if (patch.invitationSent !== undefined) setSent(patch.invitationSent);
+              router.refresh();
+              return true;
+            } catch (err) {
+              console.error(err);
+              setError(err instanceof Error ? err.message : "Chyba pri ukladaní.");
+              setTimeout(() => setError(null), 5000);
+              return false;
+            }
+          }}
+        />
       )}
 
       {/* Delete confirm dialog */}

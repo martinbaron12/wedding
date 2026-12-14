@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { getInvitationsWithGuests } from "@/app/actions/invitations";
 import { requireAdminPage } from "@/app/lib/auth";
 import { getGuestCategories } from "@/app/lib/guest-categories-server";
@@ -27,6 +29,14 @@ export default async function InvitationsPage() {
     0,
   );
 
+  // Pre výber hostí pri tvorbe pozvánky — kto je kde.
+  const guestOptions = [
+    ...orphanGuests.map((g) => ({ id: g.id, name: g.name, invitation: "" })),
+    ...invitations.flatMap((inv) =>
+      inv.guests.map((g) => ({ id: g.id, name: g.name, invitation: inv.name || inv.inviteCode })),
+    ),
+  ];
+
   return (
     <CategoriesProvider categories={categories}>
       <AdminNav />
@@ -47,7 +57,15 @@ export default async function InvitationsPage() {
                 {totalGuests} hostí
               </span>
             </h1>
-            <AddInvitationButton />
+            <div className="flex items-center gap-2">
+              <Link
+                href="/invitations/navstevy"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-brand-200 bg-white/80 text-brand-800 text-sm font-medium shadow-sm hover:bg-white transition-colors"
+              >
+                <span aria-hidden="true">🗺️</span> Trasa návštev
+              </Link>
+              <AddInvitationButton guests={guestOptions} />
+            </div>
           </header>
 
           <InvitationsListClient

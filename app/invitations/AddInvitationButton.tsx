@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 
-import AddInvitationModal from "./AddInvitationModal";
+import AddInvitationModal, { type GuestOption } from "./AddInvitationModal";
 
 /**
  * Rovnaká štruktúra ako `AddGuestButton` — tlačidlo + kontrolovaný modal.
  */
-export default function AddInvitationButton() {
+export default function AddInvitationButton({ guests }: { guests: GuestOption[] }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -29,7 +29,7 @@ export default function AddInvitationButton() {
         <span>Pridať pozvánku</span>
       </button>
 
-      <AddInvitationModal open={open} onClose={() => setOpen(false)} />
+      <AddInvitationModal open={open} onClose={() => setOpen(false)} guests={guests} />
     </>
   );
 }

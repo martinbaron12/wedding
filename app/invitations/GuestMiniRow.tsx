@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { UNCATEGORIZED_META, guestMeta } from "@/app/guests/categories";
+import { categoryMeta, guestCategoryIds } from "@/app/guests/categories";
 import { useCategories } from "@/app/guests/CategoriesContext";
 import ResetRsvpButton from "@/app/guests/ResetRsvpButton";
 import type { Guest } from "@/db/schema";
@@ -19,8 +19,9 @@ export default function GuestMiniRow({
   guest: Guest;
   highlight?: string;
 }) {
-  const meta = guestMeta(useCategories(), guest.categoryIds);
-  const catMeta = meta === UNCATEGORIZED_META ? null : meta;
+  const categories = useCategories();
+  // Hosť môže byť vo viacerých kategóriách — ukážeme všetky.
+  const catMetas = guestCategoryIds(categories, guest.categoryIds).map((id) => categoryMeta(categories, id));
 
   return (
     <li className="flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-brand-50/40 transition-colors">
@@ -48,14 +49,15 @@ export default function GuestMiniRow({
           )}
         </p>
         <div className="flex items-center gap-1.5 flex-wrap text-xs mt-1">
-          {catMeta && (
+          {catMetas.map((catMeta) => (
             <span
+              key={catMeta.label}
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-medium ${catMeta.chipBg} ${catMeta.chipText} ${catMeta.chipBorder}`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${catMeta.dot}`} aria-hidden="true" />
               {catMeta.label}
             </span>
-          )}
+          ))}
           {guest.submitted && (
             <span className="inline-flex items-center gap-1">
               <span className="px-2 py-0.5 rounded-full bg-emerald-50 ring-1 ring-emerald-200 text-emerald-700 font-medium">
