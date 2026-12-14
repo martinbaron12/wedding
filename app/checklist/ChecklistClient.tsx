@@ -34,6 +34,7 @@ import NewTaskModal from "./NewTaskModal";
 import ChecklistToolbar, { NO_FILTERS, SORTS, type Filters, type Sort } from "./ChecklistToolbar";
 import TaskDrawer from "./TaskDrawer";
 import TaskRow from "./TaskRow";
+import { usePlanPaths } from "./plan-paths";
 
 type Props = {
   initialTasks: ChecklistTask[];
@@ -844,12 +845,13 @@ function EmptyState({ seeding, onSeed, onBlank }: { seeding: boolean; onSeed: ()
 /* ---------- rozpočet v skratke ---------- */
 
 function BudgetStrip({ items, total }: { items: BudgetItem[]; total: number | null }) {
+  const paths = usePlanPaths();
   const cost = items.reduce((a, i) => a + itemCost(i), 0);
   const paid = items.reduce((a, i) => a + i.paid, 0);
   if (!items.length && total === null) {
     return (
       <Link
-        href="/rozpocet"
+        href={paths.budget}
         className="mt-4 flex items-center gap-3 rounded-2xl bg-white/60 border border-dashed border-brand-200 px-4 py-3 text-sm text-slate-600 hover:bg-white/80 hover:border-brand-300 transition-colors"
       >
         <span className="text-xl" aria-hidden="true">💶</span>
@@ -862,7 +864,7 @@ function BudgetStrip({ items, total }: { items: BudgetItem[]; total: number | nu
   const over = total !== null && cost > total;
   return (
     <Link
-      href="/rozpocet"
+      href={paths.budget}
       className="group mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-white/70 backdrop-blur-md border border-white shadow-sm px-4 py-3 hover:shadow-md transition-shadow"
     >
       <span className="text-xl" aria-hidden="true">💶</span>

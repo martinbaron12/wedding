@@ -21,6 +21,7 @@ import RemoveTemplate from "@/app/checklist/RemoveTemplate";
 import CategoryManager from "@/app/components/CategoryManager";
 import { saveCategories } from "@/app/actions/categories";
 import NewItemModal from "./NewItemModal";
+import { usePlanPaths } from "@/app/checklist/plan-paths";
 import { BUDGET_TEMPLATE, PAYMENT_KIND_LABELS, formatMoney, formatMoneyShort, itemCost, moneyInput, parseMoney, paymentStatus } from "@/app/lib/budget";
 import {
   categoryOf,
@@ -648,12 +649,13 @@ function Insights({
   };
 }) {
   const { doneUnpaid, upcoming, payments, deposits } = insights;
+  const paths = usePlanPaths();
   const empty = !doneUnpaid.length && !upcoming.length && !payments.length && !deposits.length;
   return (
     <section className="rounded-3xl bg-white/75 backdrop-blur-md border border-white shadow-md shadow-brand-900/5 p-5">
       <div className="flex items-baseline justify-between mb-3">
         <h2 className="font-serif text-2xl text-brand-900">Na čo myslieť</h2>
-        <Link href="/checklist" className="text-xs font-medium text-brand-700 hover:underline">
+        <Link href={paths.checklist} className="text-xs font-medium text-brand-700 hover:underline">
           Checklist →
         </Link>
       </div>
@@ -688,7 +690,7 @@ function Insights({
       {doneUnpaid.length > 0 && (
         <Group title="✅ Úloha hotová, ale nedoplatené">
           {doneUnpaid.slice(0, 4).map((item) => (
-            <Line key={item.id} title={item.title} right={formatMoney(itemCost(item) - item.paid)} note="zostáva doplatiť" tone="warn" href={`/checklist?uloha=${item.taskId}`} />
+            <Line key={item.id} title={item.title} right={formatMoney(itemCost(item) - item.paid)} note="zostáva doplatiť" tone="warn" href={`${paths.checklist}?uloha=${item.taskId}`} />
           ))}
         </Group>
       )}
@@ -702,7 +704,7 @@ function Insights({
               right={formatMoney(itemCost(item))}
               note={diff < 0 ? `úloha ${-diff} ${plural(-diff, "deň", "dni", "dní")} po termíne` : diff === 0 ? "termín dnes" : `termín ${formatDate(deadline)}`}
               tone={diff < 0 ? "alert" : undefined}
-              href={`/checklist?uloha=${task.id}`}
+              href={`${paths.checklist}?uloha=${task.id}`}
             />
           ))}
         </Group>
@@ -815,6 +817,7 @@ function ItemRow({
   onDragEnd: () => void;
   categories: ChecklistCategory[];
 }) {
+  const paths = usePlanPaths();
   const [title, setTitle] = useState(item.title);
   /** Ťahať sa dá iba za úchyt — inak by sa nedalo označovať text v poliach. */
   const [armed, setArmed] = useState(false);
@@ -863,7 +866,7 @@ function ItemRow({
             {item.vendor && <span className="text-slate-500">🏷 {item.vendor}</span>}
             {task && (
               <Link
-                href={`/checklist?uloha=${task.id}`}
+                href={`${paths.checklist}?uloha=${task.id}`}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border transition-colors ${
                   task.done ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100" : "bg-white border-brand-200 text-brand-700 hover:bg-brand-50"
                 }`}

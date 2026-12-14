@@ -13,6 +13,7 @@ import {
   real,
   uniqueIndex,
   index,
+  check,
   primaryKey,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -703,6 +704,30 @@ export type ChecklistCategoryDef = { key: string; label: string; emoji: string; 
 export type ChecklistPhase = { key: string; label: string; daysBefore: number; emoji: string };
 
 /**
+ * Bezplatný plánovač (/planovac na hlavnej doméne) — checklist a rozpočet
+ * bez svadobnej stránky a bez účtu, ako Save the Date. Kto pozná tajný
+ * kľúč (cookie / súkromný odkaz; v DB iba jeho SHA-256), plánovač používa.
+ * Úlohy a položky rozpočtu majú namiesto `wedding_id` vyplnené `planner_id`.
+ * Pri založení svadobnej stránky sa presunú do svadby (`movedToWeddingId`).
+ */
+export const planners = pgTable("planners", {
+  id: serial("id").primaryKey(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  /** Dátum svadby (YYYY-MM-DD), ako `weddings.wedding_date`. */
+  weddingDate: date("wedding_date", { mode: "string" }),
+  /** Celkový rozpočet v centoch, ako `weddings.budget_total`. */
+  budgetTotal: integer("budget_total"),
+  /** Vlastné kategórie, ako `weddings.categories`. */
+  categories: jsonb("categories").$type<ChecklistCategoryDef[]>(),
+  /** Svadba, do ktorej sa plánovač presunul (potom je prázdny). */
+  movedToWeddingId: integer("moved_to_wedding_id").references((): AnyPgColumn => weddings.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Planner = typeof planners.$inferSelect;
+
+/**
  * Svadobný checklist (/checklist) — úlohy páru. Fáza (`phase`, kľúč z
  * app/lib/checklist.ts) určuje odporúčaný termín relatívne k dátumu
  * svadby, `due_date` ho môže prepísať pevným dátumom.
@@ -711,7 +736,9 @@ export const checklistTasks = pgTable(
   "checklist_tasks",
   {
     id: serial("id").primaryKey(),
-    weddingId: weddingId(),
+    weddingId: integer("wedding_id").references((): AnyPgColumn => weddings.id, { onDelete: "cascade" }),
+    /** Úloha z bezplatného plánovača (bez svadby) — presne jedno z wedding_id / planner_id. */
+    plannerId: integer("planner_id").references((): AnyPgColumn => planners.id, { onDelete: "cascade" }),
     title: varchar("title", { length: 200 }).notNull(),
     notes: text("notes").notNull().default(""),
     category: varchar("category", { length: 20 }).notNull().default("other"),
@@ -734,7 +761,11 @@ export const checklistTasks = pgTable(
     orderIndex: integer("order_index").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("checklist_tasks_wedding_idx").on(t.weddingId)],
+  (t) => [
+    index("checklist_tasks_wedding_idx").on(t.weddingId),
+    index("checklist_tasks_planner_idx").on(t.plannerId),
+    check("checklist_tasks_owner_check", sql`num_nonnulls(${t.weddingId}, ${t.plannerId}) = 1`),
+  ],
 );
 
 export type ChecklistTask = typeof checklistTasks.$inferSelect;
@@ -758,7 +789,9 @@ export const budgetItems = pgTable(
   "budget_items",
   {
     id: serial("id").primaryKey(),
-    weddingId: weddingId(),
+    weddingId: integer("wedding_id").references((): AnyPgColumn => weddings.id, { onDelete: "cascade" }),
+    /** Položka z bezplatného plánovača (bez svadby) — presne jedno z wedding_id / planner_id. */
+    plannerId: integer("planner_id").references((): AnyPgColumn => planners.id, { onDelete: "cascade" }),
     title: varchar("title", { length: 200 }).notNull(),
     /** Kľúč z CATEGORIES (app/lib/checklist.ts) — rovnaké kategórie ako úlohy. */
     category: varchar("category", { length: 20 }).notNull().default("other"),
@@ -780,7 +813,12 @@ export const budgetItems = pgTable(
     orderIndex: integer("order_index").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("budget_items_wedding_idx").on(t.weddingId), index("budget_items_task_idx").on(t.taskId)],
+  (t) => [
+    index("budget_items_wedding_idx").on(t.weddingId),
+    index("budget_items_planner_idx").on(t.plannerId),
+    index("budget_items_task_idx").on(t.taskId),
+    check("budget_items_owner_check", sql`num_nonnulls(${t.weddingId}, ${t.plannerId}) = 1`),
+  ],
 );
 
 export type BudgetItem = typeof budgetItems.$inferSelect;

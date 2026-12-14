@@ -3,7 +3,7 @@
 import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
-import { requireAdmin } from "@/app/lib/auth";
+import { loadPlanSettings, ownerValues, ownsItem, ownsTask, requirePlanScope, savePlanSettings, type PlanScope } from "@/app/lib/plan-scope";
 import {
   TEMPLATE_DAYS_BEFORE,
   TEMPLATE_TASKS,
@@ -24,7 +24,7 @@ import {
 import { BUDGET_TEMPLATE } from "@/app/lib/budget";
 import { assertCategory, loadCategories } from "@/app/lib/categories-server";
 import { db } from "@/db";
-import { budgetItems, checklistTasks, weddings, type ChecklistSubtask, type ChecklistTask } from "@/db/schema";
+import { budgetItems, checklistTasks, type ChecklistSubtask, type ChecklistTask } from "@/db/schema";
 
 /** Úlohy svadobného checklistu (/checklist) — iba admin svadby. */
 
@@ -88,44 +88,45 @@ function newSubtasks(texts: string[] = []): ChecklistSubtask[] {
 
 function revalidate() {
   revalidatePath("/checklist");
+  revalidatePath("/planovac", "layout");
 }
 
-async function loadChecklist(weddingId: number): Promise<ChecklistTask[]> {
+async function loadChecklist(scope: PlanScope): Promise<ChecklistTask[]> {
   return db
     .select()
     .from(checklistTasks)
-    .where(eq(checklistTasks.weddingId, weddingId))
+    .where(ownsTask(scope))
     .orderBy(asc(checklistTasks.orderIndex), asc(checklistTasks.id));
 }
 
 /** Pre admin stránku — svadbu určí host, nie parameter. */
 export async function getChecklist(): Promise<ChecklistTask[]> {
-  return loadChecklist(await requireAdmin());
+  return loadChecklist(await requirePlanScope());
 }
 
-async function nextOrder(weddingId: number): Promise<{ n: number; next: number }> {
+async function nextOrder(scope: PlanScope): Promise<{ n: number; next: number }> {
   const [{ n, maxOrder }] = await db
     .select({ n: count(), maxOrder: sql<number>`COALESCE(MAX(${checklistTasks.orderIndex}), -1)` })
     .from(checklistTasks)
-    .where(eq(checklistTasks.weddingId, weddingId));
+    .where(ownsTask(scope));
   return { n, next: Number(maxOrder) + 1 };
 }
 
 export async function createTask(input: TaskInput): Promise<ChecklistTask> {
-  const weddingId = await requireAdmin();
+  const scope = await requirePlanScope();
   const priority = input.priority ?? "";
   if (!isPriority(priority)) throw new Error("Neznáma urgencia.");
-  const category = await assertCategory(weddingId, input.category);
+  const category = await assertCategory(scope, input.category);
   const assignee = input.assignee ?? "";
   if (!isAssignee(assignee)) throw new Error("Neznámy riešiteľ.");
 
-  const { n, next } = await nextOrder(weddingId);
+  const { n, next } = await nextOrder(scope);
   if (n >= MAX_TASKS) throw new Error(`Najviac ${MAX_TASKS} úloh.`);
 
   const [row] = await db
     .insert(checklistTasks)
     .values({
-      weddingId,
+      ...ownerValues(scope),
       title: cleanTitle(input.title),
       notes: cleanNotes(input.notes),
       category,
@@ -148,13 +149,13 @@ export async function createTask(input: TaskInput): Promise<ChecklistTask> {
 }
 
 export async function updateTask(id: number, patch: TaskPatch): Promise<ChecklistTask> {
-  const weddingId = await requireAdmin();
+  const scope = await requirePlanScope();
   const set: Partial<typeof checklistTasks.$inferInsert> = {};
 
   if (patch.title !== undefined) set.title = cleanTitle(patch.title);
   if (patch.notes !== undefined) set.notes = cleanNotes(patch.notes);
   if (patch.category !== undefined) {
-    set.category = await assertCategory(weddingId, patch.category);
+    set.category = await assertCategory(scope, patch.category);
   }
   if (patch.assignee !== undefined) {
     if (!isAssignee(patch.assignee)) throw new Error("Neznámy riešiteľ.");
@@ -178,7 +179,7 @@ export async function updateTask(id: number, patch: TaskPatch): Promise<Checklis
   const [row] = await db
     .update(checklistTasks)
     .set(set)
-    .where(and(eq(checklistTasks.weddingId, weddingId), eq(checklistTasks.id, id)))
+    .where(and(ownsTask(scope), eq(checklistTasks.id, id)))
     .returning();
   if (!row) throw new Error("Úloha neexistuje.");
   revalidate();
@@ -186,14 +187,14 @@ export async function updateTask(id: number, patch: TaskPatch): Promise<Checklis
 }
 
 export async function deleteTask(id: number): Promise<void> {
-  const weddingId = await requireAdmin();
-  await db.delete(checklistTasks).where(and(eq(checklistTasks.weddingId, weddingId), eq(checklistTasks.id, id)));
+  const scope = await requirePlanScope();
+  await db.delete(checklistTasks).where(and(ownsTask(scope), eq(checklistTasks.id, id)));
   revalidate();
 }
 
 /** Hromadná zmena stavu (nezačatá / v procese / hotová). */
 export async function setTasksStatus(ids: number[], status: TaskStatus): Promise<ChecklistTask[]> {
-  const weddingId = await requireAdmin();
+  const scope = await requirePlanScope();
   if (!STATUSES.some((s) => s.key === status)) throw new Error("Neznámy stav.");
   const clean = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_TASKS);
   if (!clean.length) return [];
@@ -201,7 +202,7 @@ export async function setTasksStatus(ids: number[], status: TaskStatus): Promise
   const rows = await db
     .update(checklistTasks)
     .set({ done, inProgress, doneAt: done ? new Date() : null })
-    .where(and(eq(checklistTasks.weddingId, weddingId), inArray(checklistTasks.id, clean)))
+    .where(and(ownsTask(scope), inArray(checklistTasks.id, clean)))
     .returning();
   revalidate();
   return rows;
@@ -209,12 +210,12 @@ export async function setTasksStatus(ids: number[], status: TaskStatus): Promise
 
 /** Hromadné zmazanie (iba úlohy tejto svadby; výdavky v rozpočte ostanú bez prepojenia). */
 export async function deleteTasks(ids: number[]): Promise<number> {
-  const weddingId = await requireAdmin();
+  const scope = await requirePlanScope();
   const clean = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MAX_TASKS);
   if (!clean.length) return 0;
   const rows = await db
     .delete(checklistTasks)
-    .where(and(eq(checklistTasks.weddingId, weddingId), inArray(checklistTasks.id, clean)))
+    .where(and(ownsTask(scope), inArray(checklistTasks.id, clean)))
     .returning({ id: checklistTasks.id });
   revalidate();
   revalidatePath("/rozpocet");
@@ -226,23 +227,21 @@ export async function deleteTasks(ids: number[]): Promise<number> {
  * preskočí, takže sa dá spustiť aj opakovane. Vráti celý checklist.
  */
 export async function addTemplateTasks(): Promise<ChecklistTask[]> {
-  const weddingId = await requireAdmin();
-  const existing = await loadChecklist(weddingId);
+  const scope = await requirePlanScope();
+  const existing = await loadChecklist(scope);
   const titles = new Set(existing.map((t) => t.title.toLowerCase()));
   const missing = TEMPLATE_TASKS.filter((t) => !titles.has(t.title.toLowerCase()));
   if (existing.length + missing.length > MAX_TASKS) throw new Error(`Najviac ${MAX_TASKS} úloh.`);
 
   if (missing.length) {
-    const [categories, [wedding]] = await Promise.all([
-      loadCategories(weddingId),
-      db.select({ date: weddings.weddingDate }).from(weddings).where(eq(weddings.id, weddingId)),
-    ]);
+    const [categories, settings] = await Promise.all([loadCategories(scope), loadPlanSettings(scope)]);
+    const wedding = { date: settings.weddingDate };
     // Termín = dátum svadby mínus odporúčaný čas (bez dátumu svadby bez termínu).
     const dueOf = (key: string) => (wedding?.date ? isoFromDayNumber(dayNumber(wedding.date) - (TEMPLATE_DAYS_BEFORE[key] ?? 90)) : null);
     const start = existing.reduce((m, t) => Math.max(m, t.orderIndex), -1) + 1;
     await db.insert(checklistTasks).values(
       missing.map((t, i) => ({
-        weddingId,
+        ...ownerValues(scope),
         title: t.title,
         notes: t.notes ?? "",
         dueDate: dueOf(t.phase),
@@ -254,8 +253,8 @@ export async function addTemplateTasks(): Promise<ChecklistTask[]> {
       })),
     );
   }
-  const all = await loadChecklist(weddingId);
-  await linkBudgetToTasks(weddingId, all);
+  const all = await loadChecklist(scope);
+  await linkBudgetToTasks(scope, all);
   revalidate();
   return all;
 }
@@ -266,25 +265,25 @@ export async function addTemplateTasks(): Promise<ChecklistTask[]> {
  * ostanú bez úlohy. Vráti zvyšný checklist.
  */
 export async function removeTemplateTasks(): Promise<ChecklistTask[]> {
-  const weddingId = await requireAdmin();
+  const scope = await requirePlanScope();
   const titles = new Set(TEMPLATE_TASKS.map((t) => t.title.toLowerCase()));
-  const ids = (await loadChecklist(weddingId)).filter((t) => titles.has(t.title.toLowerCase())).map((t) => t.id);
-  if (ids.length) await db.delete(checklistTasks).where(and(eq(checklistTasks.weddingId, weddingId), inArray(checklistTasks.id, ids)));
+  const ids = (await loadChecklist(scope)).filter((t) => titles.has(t.title.toLowerCase())).map((t) => t.id);
+  if (ids.length) await db.delete(checklistTasks).where(and(ownsTask(scope), inArray(checklistTasks.id, ids)));
   revalidate();
   revalidatePath("/rozpocet");
-  return loadChecklist(weddingId);
+  return loadChecklist(scope);
 }
 
 /**
  * Položky rozpočtu z odporúčaného rozdelenia, ktoré ešte nemajú úlohu
  * (rozpočet vznikol skôr ako checklist), naviaže na úlohy podľa názvu.
  */
-async function linkBudgetToTasks(weddingId: number, tasks: ChecklistTask[]): Promise<void> {
+async function linkBudgetToTasks(scope: PlanScope, tasks: ChecklistTask[]): Promise<void> {
   const taskByTitle = new Map(tasks.map((t) => [t.title.toLowerCase(), t.id]));
   const items = await db
     .select({ id: budgetItems.id, title: budgetItems.title })
     .from(budgetItems)
-    .where(and(eq(budgetItems.weddingId, weddingId), isNull(budgetItems.taskId)));
+    .where(and(ownsItem(scope), isNull(budgetItems.taskId)));
   const updates = items.flatMap((item) => {
     const tpl = BUDGET_TEMPLATE.find((b) => b.title.toLowerCase() === item.title.toLowerCase());
     const taskId = tpl?.task ? taskByTitle.get(tpl.task.toLowerCase()) : undefined;
@@ -294,9 +293,9 @@ async function linkBudgetToTasks(weddingId: number, tasks: ChecklistTask[]): Pro
 }
 
 export async function setWeddingDate(date: string | null): Promise<string | null> {
-  const weddingId = await requireAdmin();
+  const scope = await requirePlanScope();
   const value = cleanDate(date);
-  await db.update(weddings).set({ weddingDate: value }).where(eq(weddings.id, weddingId));
+  await savePlanSettings(scope, { weddingDate: value });
   revalidate();
   return value;
 }

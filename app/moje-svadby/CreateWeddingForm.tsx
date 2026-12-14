@@ -14,7 +14,15 @@ const labelClass = "block text-xs uppercase tracking-wider text-slate-500 mb-1";
  * používateľ sám neupraví. Pri úspechu server action presmeruje
  * do administrácie novej svadby.
  */
-export default function CreateWeddingForm({ baseHost }: { baseHost: string }) {
+export default function CreateWeddingForm({
+  baseHost,
+  planner,
+}: {
+  baseHost: string;
+  /** Plánovač v tomto prehliadači (/planovac) — ponúkne sa presun do novej svadby. */
+  planner?: { tasks: number; items: number } | null;
+}) {
+  const [importPlanner, setImportPlanner] = useState(true);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -30,7 +38,7 @@ export default function CreateWeddingForm({ baseHost }: { baseHost: string }) {
 
     startTransition(async () => {
       try {
-        const result = await createWeddingAction(name, effectiveSlug);
+        const result = await createWeddingAction(name, effectiveSlug, Boolean(planner) && importPlanner);
         if (result && !result.ok) setError(result.error);
       } catch (err) {
         console.error(err);
@@ -69,6 +77,23 @@ export default function CreateWeddingForm({ baseHost }: { baseHost: string }) {
         </div>
         {slugHint && <span className="block mt-1 text-xs text-amber-700">{slugHint}</span>}
       </label>
+
+      {planner && (
+        <label className="flex items-start gap-2.5 rounded-lg border border-brand-100 bg-brand-50/60 px-3 py-2.5 text-sm text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={importPlanner}
+            onChange={(e) => setImportPlanner(e.target.checked)}
+            className="mt-0.5 w-4 h-4 accent-[var(--color-brand-600)]"
+          />
+          <span>
+            Preniesť checklist a rozpočet z plánovača
+            <span className="block text-xs text-slate-500">
+              Úlohy ({planner.tasks}) a položky rozpočtu ({planner.items}) sa presunú do novej svadby.
+            </span>
+          </span>
+        </label>
+      )}
 
       {error && (
         <div

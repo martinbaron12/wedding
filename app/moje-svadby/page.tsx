@@ -5,6 +5,9 @@ import LogoutButton from "@/app/components/LogoutButton";
 import PageBackdrop from "@/app/components/PageBackdrop";
 import SiteFooter from "@/app/components/SiteFooter";
 import { openWeddingAction, startCheckoutAction } from "@/app/actions/account";
+import { transferPlannerAction } from "@/app/actions/planner";
+import { currentPlanner } from "@/app/lib/plan-scope";
+import { plannerCounts } from "@/app/lib/planner-transfer";
 import { isPlatformAdmin, requireAccountPage } from "@/app/lib/auth";
 import { formatPrice, fulfillCheckoutById, isPaid, sellingEnabled } from "@/app/lib/billing";
 import { requirePlatformHost, weddingBaseHost, weddingOrigin } from "@/app/lib/wedding";
@@ -55,6 +58,11 @@ export default async function MyWeddingsPage({
   // Doména, pod ktorou dostane svadba subdoménu (na náhľad adresy vo formulári).
   const baseHost = await weddingBaseHost();
   const price = formatPrice();
+  // Bezplatný plánovač (/planovac) v tomto prehliadači — ponúkneme presun do svadby.
+  const planner = await currentPlanner();
+  const plannerData =
+    planner && !planner.planner.movedToWeddingId ? await plannerCounts(planner.planner.id) : null;
+  const plan = plannerData && plannerData.tasks + plannerData.items > 0 ? plannerData : null;
 
   return (
     <main className="relative isolate min-h-screen py-16 px-6">
@@ -89,6 +97,20 @@ export default async function MyWeddingsPage({
               {paidWedding.origin.replace(/^https?:\/\//, "")}
             </a>
             .
+          </div>
+        )}
+
+        {plan && (
+          <div className="rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white px-5 py-4 text-sm text-slate-700">
+            <p className="font-medium text-brand-900">
+              📋 V tomto prehliadači máš plánovač: {plan.tasks} {plan.tasks === 1 ? "úloha" : plan.tasks >= 2 && plan.tasks <= 4 ? "úlohy" : "úloh"} a{" "}
+              {plan.items} {plan.items === 1 ? "položka" : plan.items >= 2 && plan.items <= 4 ? "položky" : "položiek"} rozpočtu.
+            </p>
+            <p className="mt-1 text-slate-600">
+              {list.some((w) => w.role !== "dj")
+                ? "Presuň ho do svadby tlačidlom „Preniesť plánovač“ alebo ho prenes pri zakladaní novej svadby nižšie."
+                : "Pri zakladaní svadby nižšie sa checklist aj rozpočet presunú do nej."}
+            </p>
           </div>
         )}
 
@@ -136,6 +158,16 @@ export default async function MyWeddingsPage({
                       </button>
                     </form>
                   )}
+                  {plan && w.role !== "dj" && (
+                    <form action={transferPlannerAction.bind(null, w.id)}>
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-full border border-brand-200 bg-white text-brand-800 text-sm font-medium hover:bg-brand-50 transition-colors"
+                      >
+                        📋 Preniesť plánovač
+                      </button>
+                    </form>
+                  )}
                   <form action={openWeddingAction.bind(null, w.id)}>
                     <button
                       type="submit"
@@ -162,7 +194,7 @@ export default async function MyWeddingsPage({
                 ` Pripravíš ju zadarmo, hostia ju uvidia po jednorazovej platbe ${price}.`}
             </p>
           </div>
-          <CreateWeddingForm baseHost={baseHost} />
+          <CreateWeddingForm baseHost={baseHost} planner={plan} />
         </section>
       </div>
       <SiteFooter />

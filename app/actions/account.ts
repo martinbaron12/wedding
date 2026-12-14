@@ -15,6 +15,8 @@ import { createWeddingCheckout, formatPrice, sellingEnabled } from "@/app/lib/bi
 import { esc, sendEmail } from "@/app/lib/email";
 import { seedDefaultCategories } from "@/app/lib/guest-categories-server";
 import { hashPassword, passwordProblem } from "@/app/lib/password";
+import { currentPlanner } from "@/app/lib/plan-scope";
+import { transferPlanner } from "@/app/lib/planner-transfer";
 import { RATE_LIMIT_MESSAGE, isRateLimited, recordFailure } from "@/app/lib/rate-limit";
 import { slugProblem } from "@/app/lib/slug";
 import { platformOrigin, requirePlatformHost, weddingOrigin } from "@/app/lib/wedding";
@@ -122,6 +124,7 @@ export async function registerAction(
 export async function createWeddingAction(
   name: string,
   slug: string,
+  importPlanner = false,
 ): Promise<{ ok: false; error: string }> {
   await requirePlatformHost();
   const user = await requireAccount();
@@ -154,6 +157,13 @@ export async function createWeddingAction(
   `);
   if (!rows[0]) return { ok: false, error: "Táto adresa je už obsadená, vyber si inú." };
   await seedDefaultCategories(rows[0].id);
+
+  // Checklist a rozpočet z bezplatného plánovača v tomto prehliadači.
+  const planner = importPlanner ? await currentPlanner() : null;
+  if (planner && !planner.planner.movedToWeddingId) {
+    await transferPlanner(planner.planner.id, rows[0].id);
+    redirect(await adminHandoffUrl(rows[0].id, cleanSlug, user.id, "checklist"));
+  }
 
   redirect(await adminHandoffUrl(rows[0].id, cleanSlug, user.id));
 }
@@ -212,7 +222,7 @@ export async function startCheckoutAction(weddingId: number, formData: FormData)
   );
 }
 
-async function adminHandoffUrl(weddingId: number, slug: string, userId: number): Promise<string> {
+async function adminHandoffUrl(weddingId: number, slug: string, userId: number, next?: "checklist"): Promise<string> {
   const token = await createLoginToken(weddingId, userId);
-  return `${await weddingOrigin(slug)}/prechod?t=${encodeURIComponent(token)}`;
+  return `${await weddingOrigin(slug)}/prechod?t=${encodeURIComponent(token)}${next ? `&n=${next}` : ""}`;
 }

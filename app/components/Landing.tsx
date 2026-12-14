@@ -43,6 +43,12 @@ export default function Landing({
           >
             Odpočet zadarmo
           </Link>
+          <Link
+            href="/planovac"
+            className="hidden sm:inline-flex items-center min-h-11 px-4 py-2 rounded-full text-brand-800 text-sm font-medium hover:bg-white/60 transition-colors"
+          >
+            Plánovač zadarmo
+          </Link>
           {!loggedIn && (
             <Link
               href="/login"
@@ -76,7 +82,7 @@ export default function Landing({
         </Link>
       </section>
 
-      <section className="max-w-5xl mx-auto px-6 pb-10">
+      <section className="max-w-5xl mx-auto px-6 pb-10 grid gap-4">
         <Link
           href="/save-the-date"
           className="group flex flex-col sm:flex-row sm:items-center gap-4 rounded-3xl bg-gradient-to-r from-rose-100 via-white to-sky-100 border border-white shadow-lg p-5 sm:p-6 hover:shadow-xl transition"
@@ -93,6 +99,24 @@ export default function Landing({
           </span>
           <span className="inline-flex items-center gap-2 self-start sm:self-center min-h-11 px-5 rounded-full bg-slate-900 text-white text-sm font-medium group-hover:bg-slate-800">
             Vytvoriť <span aria-hidden="true">→</span>
+          </span>
+        </Link>
+        <Link
+          href="/planovac"
+          className="group flex flex-col sm:flex-row sm:items-center gap-4 rounded-3xl bg-gradient-to-r from-emerald-100 via-white to-brand-100 border border-white shadow-lg p-5 sm:p-6 hover:shadow-xl transition"
+        >
+          <span className="text-4xl" aria-hidden="true">
+            📋
+          </span>
+          <span className="flex-1">
+            <span className="block text-xs uppercase tracking-[0.25em] text-emerald-700 font-medium">Zadarmo · bez registrácie</span>
+            <span className="block font-serif text-2xl text-brand-900 mt-1">Svadobný checklist a rozpočet</span>
+            <span className="block text-sm text-slate-600 mt-1">
+              Úlohy s odporúčaným plánom a rozpočet prepojený s úlohami. Keď si založíte stránku, všetko sa presunie do nej.
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-2 self-start sm:self-center min-h-11 px-5 rounded-full bg-slate-900 text-white text-sm font-medium group-hover:bg-slate-800">
+            Začať <span aria-hidden="true">→</span>
           </span>
         </Link>
       </section>

@@ -3,11 +3,11 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
-import { requireAdmin } from "@/app/lib/auth";
+import { ownsItem, ownsTask, requirePlanScope, savePlanSettings } from "@/app/lib/plan-scope";
 import { loadCategories } from "@/app/lib/categories-server";
 import { categoryOf, cleanCategories, resolveCategories, type CategoryDef, type ChecklistCategory } from "@/app/lib/checklist";
 import { db } from "@/db";
-import { budgetItems, checklistTasks, weddings } from "@/db/schema";
+import { budgetItems, checklistTasks } from "@/db/schema";
 
 /**
  * Uloží kategórie svadby (spoločné pre checklist aj rozpočet). Úlohy a
@@ -15,9 +15,9 @@ import { budgetItems, checklistTasks, weddings } from "@/db/schema";
  * kľúč cieľovej), inak do „Ostatné“ / poslednej kategórie.
  */
 export async function saveCategories(input: CategoryDef[], moves: Record<string, string> = {}): Promise<ChecklistCategory[]> {
-  const weddingId = await requireAdmin();
+  const scope = await requirePlanScope();
   const next = cleanCategories(input);
-  const old = await loadCategories(weddingId);
+  const old = await loadCategories(scope);
   const keys = new Set(next.map((c) => c.key));
 
   const removed = old.filter((c) => !keys.has(c.key)).map((c) => c.key);
@@ -28,20 +28,21 @@ export async function saveCategories(input: CategoryDef[], moves: Record<string,
     targets.set(key, typeof to === "string" && keys.has(to) ? to : categoryOf(next, key).key);
   }
 
-  await db.update(weddings).set({ categories: next }).where(eq(weddings.id, weddingId));
+  await savePlanSettings(scope, { categories: next });
   await Promise.all(
     [...targets].flatMap(([from, to]) => [
       db
         .update(checklistTasks)
         .set({ category: to })
-        .where(and(eq(checklistTasks.weddingId, weddingId), eq(checklistTasks.category, from))),
+        .where(and(ownsTask(scope), eq(checklistTasks.category, from))),
       db
         .update(budgetItems)
         .set({ category: to })
-        .where(and(eq(budgetItems.weddingId, weddingId), inArray(budgetItems.category, [from]))),
+        .where(and(ownsItem(scope), inArray(budgetItems.category, [from]))),
     ]),
   );
   revalidatePath("/checklist");
   revalidatePath("/rozpocet");
+  revalidatePath("/planovac", "layout");
   return resolveCategories(next);
 }

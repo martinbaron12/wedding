@@ -11,6 +11,7 @@ import { formatMoney, itemCost, parseMoney } from "@/app/lib/budget";
 import { ASSIGNEES, PRIORITIES, STATUSES, cleanLink, linkLabel, priorityOf, statusOf, statusPatch, type ChecklistCategory } from "@/app/lib/checklist";
 import type { BudgetItem, ChecklistTask } from "@/db/schema";
 
+import { usePlanPaths } from "./plan-paths";
 import { DeadlineBadge } from "./TaskRow";
 
 type Props = {
@@ -50,6 +51,7 @@ export default function TaskDrawer({
   onLinkExpense,
 }: Props) {
   const isClient = useIsClient();
+  const paths = usePlanPaths();
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
   const [link, setLink] = useState(task.link);
@@ -349,7 +351,7 @@ export default function TaskDrawer({
           <Field
             label="Rozpočet"
             extra={
-              <Link href="/rozpocet" className="text-xs font-medium text-brand-700 hover:underline">
+              <Link href={paths.budget} className="text-xs font-medium text-brand-700 hover:underline">
                 Otvoriť rozpočet →
               </Link>
             }

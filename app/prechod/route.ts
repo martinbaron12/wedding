@@ -28,5 +28,7 @@ export async function GET(req: NextRequest) {
   if (!member) redirect("/login");
 
   await startSession(wedding.id, userId);
-  redirect(member.role === "dj" ? "/music" : "/guests");
+  if (member.role === "dj") redirect("/music");
+  // Po presune plánovača (app/actions/planner.ts) rovno do checklistu.
+  redirect(req.nextUrl.searchParams.get("n") === "checklist" ? "/checklist" : "/guests");
 }
