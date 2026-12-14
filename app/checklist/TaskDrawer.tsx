@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import DateInput from "@/app/components/DateInput";
+import Picker from "@/app/components/Picker";
+import { categoryOf } from "@/app/lib/checklist";
 import { useIsClient } from "@/app/guests/useIsClient";
 import type { TaskPatch } from "@/app/actions/checklist";
 import { formatMoney, itemCost, parseMoney } from "@/app/lib/budget";
@@ -441,34 +443,26 @@ export default function TaskDrawer({
                     const free = budget.filter((i) => i.taskId === null);
                     const elsewhere = budget.filter((i) => i.taskId !== null && i.taskId !== task.id);
                     if (!free.length && !elsewhere.length) return null;
-                    const label = (i: BudgetItem) => `${i.title} · ${formatMoney(itemCost(i))}`;
+                    const opt = (i: BudgetItem, group: string, hint: string) => {
+                      const c = categoryOf(categories, i.category);
+                      return { value: i.id, label: i.title, hint, group, tag: { key: c.key, label: c.label, emoji: c.emoji } };
+                    };
                     return (
-                      <select
-                        value=""
-                        onChange={(e) => e.target.value && onLinkExpense(Number(e.target.value))}
-                        aria-label="Prepojiť existujúcu položku rozpočtu"
-                        className="min-w-0 max-w-full flex-1 h-8 rounded-lg border border-emerald-200 bg-white px-2 text-sm text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-200"
-                      >
-                        <option value="">🔗 Prepojiť existujúcu položku…</option>
-                        {free.length > 0 && (
-                          <optgroup label="Neprepojené">
-                            {free.map((i) => (
-                              <option key={i.id} value={i.id}>
-                                {label(i)}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                        {elsewhere.length > 0 && (
-                          <optgroup label="Prepojené s inou úlohou (presunie sa sem)">
-                            {elsewhere.map((i) => (
-                              <option key={i.id} value={i.id}>
-                                {label(i)} ← {taskTitle(i.taskId!) ?? "iná úloha"}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
-                      </select>
+                      <div className="min-w-0 max-w-full flex-1">
+                        <Picker<number>
+                          value={null}
+                          onChange={(v) => v !== null && onLinkExpense(v)}
+                          options={[
+                            ...free.map((i) => opt(i, "Neprepojené", formatMoney(itemCost(i)))),
+                            ...elsewhere.map((i) => opt(i, "Prepojené s inou úlohou (presunie sa sem)", `${formatMoney(itemCost(i))} · ← ${taskTitle(i.taskId!) ?? "iná úloha"}`)),
+                          ]}
+                          placeholder="🔗 Prepojiť existujúcu položku…"
+                          searchPlaceholder="Hľadať položku rozpočtu…"
+                          ariaLabel="Prepojiť existujúcu položku rozpočtu"
+                          searchable
+                          className="w-full h-8 rounded-lg border border-emerald-200 bg-white px-2 text-sm text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                        />
+                      </div>
                     );
                   })()}
                 </div>

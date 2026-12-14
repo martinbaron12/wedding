@@ -2,6 +2,8 @@ import { getGuests } from "@/app/actions/guests";
 import { getInvitations } from "@/app/actions/invitations";
 import { requireAdminPage } from "@/app/lib/auth";
 import { getGuestCategories } from "@/app/lib/guest-categories-server";
+import { getRsvpForm } from "@/app/lib/rsvp-form-server";
+import { RsvpFieldsProvider } from "@/app/guests/RsvpFieldsContext";
 import { CategoriesProvider } from "@/app/guests/CategoriesContext";
 import AdminNav from "@/app/components/AdminNav";
 import PageBackdrop from "@/app/components/PageBackdrop";
@@ -20,10 +22,11 @@ export const dynamic = "force-dynamic";
 export default async function GuestsPage() {
   const weddingId = await requireAdminPage();
   // Paralelne — nezávislé queries.
-  const [guests, invitations, categories] = await Promise.all([
+  const [guests, invitations, categories, rsvpForm] = await Promise.all([
     getGuests(),
     getInvitations(),
     getGuestCategories(weddingId),
+    getRsvpForm(weddingId),
   ]);
   const categoryCounts: Record<number, number> = {};
   for (const g of guests) {
@@ -34,6 +37,7 @@ export default async function GuestsPage() {
 
   return (
     <CategoriesProvider categories={categories}>
+      <RsvpFieldsProvider fields={rsvpForm.fields}>
       <AdminNav />
       <main className="relative isolate min-h-screen pt-8 pb-16 px-6">
         <PageBackdrop />
@@ -81,6 +85,7 @@ export default async function GuestsPage() {
           </p>
         </div>
       </main>
+      </RsvpFieldsProvider>
     </CategoriesProvider>
   );
 }

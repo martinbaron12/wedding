@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import type { InvitationWithGuests } from "@/app/actions/invitations";
 import type { Guest } from "@/db/schema";
 
+import Picker from "@/app/components/Picker";
 import { DELIVERY_METHODS } from "@/app/lib/visits";
 
 import InvitationCard from "./InvitationCard";
@@ -151,19 +152,26 @@ export default function InvitationsListClient({
               </FilterChip>
             );
           })}
-          <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500">
-            Zoradiť
-            <select
+          <div className="ml-auto">
+            <Picker
               value={sort}
-              onChange={(e) => setSort(e.target.value as SortKey)}
-              className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-300"
-            >
-              <option value="added">podľa pridania</option>
-              <option value="name">podľa mena</option>
-              <option value="city">podľa mesta</option>
-              <option value="guests">podľa počtu hostí</option>
-            </select>
-          </label>
+              onChange={(v) => v && setSort(v)}
+              options={[
+                { value: "added" as SortKey, label: "podľa pridania" },
+                { value: "name" as SortKey, label: "podľa mena" },
+                { value: "city" as SortKey, label: "podľa mesta" },
+                { value: "guests" as SortKey, label: "podľa počtu hostí" },
+              ]}
+              ariaLabel="Zoradiť"
+              renderValue={(o) => (
+                <>
+                  <span className="text-slate-400">Zoradiť </span>
+                  {o.label}
+                </>
+              )}
+              className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-300"
+            />
+          </div>
         </div>
         {(filtersActive || isSearching) && (
           <p className="text-xs text-slate-500">
@@ -190,9 +198,7 @@ export default function InvitationsListClient({
               <InvitationCard
                 key={inv.id}
                 invitation={inv}
-                allInvitationCodes={initialInvitations
-                  .filter((i) => i.id !== inv.id)
-                  .map((i) => i.inviteCode)}
+                allInvitations={initialInvitations}
                 highlight={normalizedQuery}
                 focused={focusedCode === inv.inviteCode}
               />
@@ -210,7 +216,7 @@ export default function InvitationsListClient({
           {shownOrphans.length > 0 && (
             <OrphanGuestsCard
               guests={shownOrphans}
-              allInvitationCodes={initialInvitations.map((i) => i.inviteCode)}
+              invitations={initialInvitations}
               highlight={normalizedQuery}
             />
           )}

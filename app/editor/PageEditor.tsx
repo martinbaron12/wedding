@@ -1,5 +1,6 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -66,7 +67,6 @@ import {
   type PageImage,
   type PhotosLook,
   type TextLook,
-  type TextWeight,
   type ScheduleDay,
   type Swatch,
 } from "@/app/lib/page-blocks";
@@ -332,18 +332,14 @@ function TextLookFields({
     <div className="space-y-3 rounded-xl border border-brand-100 bg-white/60 p-3">
       <div className="flex items-end gap-2">
         <Label text="Písmo" className="flex-1 min-w-0">
-          <select
-            value={look.font ?? ""}
-            onChange={(e) => onChange({ font: (e.target.value || undefined) as FontId | undefined })}
-            className={inputClass}
-          >
-            <option value="">Podľa dizajnu stránky</option>
-            {FONTS.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label}
-              </option>
-            ))}
-          </select>
+          <Picker
+            value={look.font ?? null}
+            onChange={(v) => onChange({ font: v ?? undefined })}
+            options={FONTS.map((f) => ({ value: f.id as FontId, label: f.label, style: { fontFamily: `var(${f.cssVar})` } }))}
+            emptyLabel="Podľa dizajnu stránky"
+            ariaLabel="Písmo"
+            className={`${inputClass} w-full`}
+          />
         </Label>
         <button
           type="button"
@@ -363,18 +359,14 @@ function TextLookFields({
         </button>
       </div>
       <Label text="Hrúbka">
-        <select
-          value={look.weight ?? ""}
-          onChange={(e) => onChange({ weight: e.target.value ? (Number(e.target.value) as TextWeight) : undefined })}
-          className={inputClass}
-        >
-          <option value="">Podľa štýlu prvku</option>
-          {TEXT_WEIGHTS.map((w) => (
-            <option key={w} value={w}>
-              {TEXT_WEIGHT_LABELS[w]} ({w})
-            </option>
-          ))}
-        </select>
+        <Picker
+          value={look.weight ?? null}
+          onChange={(v) => onChange({ weight: v ?? undefined })}
+          options={TEXT_WEIGHTS.map((w) => ({ value: w, label: `${TEXT_WEIGHT_LABELS[w]} (${w})`, style: { fontWeight: w } }))}
+          emptyLabel="Podľa štýlu prvku"
+          ariaLabel="Hrúbka"
+          className={`${inputClass} w-full`}
+        />
       </Label>
       <Label text="Farba">
         <span className="flex items-center gap-2 mb-2 text-xs text-slate-500">
@@ -838,13 +830,16 @@ export default function PageEditor({
           <Panel>
             <p className="font-serif text-lg text-brand-900 mb-2">Pridať blok</p>
             <div className="flex gap-2">
-              <select value={template} onChange={(e) => setTemplate(e.target.value)} className={inputClass}>
-                {BLOCK_TEMPLATES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+              <div className="flex-1 min-w-0">
+                <Picker
+                  value={template}
+                  onChange={(v) => v && setTemplate(v)}
+                  options={BLOCK_TEMPLATES.map((t) => ({ value: t.id, label: t.label }))}
+                  searchPlaceholder="Hľadať blok…"
+                  ariaLabel="Šablóna bloku"
+                  className={`${inputClass} w-full`}
+                />
+              </div>
               <button
                 type="button"
                 onClick={addBlock}
@@ -1172,17 +1167,16 @@ function BlockCard({
               ))}
             </div>
             <div className="flex gap-2 pt-1">
-              <select
-                value={elementType}
-                onChange={(e) => setElementType(e.target.value as ElementType)}
-                className={inputClass}
-              >
-                {(Object.keys(ELEMENT_LABELS) as ElementType[]).map((t) => (
-                  <option key={t} value={t}>
-                    {ELEMENT_LABELS[t]}
-                  </option>
-                ))}
-              </select>
+              <div className="flex-1 min-w-0">
+                <Picker
+                  value={elementType}
+                  onChange={(v) => v && setElementType(v)}
+                  options={(Object.keys(ELEMENT_LABELS) as ElementType[]).map((t) => ({ value: t, label: ELEMENT_LABELS[t] }))}
+                  searchPlaceholder="Hľadať prvok…"
+                  ariaLabel="Typ prvku"
+                  className={`${inputClass} w-full`}
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => setElements([...block.elements, newElement(elementType)])}
@@ -2170,21 +2164,19 @@ function GiftsFields({ items, onChange }: { items: GiftItem[]; onChange: (items:
           + Položka
         </button>
         {unused.length > 0 && (
-          <select
-            value=""
-            onChange={(e) => {
-              const preset = unused[Number(e.target.value)];
+          <Picker<number>
+            value={null}
+            onChange={(i) => {
+              const preset = i === null ? undefined : unused[i];
               if (preset) onChange([...items, { ...preset }]);
             }}
+            options={unused.map((p, i) => ({ value: i, label: p.title }))}
+            placeholder="+ Vtipný text z návrhov…"
+            searchPlaceholder="Hľadať návrh…"
+            ariaLabel="Vtipný text z návrhov"
+            minWidth={280}
             className="px-3 py-1.5 rounded-full border border-dashed border-brand-300 text-brand-700 text-xs font-medium bg-white hover:bg-brand-50"
-          >
-            <option value="">+ Vtipný text z návrhov…</option>
-            {unused.map((p, i) => (
-              <option key={p.title} value={i}>
-                {p.title}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </div>
     </div>

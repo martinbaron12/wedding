@@ -14,10 +14,13 @@ import {
 
 import { deliveryOf, formatDay } from "@/app/lib/visits";
 
+import InvitationSelect from "@/app/guests/InvitationSelect";
+
 import GuestMiniRow from "./GuestMiniRow";
 import VisitModal from "./navstevy/VisitModal";
 import InlineText from "./InlineText";
 import InvitationNote from "./InvitationNote";
+import { isPlainClick } from "./isPlainClick";
 
 /**
  * Jedna karta = jedna pozvánka + zoznam jej hostí (rozbaliteľný).
@@ -63,13 +66,13 @@ const CARD_TONES: Record<CardStatus, { card: string; footer: string }> = {
 
 export default function InvitationCard({
   invitation,
-  allInvitationCodes,
+  allInvitations,
   highlight,
   focused = false,
 }: {
   invitation: InvitationWithGuests;
-  /** Kódy ostatných pozvánok (na dropdown pri delete → reassign). */
-  allInvitationCodes: string[];
+  /** Všetky pozvánky — pre výber pozvánky v detaile hosťa. */
+  allInvitations: InvitationWithGuests[];
   /** Aktuálne query — na jemné zvýraznenie v mene. */
   highlight?: string;
   /** Deep-link zvýraznenie — auto-expand + scroll + ring. */
@@ -217,7 +220,10 @@ export default function InvitationCard({
       }`}
     >
       {/* Hlavička karty */}
-      <div className="px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      <div
+        onClick={(e) => isPlainClick(e) && setShowDetail(true)}
+        className="px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 cursor-pointer"
+      >
         {/* Ľavý blok: meno + kód (oba inline editovateľné) */}
         <div className="flex-1 min-w-[12rem]">
           <div className="flex items-baseline gap-2 flex-wrap">
@@ -407,7 +413,7 @@ export default function InvitationCard({
           {hasGuests ? (
             <ul className="divide-y divide-brand-50">
               {invitation.guests.map((g) => (
-                <GuestMiniRow key={g.id} guest={g} highlight={highlight} />
+                <GuestMiniRow key={g.id} guest={g} highlight={highlight} invitations={allInvitations} />
               ))}
             </ul>
           ) : (
@@ -444,7 +450,7 @@ export default function InvitationCard({
       {showDeleteDialog && (
         <DeleteDialog
           invitation={invitation}
-          allInvitationCodes={allInvitationCodes}
+          allInvitations={allInvitations}
           reassignTarget={reassignTarget}
           onReassignChange={setReassignTarget}
           onCancel={() => setShowDeleteDialog(false)}
@@ -491,7 +497,7 @@ function StatBadge({
 
 function DeleteDialog({
   invitation,
-  allInvitationCodes,
+  allInvitations,
   reassignTarget,
   onReassignChange,
   onCancel,
@@ -500,7 +506,7 @@ function DeleteDialog({
   error,
 }: {
   invitation: InvitationWithGuests;
-  allInvitationCodes: string[];
+  allInvitations: InvitationWithGuests[];
   reassignTarget: string;
   onReassignChange: (v: string) => void;
   onCancel: () => void;
@@ -553,19 +559,16 @@ function DeleteDialog({
                 ⚠ Táto pozvánka má {invitation.guests.length} pripojených
                 hostí. Vyber, kam ich presunúť:
               </p>
-              <select
+              <InvitationSelect
                 value={reassignTarget}
-                onChange={(e) => onReassignChange(e.target.value)}
+                onChange={onReassignChange}
+                invitations={allInvitations.filter((i) => i.id !== invitation.id)}
+                allowEmpty
+                emptyLabel="— vyber cieľ —"
                 disabled={isPending}
+                ariaLabel="Presunúť hostí na pozvánku"
                 className="w-full px-3 py-2 rounded-lg border border-brand-100 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
-              >
-                <option value="">— vyber cieľ —</option>
-                {allInvitationCodes.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           )}
 

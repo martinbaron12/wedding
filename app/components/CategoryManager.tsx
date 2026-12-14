@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import Picker from "./Picker";
 import EmojiPicker from "@/app/components/EmojiPicker";
 import {
   CATEGORY_COLORS,
@@ -175,18 +176,18 @@ export default function CategoryManager({ categories, counts, noun, onClose, onS
           {removed.map((c) => {
             const n = counts.get(c.key) ?? 0;
             return (
-              <label key={c.key} className="flex flex-wrap items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              <div key={c.key} className="flex flex-wrap items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                 <span>
                   {c.emoji} „{c.label}“ – {n} {plural(n, ...noun)} presunúť do:
                 </span>
-                <select value={targetOf(c.key)} onChange={(e) => setMoves((m) => ({ ...m, [c.key]: e.target.value }))} className="h-8 rounded-lg border border-amber-300 bg-white px-2 text-xs">
-                  {rows.map((r) => (
-                    <option key={r.key} value={r.key}>
-                      {r.emoji} {r.label || "(bez názvu)"}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <Picker
+                  value={targetOf(c.key)}
+                  onChange={(v) => v && setMoves((m) => ({ ...m, [c.key]: v }))}
+                  options={rows.map((r) => ({ value: r.key, label: r.label || "(bez názvu)", emoji: r.emoji }))}
+                  ariaLabel={`Presunúť z ${c.label} do`}
+                  className="h-8 rounded-lg border border-amber-300 bg-white px-2 text-xs"
+                />
+              </div>
             );
           })}
         </div>

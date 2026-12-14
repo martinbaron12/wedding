@@ -1,5 +1,6 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
 import Link from "next/link";
 import {
   useEffect,
@@ -250,18 +251,14 @@ export default function RsvpForm({
             );
           case "select":
             return (
-              <select
-                value={str}
-                onChange={(e) => updateCustom(id, f.id, e.target.value)}
-                className={`${inputClass} ${str ? "" : "text-slate-400"}`}
-              >
-                <option value="">{f.placeholder || "Vyberte…"}</option>
-                {f.options.map((o) => (
-                  <option key={o} value={o} className="text-slate-800">
-                    {o}
-                  </option>
-                ))}
-              </select>
+              <Picker
+                value={str || null}
+                onChange={(v) => updateCustom(id, f.id, v ?? "")}
+                options={f.options.map((o) => ({ value: o, label: o }))}
+                placeholder={f.placeholder || "Vyberte…"}
+                ariaLabel={f.label}
+                className={`${inputClass} w-full`}
+              />
             );
           case "multiselect":
             return (

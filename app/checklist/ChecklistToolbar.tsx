@@ -1,5 +1,6 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
 import { ASSIGNEES, PRIORITIES, categoryOf, type AssigneeKey, type ChecklistCategory, type PriorityKey } from "@/app/lib/checklist";
 
 /* ---------- typy a konštanty filtrov ---------- */
@@ -124,19 +125,21 @@ export default function ChecklistToolbar({ filters: f, onChange, counts, categor
           {active > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-brand-600 text-white text-[11px] leading-5 text-center">{active}</span>}
         </button>
 
-        <label className="relative shrink-0">
-          <span className="sr-only">Zoradiť</span>
-          <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-            Zoradiť:
-          </span>
-          <select value={sort} onChange={(e) => onSort(e.target.value as Sort)} className={`${control} pl-[4.25rem] pr-2 font-medium`}>
-            {SORTS.map((o) => (
-              <option key={o.key} value={o.key}>
+        <div className="shrink-0">
+          <Picker
+            value={sort}
+            onChange={(v) => v && onSort(v)}
+            options={SORTS.map((o) => ({ value: o.key, label: o.label }))}
+            ariaLabel="Zoradiť"
+            renderValue={(o) => (
+              <>
+                <span className="text-xs font-normal text-slate-400">Zoradiť: </span>
                 {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
+              </>
+            )}
+            className={`${control} px-3 font-medium`}
+          />
+        </div>
 
         <button
           onClick={onToggleSelect}

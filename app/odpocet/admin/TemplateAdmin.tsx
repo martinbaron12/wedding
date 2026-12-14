@@ -1,5 +1,6 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
 
@@ -287,18 +288,13 @@ export default function TemplateAdmin({ initial, primary }: { initial: CatalogEn
                     >
                       {e.hidden ? "🙈 Skrytá" : "👁 Viditeľná"}
                     </button>
-                    <select
+                    <Picker
                       value={e.badge}
-                      onChange={(ev) => update(e.id, { badge: ev.target.value as Badge })}
-                      aria-label="Odznak"
+                      onChange={(v) => v && update(e.id, { badge: v })}
+                      options={BADGES.map((b) => ({ value: b, label: BADGE_LABEL[b] }))}
+                      ariaLabel="Odznak"
                       className="min-h-9 rounded-lg border border-slate-200 bg-white px-1.5 text-xs text-slate-700"
-                    >
-                      {BADGES.map((b) => (
-                        <option key={b} value={b}>
-                          {BADGE_LABEL[b]}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   <div className="mt-1.5 grid grid-cols-4 gap-1 text-xs text-slate-600">
                     <MoveButton label="Na začiatok" onClick={() => toEdge(e.id, false)} disabled={position === 1}>

@@ -1,5 +1,7 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
+import { fontOptions } from "./font-options";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -302,17 +304,13 @@ export default function Editor({ uiLang: initialUi, origin, product, edit, initi
       </Link>
       <label className="flex items-center gap-2 text-sm text-slate-600">
         <span className="sr-only">{t.uiLang}</span>
-        <select
+        <Picker
           value={uiLang}
-          onChange={(e) => changeUi(e.target.value as UiLang)}
+          onChange={(v) => v && changeUi(v)}
+          options={UI_LANGS.map((l) => ({ value: l, label: LANG_LABELS[l], emoji: LANG_FLAGS[l] }))}
+          ariaLabel={t.uiLang}
           className="min-h-11 rounded-full border border-slate-200 bg-white/80 px-3 text-sm"
-        >
-          {UI_LANGS.map((l) => (
-            <option key={l} value={l}>
-              {LANG_FLAGS[l]} {LANG_LABELS[l]}
-            </option>
-          ))}
-        </select>
+        />
       </label>
     </nav>
   );
@@ -1032,13 +1030,13 @@ function DesignTab({
         </div>
         <label className="block">
           <span className="block text-sm font-medium text-slate-700 mb-2">{t.bodyFont}</span>
-          <select value={s.bodyFont} onChange={(e) => setStyle("bodyFont", e.target.value)} className={input} style={{ fontFamily: fontFamily(s.bodyFont) }}>
-            {FONTS.filter((f) => f.kind !== "script").map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.label}
-              </option>
-            ))}
-          </select>
+          <Picker
+            value={s.bodyFont}
+            onChange={(v) => v && setStyle("bodyFont", v)}
+            options={fontOptions((f) => f.kind !== "script")}
+            ariaLabel={t.bodyFont}
+            className={`${input} w-full`}
+          />
         </label>
         <div className="grid sm:grid-cols-2 gap-4">
           <Range label={t.nameSize} value={s.nameScale} min={0.6} max={1.6} step={0.05} onChange={(v) => setStyle("nameScale", v)} format={(v) => `${Math.round(v * 100)} %`} />

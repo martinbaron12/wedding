@@ -1,5 +1,7 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
+import { fontOptions } from "./font-options";
 import {
   createContext,
   useContext,
@@ -9,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { FONTS, fontFamily, type CountdownData } from "../lib/designs";
+import { fontFamily, type CountdownData } from "../lib/designs";
 import {
   BLOCK_INFO,
   BLOCK_ORDER,
@@ -1252,18 +1254,14 @@ function FontSelect({
   return (
     <label className="grid grid-cols-[90px_1fr] items-center gap-2">
       <span className="text-xs text-slate-500">{label}</span>
-      <select
-        className={inputCls}
+      <Picker
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        style={{ fontFamily: fontFamily(value) }}
-      >
-        {FONTS.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.label}
-          </option>
-        ))}
-      </select>
+        onChange={(v) => v && onChange(v)}
+        options={fontOptions()}
+        searchPlaceholder="Hľadať písmo…"
+        ariaLabel={label}
+        className={`${inputCls} w-full`}
+      />
     </label>
   );
 }

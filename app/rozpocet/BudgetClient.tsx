@@ -17,6 +17,8 @@ import {
 } from "@/app/actions/budget";
 import { confetti } from "@/app/checklist/confetti";
 import DateInput from "@/app/components/DateInput";
+import Picker from "@/app/components/Picker";
+import { taskPickerOptions } from "@/app/checklist/picker-options";
 import RemoveTemplate from "@/app/checklist/RemoveTemplate";
 import CategoryManager from "@/app/components/CategoryManager";
 import { saveCategories } from "@/app/actions/categories";
@@ -34,7 +36,7 @@ import {
 } from "@/app/lib/checklist";
 import type { BudgetItem, BudgetPayment } from "@/db/schema";
 
-type TaskLite = { id: number; title: string; done: boolean; phase: string; dueDate: string | null };
+type TaskLite = { id: number; title: string; done: boolean; phase: string; dueDate: string | null; category: string };
 
 type Props = {
   initialItems: BudgetItem[];
@@ -979,39 +981,24 @@ function ItemRow({
             />
           </Labeled>
           <Labeled label="Úloha v checkliste">
-            <select
-              value={item.taskId ?? ""}
-              onChange={(e) => onPatch({ taskId: e.target.value ? Number(e.target.value) : null })}
+            <Picker
+              value={item.taskId}
+              onChange={(v) => onPatch({ taskId: v })}
+              options={taskPickerOptions(tasks, categories)}
+              emptyLabel="— neprepojené —"
+              searchPlaceholder="Hľadať úlohu…"
+              ariaLabel="Úloha v checkliste"
               className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-            >
-              <option value="">— neprepojené —</option>
-              {([["Na riešenie", false], ["Hotové", true]] as const).map(([label, done]) => {
-                const list = tasks.filter((t) => t.done === done);
-                return list.length ? (
-                  <optgroup key={label} label={label}>
-                    {list.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.done ? "✓ " : ""}
-                        {t.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null;
-              })}
-            </select>
+            />
           </Labeled>
           <Labeled label="Kategória">
-            <select
+            <Picker
               value={item.category}
-              onChange={(e) => onPatch({ category: e.target.value as CategoryKey })}
+              onChange={(v) => v && onPatch({ category: v as CategoryKey })}
+              options={categories.map((c) => ({ value: c.key, label: c.label, emoji: c.emoji }))}
+              ariaLabel="Kategória"
               className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-            >
-              {categories.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.emoji} {c.label}
-                </option>
-              ))}
-            </select>
+            />
           </Labeled>
           <div className="sm:col-span-2">
             <Labeled label="Poznámka">

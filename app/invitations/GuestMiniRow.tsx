@@ -1,11 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
 
+import GuestDetailModal from "@/app/guests/GuestDetailModal";
 import { categoryMeta, guestCategoryIds } from "@/app/guests/categories";
 import { useCategories } from "@/app/guests/CategoriesContext";
 import ResetRsvpButton from "@/app/guests/ResetRsvpButton";
-import type { Guest } from "@/db/schema";
+import type { Guest, Invitation } from "@/db/schema";
+
+import { isPlainClick } from "./isPlainClick";
 
 /**
  * Mini-riadok jedného hosťa v rozbalenej pozvánke.
@@ -15,16 +18,23 @@ import type { Guest } from "@/db/schema";
 export default function GuestMiniRow({
   guest,
   highlight,
+  invitations,
 }: {
   guest: Guest;
   highlight?: string;
+  /** Pre výber pozvánky v detaile hosťa. */
+  invitations: Invitation[];
 }) {
   const categories = useCategories();
+  const [detailOpen, setDetailOpen] = useState(false);
   // Hosť môže byť vo viacerých kategóriách — ukážeme všetky.
   const catMetas = guestCategoryIds(categories, guest.categoryIds).map((id) => categoryMeta(categories, id));
 
   return (
-    <li className="flex items-center gap-3 px-4 sm:px-5 py-3 hover:bg-brand-50/40 transition-colors">
+    <li
+      onClick={(e) => isPlainClick(e) && setDetailOpen(true)}
+      className="flex items-center gap-3 px-4 sm:px-5 py-2.5 cursor-pointer hover:bg-brand-50/60 transition-colors"
+    >
       {/* Attendance ikona */}
       <span
         className={`shrink-0 w-8 h-8 rounded-full ring-2 ring-white flex items-center justify-center text-sm ${attendanceClasses(guest.attendance)}`}
@@ -79,16 +89,18 @@ export default function GuestMiniRow({
         </div>
       </div>
 
-      {/* Link do detailu v /guests */}
-      <Link
-        href={`/guests?guest=${guest.id}`}
+      <button
+        type="button"
+        onClick={() => setDetailOpen(true)}
         className="group shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white ring-1 ring-brand-100 text-brand-700 text-xs font-medium shadow-sm shadow-brand-500/5 hover:bg-brand-50 hover:ring-brand-200 transition-colors"
       >
         Detail
         <span aria-hidden="true" className="text-brand-400 group-hover:translate-x-0.5 transition-transform">
           →
         </span>
-      </Link>
+      </button>
+
+      <GuestDetailModal guest={guest} invitations={invitations} open={detailOpen} onClose={() => setDetailOpen(false)} />
     </li>
   );
 }

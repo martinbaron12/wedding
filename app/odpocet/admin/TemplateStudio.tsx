@@ -1,5 +1,7 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
+import { fontOptions } from "@/app/odpocet/components/font-options";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 
@@ -8,7 +10,6 @@ import {
   DATE_STYLES,
   defaultData,
   DIGITS,
-  FONTS,
   FRAMES,
   LAYOUTS,
   ORNAMENTS,
@@ -238,10 +239,16 @@ export default function TemplateStudio({
                   <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={80} className={inputCls} />
                 </Field>
                 <Field label="Typ">
-                  <select value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as Kind })} className={inputCls}>
-                    <option value="countdown">⏳ Odpočet</option>
-                    <option value="save-the-date">💌 Save the Date</option>
-                  </select>
+                  <Picker
+                    value={draft.kind}
+                    onChange={(v) => v && setDraft({ ...draft, kind: v })}
+                    options={[
+                      { value: "countdown" as Kind, label: "Odpočet", emoji: "⏳" },
+                      { value: "save-the-date" as Kind, label: "Save the Date", emoji: "💌" },
+                    ]}
+                    ariaLabel="Typ"
+                    className={inputCls}
+                  />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <EnumField label="Rozloženie" k="layout" options={LAYOUTS} value={draft.style.layout} onChange={(v) => setStyle("layout", v)} />
@@ -264,22 +271,24 @@ export default function TemplateStudio({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Písmo mien">
-                    <select value={draft.style.nameFont} onChange={(e) => setStyle("nameFont", e.target.value)} className={inputCls}>
-                      {FONTS.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
+                    <Picker
+                      value={draft.style.nameFont}
+                      onChange={(v) => v && setStyle("nameFont", v)}
+                      options={fontOptions()}
+                      searchPlaceholder="Hľadať písmo…"
+                      ariaLabel="Písmo mien"
+                      className={inputCls}
+                    />
                   </Field>
                   <Field label="Písmo textu">
-                    <select value={draft.style.bodyFont} onChange={(e) => setStyle("bodyFont", e.target.value)} className={inputCls}>
-                      {FONTS.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
+                    <Picker
+                      value={draft.style.bodyFont}
+                      onChange={(v) => v && setStyle("bodyFont", v)}
+                      options={fontOptions()}
+                      searchPlaceholder="Hľadať písmo…"
+                      ariaLabel="Písmo textu"
+                      className={inputCls}
+                    />
                   </Field>
                   <RangeField label="Veľkosť mien" min={0.6} max={1.6} value={draft.style.nameScale} onChange={(v) => setStyle("nameScale", v)} />
                   <RangeField label="Veľkosť textu" min={0.8} max={1.3} value={draft.style.textScale} onChange={(v) => setStyle("textScale", v)} />
@@ -328,13 +337,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function EnumField<T extends string>({ label, k, options, value, onChange }: { label: string; k: string; options: readonly T[]; value: T; onChange: (v: T) => void }) {
   return (
     <Field label={label}>
-      <select value={value} onChange={(e) => onChange(e.target.value as T)} className={inputCls}>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {LABELS[k]?.[o] ?? o}
-          </option>
-        ))}
-      </select>
+      <Picker
+        value={value}
+        onChange={(v) => v !== null && onChange(v)}
+        options={options.map((o) => ({ value: o, label: LABELS[k]?.[o] ?? o }))}
+        ariaLabel={label}
+        className={inputCls}
+      />
     </Field>
   );
 }

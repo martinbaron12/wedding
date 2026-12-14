@@ -1,5 +1,6 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
 import type { ReactNode } from "react";
 
 /**
@@ -111,13 +112,13 @@ export function SelectField<T extends string>({
 }) {
   return (
     <Label text={label}>
-      <select value={value} onChange={(e) => onChange(e.target.value as T)} className={inputClass}>
-        {(Object.keys(options) as T[]).map((k) => (
-          <option key={k} value={k}>
-            {options[k]}
-          </option>
-        ))}
-      </select>
+      <Picker
+        value={value}
+        onChange={(v) => v !== null && onChange(v)}
+        options={(Object.keys(options) as T[]).map((k) => ({ value: k, label: options[k] }))}
+        ariaLabel={label}
+        className={`${inputClass} w-full`}
+      />
     </Label>
   );
 }

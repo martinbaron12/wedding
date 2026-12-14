@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 
 import type { TaskInput } from "@/app/actions/checklist";
 import DateInput from "@/app/components/DateInput";
+import Picker from "@/app/components/Picker";
 import {
   ASSIGNEES,
   PRIORITIES,
@@ -116,13 +117,13 @@ export default function NewTaskModal({ categories, category: initialCategory, as
           </div>
 
           <Labeled label="Kategória">
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
-              {categories.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.emoji} {c.label}
-                </option>
-              ))}
-            </select>
+            <Picker
+              value={category}
+              onChange={(v) => v && setCategory(v)}
+              options={categories.map((c) => ({ value: c.key, label: c.label, emoji: c.emoji }))}
+              ariaLabel="Kategória"
+              className={field}
+            />
           </Labeled>
           <Labeled label="Deadline">
             <div className="flex gap-1">

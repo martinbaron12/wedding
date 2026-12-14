@@ -1,5 +1,7 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
+import { fontOptions } from "./font-options";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import {
@@ -14,7 +16,7 @@ import {
   type DecoId,
   type LayerType,
 } from "../lib/canvas";
-import { FONTS, ORNAMENTS, type CountdownData } from "../lib/designs";
+import { ORNAMENTS, type CountdownData } from "../lib/designs";
 import { NO_GUIDES, snapMove, type Box, type Guides } from "../lib/snap";
 import CanvasPoster from "./CanvasPoster";
 import { Deco } from "./decos";
@@ -415,25 +417,26 @@ function LayerProps({
         <>
           <textarea value={layer.text} onChange={(e) => set({ text: e.target.value })} rows={3} maxLength={400} className="w-full rounded-xl border border-slate-200 px-3 py-2" />
           <Row label="Písmo">
-            <select value={layer.font} onChange={(e) => set({ font: e.target.value })} className={inputCls}>
-              {FONTS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+            <Picker
+              value={layer.font}
+              onChange={(v) => v && set({ font: v })}
+              options={fontOptions()}
+              searchPlaceholder="Hľadať písmo…"
+              ariaLabel="Písmo"
+              className={`${inputCls} w-full`}
+            />
           </Row>
           <Range label="Veľkosť" min={1} max={30} step={0.1} value={layer.size} onChange={(size) => set({ size })} />
           <div className="grid grid-cols-2 gap-2">
             <ColorSwatch value={layer.color} onChange={(color) => set({ color })} label="Farba" />
             <Row label="Hrúbka">
-              <select value={layer.weight} onChange={(e) => set({ weight: Number(e.target.value) })} className={inputCls}>
-                {[300, 400, 500, 600, 700, 800].map((w) => (
-                  <option key={w} value={w}>
-                    {w}
-                  </option>
-                ))}
-              </select>
+              <Picker
+                value={layer.weight}
+                onChange={(v) => v !== null && set({ weight: v })}
+                options={[300, 400, 500, 600, 700, 800].map((w) => ({ value: w, label: String(w), style: { fontWeight: w } }))}
+                ariaLabel="Hrúbka"
+                className={`${inputCls} w-full`}
+              />
             </Row>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -499,13 +502,13 @@ function LayerProps({
       {layer.type === "ornament" && (
         <>
           <Row label="Ozdoba">
-            <select value={layer.ornament} onChange={(e) => set({ ornament: e.target.value })} className={inputCls}>
-              {ORNAMENTS.filter((o) => o !== "none").map((o) => (
-                <option key={o} value={o}>
-                  {ORNAMENT_LABELS[o] ?? o}
-                </option>
-              ))}
-            </select>
+            <Picker
+              value={layer.ornament}
+              onChange={(v) => v && set({ ornament: v })}
+              options={ORNAMENTS.filter((o) => o !== "none").map((o) => ({ value: o, label: ORNAMENT_LABELS[o] ?? o }))}
+              ariaLabel="Ozdoba"
+              className={`${inputCls} w-full`}
+            />
           </Row>
           <ColorSwatch value={layer.color} onChange={(color) => set({ color })} label="Farba" />
         </>
@@ -522,13 +525,14 @@ function LayerProps({
             </Toggle>
           </div>
           <Row label="Písmo">
-            <select value={layer.font} onChange={(e) => set({ font: e.target.value })} className={inputCls}>
-              {FONTS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+            <Picker
+              value={layer.font}
+              onChange={(v) => v && set({ font: v })}
+              options={fontOptions()}
+              searchPlaceholder="Hľadať písmo…"
+              ariaLabel="Písmo"
+              className={`${inputCls} w-full`}
+            />
           </Row>
           <Range label="Veľkosť" min={2} max={20} step={0.1} value={layer.size} onChange={(size) => set({ size })} />
           <ColorSwatch value={layer.color} onChange={(color) => set({ color })} label="Farba" />

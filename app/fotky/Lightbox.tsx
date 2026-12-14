@@ -1,5 +1,6 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
@@ -121,19 +122,15 @@ export default function Lightbox({
         {isAdmin && (
           <>
             {photo.kind === "official" && albums.length > 1 && (
-              <select
-                value={photo.albumId ?? ""}
-                onChange={(e) => onMove(photo, Number(e.target.value))}
+              <Picker
+                value={photo.albumId}
+                onChange={(v) => v !== null && onMove(photo, v)}
+                options={albums.map((a) => ({ value: a.id, label: a.name }))}
                 disabled={busy}
-                aria-label="Presunúť do albumu"
+                ariaLabel="Presunúť do albumu"
+                renderValue={(o) => <>📁 {o.label}</>}
                 className="px-3 py-1.5 rounded-full bg-white/10 text-white text-sm border-0 focus:outline-none focus:ring-2 focus:ring-white/40"
-              >
-                {albums.map((a) => (
-                  <option key={a.id} value={a.id} className="text-slate-900">
-                    {a.name}
-                  </option>
-                ))}
-              </select>
+              />
             )}
             <button type="button" onClick={() => onToggleHidden(photo)} disabled={busy} className={barBtn}>
               {photo.hidden ? "👁 Zobraziť hosťom" : "🙈 Skryť"}

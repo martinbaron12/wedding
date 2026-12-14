@@ -5,11 +5,12 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import { updateGuest, type UpdateGuestInput } from "@/app/actions/guests";
-import { intoleranceLabel } from "@/app/lib/rsvp-form";
+import { intoleranceLabel, type FormField } from "@/app/lib/rsvp-form";
 import type { Guest, Invitation } from "@/db/schema";
 
 import CategorySelect from "./CategorySelect";
 import InvitationSelect from "./InvitationSelect";
+import { useRsvpFields } from "./RsvpFieldsContext";
 import { useIsClient } from "./useIsClient";
 
 type Props = {
@@ -155,9 +156,9 @@ export default function GuestDetailModal({
       />
 
       {/* Panel */}
-      <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl shadow-brand-900/20 border border-brand-100">
+      <div className="relative w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden bg-white rounded-3xl shadow-2xl shadow-brand-900/20 border border-brand-100">
         {/* Header */}
-        <div className="sticky top-0 flex items-center justify-between gap-4 px-6 py-4 bg-white border-b border-brand-100">
+        <div className="shrink-0 flex items-center justify-between gap-4 px-6 py-4 bg-white border-b border-brand-100">
           <div>
             <p className="text-[11px] uppercase tracking-widest text-slate-400">
               Hosť · ID {guest.id}
@@ -179,8 +180,8 @@ export default function GuestDetailModal({
           </button>
         </div>
 
-        {/* Body */}
-        <div className="px-6 py-6 space-y-6">
+        {/* Body — scrolluje len stred, hlavička a pätička ostávajú */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-6 space-y-6">
           {/* ── Editovateľné polia ────────────────────────────────── */}
           <section className="space-y-4">
             <h3 className="text-xs uppercase tracking-widest text-brand-600 font-semibold">
@@ -237,49 +238,10 @@ export default function GuestDetailModal({
           {/* ── Read-only polia (RSVP od hosťa) ───────────────────── */}
           <section className="space-y-4 pt-4 border-t border-brand-100">
             <h3 className="text-xs uppercase tracking-widest text-slate-500 font-semibold">
-              Odpoveď od hosťa · iba na čítanie
+              Odpoveď z formulára · iba na čítanie
             </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <ReadOnlyField label="Účasť" value={guest.attendance} />
-              <ReadOnlyField
-                label="Ubytovanie"
-                value={guest.accommodation ?? "—"}
-              />
-            </div>
-
-            <ReadOnlyField
-              label="Intolerancie"
-              value={
-                guest.intolerances.length > 0
-                  ? guest.intolerances.map(intoleranceLabel).join(", ")
-                  : "—"
-              }
-            />
-
-            <ReadOnlyField
-              label="Diétna poznámka"
-              value={guest.dietNote || "—"}
-              multiline
-            />
-
-            <ReadOnlyField label="Pieseň" value={guest.song || "—"} />
-
-            <ReadOnlyField
-              label="Odkaz pre mladomanželov"
-              value={guest.message || "—"}
-              multiline
-            />
-
-            {/* Odpovede na vlastné otázky z formulára (/editor/potvrdenie) */}
-            {Object.entries(guest.customAnswers ?? {}).map(([id, answer]) => (
-              <ReadOnlyField
-                key={id}
-                label={answer.label}
-                value={Array.isArray(answer.value) ? answer.value.join(", ") : answer.value}
-                multiline
-              />
-            ))}
+            <RsvpAnswers guest={guest} />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <ReadOnlyField
@@ -306,7 +268,7 @@ export default function GuestDetailModal({
         </div>
 
         {/* Footer */}
-        <div className="sticky bottom-0 flex items-center justify-between gap-3 px-6 py-4 bg-brand-50 border-t border-brand-100">
+        <div className="shrink-0 flex items-center justify-between gap-3 px-6 py-4 bg-brand-50 border-t border-brand-100">
           <div className="text-xs">
             {error && <span className="text-red-600">{error}</span>}
           </div>
@@ -331,6 +293,112 @@ export default function GuestDetailModal({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/* ── Odpovede z RSVP formulára ───────────────────────────────────────── */
+
+const ATTENDANCE_TEXT: Record<Guest["attendance"], string> = {
+  yes: "✅ Príde",
+  no: "❌ Nepríde",
+  unsure: "🤔 Ešte nevie",
+  pending: "⏳ Bez odpovede",
+};
+
+type Answer = { key: string; label: string; value: string; multiline?: boolean };
+
+const isFilled = (v: string) => v.trim() !== "";
+
+/** Hodnota vstavaného poľa formulára pre hosťa ("" = nevyplnené). */
+function builtinValue(guest: Guest, kind: FormField["kind"]): string {
+  switch (kind) {
+    case "attendance":
+      return ATTENDANCE_TEXT[guest.attendance];
+    case "intolerances":
+      return guest.intolerances.map(intoleranceLabel).join(", ");
+    case "dietNote":
+      return guest.dietNote;
+    case "song":
+      return guest.song;
+    case "message":
+      return guest.message;
+    default:
+      return "";
+  }
+}
+
+const BUILTIN_FALLBACK_LABELS: Record<string, string> = {
+  intolerances: "Alergie",
+  dietNote: "Poznámka k jedlu",
+  song: "Pieseň",
+  message: "Odkaz pre vás",
+};
+
+/**
+ * Odpovede presne podľa formulára tejto svadby (/editor/potvrdenie):
+ * v poradí a s textami otázok, ktoré mladomanželia nastavili. Polia,
+ * ktoré sa nepýtajú, sa neukazujú. Ak hosť niečo vyplnil v otázke, ktorá
+ * je medzitým skrytá alebo zmazaná, ukáže sa to zvlášť ako „staršie".
+ */
+function RsvpAnswers({ guest }: { guest: Guest }) {
+  const fields = useRsvpFields();
+  const custom = guest.customAnswers ?? {};
+  const customText = (id: string) => {
+    const v = custom[id]?.value;
+    return Array.isArray(v) ? v.join(", ") : (v ?? "");
+  };
+
+  const current: Answer[] = [];
+  const used = new Set<string>();
+  for (const f of fields ?? []) {
+    if (f.hidden) continue;
+    const key = f.kind === "custom" ? f.id : f.kind;
+    used.add(key);
+    current.push({
+      key,
+      label: f.label || BUILTIN_FALLBACK_LABELS[f.kind] || "Otázka",
+      value: f.kind === "custom" ? customText(f.id) : builtinValue(guest, f.kind),
+      multiline: f.kind === "dietNote" || f.kind === "message" || f.input === "textarea",
+    });
+  }
+
+  // Vyplnené dáta mimo aktuálneho formulára (skrytá/zmazaná otázka, staré polia).
+  const older: Answer[] = [];
+  if (fields === null) used.add("attendance");
+  for (const kind of ["intolerances", "dietNote", "song", "message"] as const) {
+    const v = builtinValue(guest, kind);
+    if (!used.has(kind) && isFilled(v)) older.push({ key: kind, label: BUILTIN_FALLBACK_LABELS[kind], value: v, multiline: true });
+  }
+  for (const [id, a] of Object.entries(custom)) {
+    const v = customText(id);
+    if (!used.has(id) && isFilled(v)) older.push({ key: id, label: a.label, value: v, multiline: true });
+  }
+  if (guest.accommodation) {
+    older.push({ key: "accommodation", label: "Ubytovanie", value: { yes: "áno", no: "nie", unsure: "ešte nevie" }[guest.accommodation] });
+  }
+  if (fields === null) current.unshift({ key: "attendance", label: "Účasť", value: ATTENDANCE_TEXT[guest.attendance] });
+
+  return (
+    <>
+      {!guest.submitted && (
+        <p className="text-sm text-slate-500">Hosť zatiaľ formulár neodoslal.</p>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {current.map((a) => (
+          <div key={a.key} className={a.multiline ? "md:col-span-2" : ""}>
+            <ReadOnlyField label={a.label} value={isFilled(a.value) ? a.value : "—"} multiline={a.multiline} />
+          </div>
+        ))}
+      </div>
+      {older.length > 0 && (
+        <div className="space-y-3 rounded-2xl border border-dashed border-slate-200 p-3">
+          <p className="text-[11px] uppercase tracking-wider text-slate-400">Staršie odpovede · otázka už nie je vo formulári</p>
+          {older.map((a) => (
+            <ReadOnlyField key={a.key} label={a.label} value={a.value} multiline={a.multiline} />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

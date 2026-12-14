@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getInvitationsWithGuests } from "@/app/actions/invitations";
 import { requireAdminPage } from "@/app/lib/auth";
 import { getGuestCategories } from "@/app/lib/guest-categories-server";
+import { getRsvpForm } from "@/app/lib/rsvp-form-server";
+import { RsvpFieldsProvider } from "@/app/guests/RsvpFieldsContext";
 import { CategoriesProvider } from "@/app/guests/CategoriesContext";
 import AdminNav from "@/app/components/AdminNav";
 import PageBackdrop from "@/app/components/PageBackdrop";
@@ -19,9 +21,10 @@ export const dynamic = "force-dynamic";
 
 export default async function InvitationsPage() {
   const weddingId = await requireAdminPage();
-  const [{ invitations, orphanGuests }, categories] = await Promise.all([
+  const [{ invitations, orphanGuests }, categories, rsvpForm] = await Promise.all([
     getInvitationsWithGuests(),
     getGuestCategories(weddingId),
+    getRsvpForm(weddingId),
   ]);
 
   const totalGuests = invitations.reduce(
@@ -39,6 +42,7 @@ export default async function InvitationsPage() {
 
   return (
     <CategoriesProvider categories={categories}>
+      <RsvpFieldsProvider fields={rsvpForm.fields}>
       <AdminNav />
       <main className="relative isolate min-h-screen pt-8 pb-16 px-6">
         <PageBackdrop />
@@ -80,6 +84,7 @@ export default async function InvitationsPage() {
           </p>
         </div>
       </main>
+      </RsvpFieldsProvider>
     </CategoriesProvider>
   );
 }

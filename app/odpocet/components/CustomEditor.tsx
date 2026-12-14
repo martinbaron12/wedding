@@ -1,5 +1,6 @@
 "use client";
 
+import Picker from "@/app/components/Picker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -525,13 +526,13 @@ function BasicInfo({ data, onChange }: { data: CountdownData; onChange: (d: Coun
         <input className={input} value={data.place} maxLength={LIMITS.place} onChange={(e) => set({ place: e.target.value })} placeholder="Bratislava" />
       </Field>
       <Field label="Jazyk">
-        <select className={input} value={data.lang} onChange={(e) => set({ lang: e.target.value as Lang })}>
-          {LANGS.map((l) => (
-            <option key={l} value={l}>
-              {LANG_FLAGS[l]} {LANG_LABELS[l]}
-            </option>
-          ))}
-        </select>
+        <Picker
+          value={data.lang}
+          onChange={(v) => v && set({ lang: v })}
+          options={LANGS.map((l) => ({ value: l, label: LANG_LABELS[l], emoji: LANG_FLAGS[l] }))}
+          ariaLabel="Jazyk"
+          className={`${input} w-full`}
+        />
       </Field>
       <p className="text-xs text-slate-500 sm:col-span-2 lg:col-span-7">
         Mená a dátum sú v názve odkazu, v náhľade pri zdieľaní a v pozvánke do kalendára. Odpočítavanie v dizajne sa počíta do tohto dátumu a času.

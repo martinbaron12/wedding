@@ -28,7 +28,7 @@ export default async function BudgetPage() {
           <BudgetClient
             initialItems={items}
             initialTotal={wedding.budgetTotal}
-            tasks={tasks.map((t) => ({ id: t.id, title: t.title, done: t.done, phase: t.phase, dueDate: t.dueDate }))}
+            tasks={tasks.map((t) => ({ id: t.id, title: t.title, done: t.done, phase: t.phase, dueDate: t.dueDate, category: t.category }))}
             initialCategories={resolveCategories(wedding.categories)}
             today={today}
           />

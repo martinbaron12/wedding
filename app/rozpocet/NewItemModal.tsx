@@ -5,11 +5,13 @@ import { createPortal } from "react-dom";
 
 import type { BudgetItemInput } from "@/app/actions/budget";
 import DateInput from "@/app/components/DateInput";
+import Picker from "@/app/components/Picker";
+import { taskPickerOptions } from "@/app/checklist/picker-options";
 import { PAYMENT_KIND_LABELS, parseMoney } from "@/app/lib/budget";
 import { type CategoryKey, type ChecklistCategory } from "@/app/lib/checklist";
 import type { BudgetPayment } from "@/db/schema";
 
-type TaskLite = { id: number; title: string; done: boolean; phase: string };
+type TaskLite = { id: number; title: string; done: boolean; phase: string; category: string };
 
 type Props = {
   category: CategoryKey;
@@ -116,13 +118,13 @@ export default function NewItemModal({ category: initialCategory, initialTitle, 
             </Labeled>
           </div>
           <Labeled label="Kategória">
-            <select value={category} onChange={(e) => setCategory(e.target.value as CategoryKey)} className={field}>
-              {categories.map((c) => (
-                <option key={c.key} value={c.key}>
-                  {c.emoji} {c.label}
-                </option>
-              ))}
-            </select>
+            <Picker
+              value={category}
+              onChange={(v) => v && setCategory(v as CategoryKey)}
+              options={categories.map((c) => ({ value: c.key, label: c.label, emoji: c.emoji }))}
+              ariaLabel="Kategória"
+              className={field}
+            />
           </Labeled>
           <Labeled label="Dodávateľ">
             <input value={vendor} onChange={(e) => setVendor(e.target.value)} maxLength={120} placeholder="napr. Foto Novák" className={field} />
@@ -159,22 +161,15 @@ export default function NewItemModal({ category: initialCategory, initialTitle, 
 
           <div className="sm:col-span-2">
             <Labeled label="Úloha v checkliste">
-              <select value={taskId ?? ""} onChange={(e) => setTaskId(e.target.value ? Number(e.target.value) : null)} className={field}>
-                <option value="">— neprepojené —</option>
-                {([["Na riešenie", false], ["Hotové", true]] as const).map(([label, done]) => {
-                  const list = tasks.filter((t) => t.done === done);
-                  return list.length ? (
-                    <optgroup key={label} label={label}>
-                      {list.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.done ? "✓ " : ""}
-                          {t.title}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ) : null;
-                })}
-              </select>
+              <Picker
+                value={taskId}
+                onChange={setTaskId}
+                options={taskPickerOptions(tasks, categories)}
+                emptyLabel="— neprepojené —"
+                searchPlaceholder="Hľadať úlohu…"
+                ariaLabel="Úloha v checkliste"
+                className={field}
+              />
             </Labeled>
           </div>
           <div className="sm:col-span-2">

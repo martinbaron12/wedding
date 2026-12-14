@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { updateGuestInvitationId } from "@/app/actions/guests";
-import type { Guest } from "@/db/schema";
+import type { Guest, Invitation } from "@/db/schema";
+
+import InvitationSelect from "@/app/guests/InvitationSelect";
 
 import GuestMiniRow from "./GuestMiniRow";
 
@@ -18,11 +20,11 @@ import GuestMiniRow from "./GuestMiniRow";
  */
 export default function OrphanGuestsCard({
   guests: orphanGuests,
-  allInvitationCodes,
+  invitations,
   highlight,
 }: {
   guests: Guest[];
-  allInvitationCodes: string[];
+  invitations: Invitation[];
   highlight?: string;
 }) {
   const router = useRouter();
@@ -115,24 +117,18 @@ export default function OrphanGuestsCard({
                 </button>
 
                 <div className="ml-auto flex items-center gap-2">
-                  <select
-                    value={reassignTargets[code] ?? ""}
-                    onChange={(e) =>
-                      setReassignTargets((prev) => ({
-                        ...prev,
-                        [code]: e.target.value,
-                      }))
-                    }
-                    disabled={isPending}
-                    className="px-2 py-1 rounded border border-brand-100 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
-                  >
-                    <option value="">→ presunúť na…</option>
-                    {allInvitationCodes.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-48">
+                    <InvitationSelect
+                      value={reassignTargets[code] ?? ""}
+                      onChange={(v) => setReassignTargets((prev) => ({ ...prev, [code]: v }))}
+                      invitations={invitations}
+                      allowEmpty
+                      emptyLabel="→ presunúť na…"
+                      disabled={isPending}
+                      ariaLabel="Presunúť na pozvánku"
+                      className="w-full px-2 py-1 rounded border border-brand-100 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-brand-300"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => handleReassign(code)}
@@ -147,7 +143,7 @@ export default function OrphanGuestsCard({
               {expanded && (
                 <ul className="divide-y divide-brand-100 border-t border-slate-100">
                   {groupGuests.map((g) => (
-                    <GuestMiniRow key={g.id} guest={g} highlight={highlight} />
+                    <GuestMiniRow key={g.id} guest={g} highlight={highlight} invitations={invitations} />
                   ))}
                 </ul>
               )}
